@@ -11,6 +11,19 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: orfate_a3_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d orfate_a3_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,9 +33,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pytest==9.2.0 httpx==0.28.1 ruff==0.17.6
-      - run: python -m ruff check app tests tools
-      - run: python -m ruff format --check app tests tools
+      - run: python -m ruff check app tests tools alembic
+      - run: python -m ruff format --check app tests tools alembic
       - run: python -m pytest -q
+        env:
+          ORFATE_TEST_POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
       - run: python tools/check_vendor.py
       - name: Scan Git history for credentials
         run: |
@@ -38,6 +53,7 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build --tag orfate:${{ github.sha }} .
+      - run: docker run --rm orfate:${{ github.sha }} python -m alembic heads
       - name: Verify all five process entry points
         run: |
           image="orfate:${{ github.sha }}"
