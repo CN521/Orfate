@@ -1,0 +1,100 @@
+from collections.abc import Mapping
+
+from fastapi import Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
+
+ERRORS = {
+    "login_required": (401, "Sign in is required."),
+    "profile_incomplete": (403, "Complete your account profile."),
+    "forbidden": (403, "Access is not allowed."),
+    "not_found": (404, "The requested resource was not found."),
+    "validation_failed": (422, "Some fields are invalid."),
+    "time_unknown": (422, "Birth time is unknown."),
+    "time_precision_invalid": (422, "Time precision is invalid."),
+    "hour_invalid": (422, "The hour is invalid."),
+    "minute_invalid": (422, "The minute is invalid."),
+    "longitude_range_invalid": (422, "The longitude range is invalid."),
+    "longitude_span_too_wide": (422, "The longitude range is too wide."),
+    "gender_invalid": (422, "Gender is invalid."),
+    "place_unresolved": (422, "The location could not be resolved."),
+    "profile_limit_reached": (409, "The profile limit has been reached."),
+    "duplicate_profile": (409, "A matching profile already exists."),
+    "recalc_limit_reached": (409, "The recalculation limit has been reached."),
+    "profile_linked": (409, "A linked profile cannot be recalculated."),
+    "name_change_limit": (409, "The name change limit has been reached."),
+    "handle_taken": (409, "The handle is unavailable."),
+    "out_of_stock": (409, "Some items are out of stock."),
+    "addon_rule_violation": (422, "Add-on requirements were not met."),
+    "recipients_not_confirmed": (422, "Confirm the recipients."),
+    "order_not_cancellable": (409, "This order cannot be cancelled online."),
+    "cancel_fee_required": (409, "A cancellation fee must be confirmed."),
+    "custom_unavailable": (409, "Custom design is unavailable."),
+    "revision_limit_reached": (409, "The revision limit has been reached."),
+    "quote_expired": (409, "The quote has expired."),
+    "already_held": (409, "This piece already has a registered owner."),
+    "rate_limited": (429, "Try again later."),
+    "idempotency_conflict": (409, "This request key was used for a different request."),
+    "service_paused": (503, "This service is temporarily paused."),
+    "engine_input_invalid": (500, "The calculation could not be completed."),
+    "engine_timeout": (503, "The calculation is temporarily unavailable."),
+    "internal_error": (500, "An unexpected error occurred."),
+    "reason_required": (422, "A reason is required."),
+}
+
+
+class ApiError(Exception):
+    def __init__(self, code: str, details: dict | None = None):
+        self.code = code
+        self.details = details or {}
+        super().__init__(ERRORS[code][1])
+
+
+def error_response(
+    request: Request,
+    error: ApiError,
+    *,
+    status: int | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    default_status, message = ERRORS[error.code]
+    safe_headers = dict(headers or {})
+    if "v1" in request.url.path.split("/"):
+        safe_headers["X-Orfate-Api-Version"] = "1"
+    return JSONResponse(
+        {"error": {"code": error.code, "message": message, "details": error.details}},
+        status_code=status or default_status,
+        headers=safe_headers,
+    )
+
+
+async def http_error(request: Request, error: HTTPException):
+    codes = {
+        401: "login_required",
+        403: "forbidden",
+        404: "not_found",
+        429: "rate_limited",
+        503: "service_paused",
+    }
+    fallback = "internal_error" if error.status_code >= 500 else "validation_failed"
+    return error_response(
+        request,
+        ApiError(codes.get(error.status_code, fallback)),
+        status=error.status_code,
+        headers=error.headers,
+    )
+
+
+async def invalid_request(request: Request, error: RequestValidationError):
+    fields = {
+        location[1]
+        for item in error.errors()
+        if item["type"] not in {"extra_forbidden", "json_invalid"}
+        and len(location := item["loc"]) > 1
+        and isinstance(location[1], str)
+        and location[1].isidentifier()
+    }
+    return error_response(
+        request, ApiError("validation_failed", {"fields": sorted(fields)})
+    )

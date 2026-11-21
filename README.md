@@ -38,6 +38,15 @@ Worker 和 beat 从环境变量读取 `ORFATE_CELERY_BROKER_URL`。本地地址�
 
 CI 使用临时 PostgreSQL 16 实例执行迁移和权限测试。要运行同一组本地集成测试，给 `ORFATE_TEST_POSTGRES_PORT` 设置本机一次性 PostgreSQL 实例的端口，并预建空库 `orfate_a3_test`。测试用本地 `postgres` 用户初始化角色，并以独立角色实际连接校验权限。
 
+## A4 核心机制
+
+- 按卷 4 §12.2，`app.core.crypto` 用 AES-256-GCM 加密，将表、字段和记录编号绑定到密文。由运行环境提供主密钥和数据密钥查询接口。轮换时保留旧密钥编号供现有数据解密，HMAC 使用单独生成的密钥。
+- 按卷 4 §13，`ServiceLayer.transaction` 在同一 PostgreSQL 事务内写业务值、变更历史和加密快照。默认查询过滤软删除记录，撤销支持操作编号或批次编号，并校验当前版本。外部影响随撤销记录保留，Shopify 联动在阶段 C 接入。
+- 紧急停止以数据库为准，Redis 保存状态副本。持有数据库权限的进程通过数据库检查受控操作。只读缓存的进程在状态缺失或 Redis 无法访问时按已停止处理。
+- 按卷 5 §3.4，`ApprovalService` 提供规则匹配、审批、取消、预约执行、加急和冻结状态管理。迁移 `0002` 为审批增加 `approved_at`、`execute_after`、`held_reason` 和 `reminders_sent`。账号冻结和解冻的内部操作键为 `staff.freeze`、`staff.unfreeze`。
+- Celery 注册了到期审批和提醒任务 `app.tasks.approval_jobs`，通过 `configure_approval_jobs` 接入 worker 的服务实例。实际业务执行器、硬件认证、会话和专用网络设备的撤销由相应阶段接入。
+- 完整本地集成测试另需启动一次性 Redis，并设置 `ORFATE_TEST_REDIS_PORT`。CI 已配置临时 PostgreSQL 与 Redis。
+
 ## GitHub 与 AWS
 
 云平台为 AWS，部署国家为美国。GitHub 私有远端建立后，启用主分支审阅，将 CI 设为必需检查，并指定具有仓库写权限的 `vendor/` CODEOWNERS 审批人。

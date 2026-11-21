@@ -24,6 +24,15 @@ jobs:
           --health-interval 2s
           --health-timeout 3s
           --health-retries 15
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +47,7 @@ jobs:
       - run: python -m pytest -q
         env:
           ORFATE_TEST_POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
+          ORFATE_TEST_REDIS_PORT: ${{ job.services.redis.ports[6379] }}
       - run: python tools/check_vendor.py
       - name: Scan Git history for credentials
         run: |
