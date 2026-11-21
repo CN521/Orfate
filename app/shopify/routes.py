@@ -1,0 +1,93 @@
+import hmac
+import os
+import re
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import Response
+from kombu.exceptions import OperationalError as QueueError
+from sqlalchemy.exc import OperationalError as DatabaseError
+
+from app.core.errors import ApiError
+from app.shopify.signatures import (
+    verify_app_proxy,
+    verify_webhook_digest,
+    webhook_header_digest,
+)
+from app.shopify.webhooks import TASK_NAME, webhook_inbox
+
+router = APIRouter()
+
+
+def _setting(name: str) -> str:
+    value = os.environ.get(name)
+    if not value:
+        raise ApiError("service_paused")
+    return value
+
+
+async def proxy_identity(request: Request) -> str | None:
+    secret = _setting("ORFATE_SHOPIFY_APP_PROXY_SECRET").encode()
+    shop = _setting("ORFATE_SHOPIFY_SHOP_DOMAIN").lower()
+    try:
+        query = request.scope["query_string"].decode("ascii")
+        params = verify_app_proxy(query, secret)
+    except UnicodeError as error:
+        raise ApiError("app_proxy_signature_invalid") from error
+    except PermissionError as error:
+        raise ApiError(error.args[0]) from error
+    if params["shop"] != shop:
+        raise ApiError("app_proxy_signature_invalid")
+    return params["logged_in_customer_id"] or None
+
+
+@router.get("/proxy/v1/ping")
+async def proxy_ping(_customer: Annotated[str | None, Depends(proxy_identity)]):
+    return {"status": "ok"}
+
+
+def _publish(delivery_id: str) -> None:
+    _setting("ORFATE_CELERY_BROKER_URL")
+    from app.tasks import app
+
+    app.send_task(TASK_NAME, args=(delivery_id,), retry=False, ignore_result=True)
+
+
+def _header(request: Request, name: str) -> str:
+    values = request.headers.getlist(name)
+    return values[0] if len(values) == 1 else ""
+
+
+def accept_webhook(delivery_id: str, topic: str) -> None:
+    webhook_inbox().accept(delivery_id, topic, _publish)
+
+
+@router.post("/webhooks/shopify")
+async def webhook(request: Request):
+    secret = _setting("ORFATE_SHOPIFY_WEBHOOK_SECRET").encode()
+    shop = _setting("ORFATE_SHOPIFY_SHOP_DOMAIN").lower()
+    try:
+        expected = webhook_header_digest(_header(request, "x-shopify-hmac-sha256"))
+        signature = hmac.new(secret, digestmod="sha256")
+        async for chunk in request.stream():
+            signature.update(chunk)
+        verify_webhook_digest(signature.digest(), expected)
+    except PermissionError as error:
+        raise ApiError("webhook_signature_invalid") from error
+    if _header(request, "x-shopify-shop-domain") != shop:
+        raise ApiError("webhook_signature_invalid")
+
+    delivery_id = _header(request, "x-shopify-webhook-id")
+    topic = _header(request, "x-shopify-topic")
+    if (
+        not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", delivery_id)
+        or not re.fullmatch(r"[a-z][a-z0-9_]*(?:/[a-z][a-z0-9_]*)+", topic)
+        or len(topic) > 128
+    ):
+        raise ApiError("validation_failed")
+    try:
+        await run_in_threadpool(accept_webhook, delivery_id, topic)
+    except (QueueError, DatabaseError) as error:
+        raise ApiError("service_paused") from error
+    return Response(status_code=200)

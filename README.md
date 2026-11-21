@@ -47,6 +47,13 @@ CI 使用临时 PostgreSQL 16 实例执行迁移和权限测试。要运行同�
 - Celery 注册了到期审批和提醒任务 `app.tasks.approval_jobs`，通过 `configure_approval_jobs` 接入 worker 的服务实例。实际业务执行器、硬件认证、会话和专用网络设备的撤销由相应阶段接入。
 - 完整本地集成测试另需启动一次性 Redis，并设置 `ORFATE_TEST_REDIS_PORT`。CI 已配置临时 PostgreSQL 与 Redis。
 
+## A5 Shopify 请求入口
+
+- `GET /proxy/v1/ping` 验证 App Proxy 签名、店铺域名和 300 秒时间窗。后续店铺接口通过 `proxy_identity` 取得已签名的客户编号，空值代表访客。[Shopify App Proxy 签名示例](https://shopify.dev/docs/apps/build/online-store/app-proxies/authenticate-app-proxies)
+- `POST /webhooks/shopify` 对原始请求字节计算 HMAC，并按 `X-Shopify-Webhook-Id` 去重。投递成功后返回 200。队列不可用时返回 503，保留待投递行供 Shopify 重试。Shopify 将 `X-Shopify-Event-Id` 用于关联同一次商家操作触发的多条投递。[Shopify Webhook 校验与去重](https://shopify.dev/docs/apps/build/webhooks/verify-deliveries)
+- 本阶段 Worker 仅记录投递状态，队列和数据库只保存投递编号及相应元数据，正文只用于验签。订阅与业务处理在阶段 C 接入，届时再用开发店验证客户账户和 Webhook 主题。Shopify App Store 分发要求配置 `customers/data_request`、`customers/redact`、`shop/redact` 三项合规订阅。[Shopify 订阅文档](https://shopify.dev/docs/apps/build/webhooks/subscribe)
+- 本地配置项见 `.env.example`。店铺入口和 Worker 分别使用 `role_storefront` 与 `role_worker` 的数据库连接，签名密钥由运行环境注入。测试使用 Shopify 公开示例与 SDK 测试夹具。[Shopify SDK Webhook 测试](https://github.com/Shopify/shopify-app-js/blob/main/packages/apps/shopify-api/lib/webhooks/__tests__/validate.test.ts)
+
 ## GitHub 与 AWS
 
 云平台为 AWS，部署国家为美国。GitHub 私有远端建立后，启用主分支审阅，将 CI 设为必需检查，并指定具有仓库写权限的 `vendor/` CODEOWNERS 审批人。

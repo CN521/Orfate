@@ -41,6 +41,12 @@ ERRORS = {
     "engine_timeout": (503, "The calculation is temporarily unavailable."),
     "internal_error": (500, "An unexpected error occurred."),
     "reason_required": (422, "A reason is required."),
+    "app_proxy_signature_invalid": (403, "The proxy signature could not be verified."),
+    "app_proxy_timestamp_expired": (
+        403,
+        "The proxy request timestamp is outside the allowed window.",
+    ),
+    "webhook_signature_invalid": (401, "The webhook signature could not be verified."),
 }
 
 

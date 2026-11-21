@@ -11,7 +11,10 @@ def test_health_check(entrypoint):
     response = client.get("/healthz")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
-    assert {route.path for route in entrypoint.app.routes} == {"/healthz"}
+    assert client.get("/docs").status_code == 404
+    if entrypoint is not storefront:
+        assert client.post("/webhooks/shopify").status_code == 404
+        assert client.get("/proxy/v1/ping").status_code == 404
 
 
 def test_celery_broker_is_required(monkeypatch):
