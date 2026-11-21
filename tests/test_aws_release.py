@@ -1,0 +1,118 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from infra.aws import release
+
+AWS = Path(__file__).resolve().parents[1] / "infra" / "aws"
+COMMIT = "a" * 40
+IMAGE = "registry.example/orfate@sha256:" + "b" * 64
+
+
+def template(name):
+    return json.loads((AWS / f"{name}.json").read_text(encoding="utf-8"))["Resources"]
+
+
+def test_aws_ingress_and_beat_capacity():
+    foundation, services = template("foundation"), template("services")
+    assert not foundation["Database"]["Properties"]["PubliclyAccessible"]
+    assert foundation["Redis"]["Properties"]["TransitEncryptionEnabled"]
+    assert foundation["PrivateAlb"]["Properties"]["Scheme"] == "internal"
+    public = services["StorefrontRoute"]["Properties"]
+    assert public["Conditions"] == [
+        {
+            "Field": "path-pattern",
+            "PathPatternConfig": {"Values": ["/proxy/v1/*", "/webhooks/shopify"]},
+        }
+    ]
+    for unit in release.SERVICES:
+        properties = services[unit + "Service"]["Properties"]
+        assert (
+            properties["NetworkConfiguration"]["AwsvpcConfiguration"]["AssignPublicIp"]
+            == "DISABLED"
+        )
+    beat = services["BeatService"]["Properties"]
+    assert beat["DesiredCount"] == {"Fn::If": ["Enabled", 1, 0]}
+    assert beat["DeploymentConfiguration"]["MaximumPercent"] == 100
+    assert beat["DeploymentConfiguration"]["MinimumHealthyPercent"] == 0
+
+
+@pytest.fixture
+def simulated_release(monkeypatch):
+    trace = []
+    for variable, value in {
+        "AWS_REGION": "us-east-1",
+        "ORFATE_AWS_ACCOUNT_ID": "123456789012",
+        "ORFATE_AWS_FOUNDATION_STACK": "foundation",
+        "ORFATE_AWS_SERVICE_STACK": "services",
+        "ORFATE_AWS_OPERATIONS_STACK": "operations",
+        "ORFATE_TESTED_IMAGE_DIGEST": "test-digest",
+        "ORFATE_TESTED_BACKUP_DIGEST": "test-backup-digest",
+    }.items():
+        monkeypatch.setenv(variable, value)
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    monkeypatch.setattr(release, "aws", lambda *_args: {"Account": "123456789012"})
+    outputs = {
+        "foundation": (
+            {"DbId": "prod", "EcrUri": "registry.example/orfate"},
+            {"EnvironmentName": "prod"},
+        ),
+        "services": (
+            {},
+            {
+                "FoundationStack": "foundation",
+                "ImageUri": "previous",
+                "ActivateServices": "true",
+            },
+        ),
+        "operations": (
+            {},
+            {"FoundationStack": "foundation", "BackupImageUri": "previous-backup"},
+        ),
+    }
+    monkeypatch.setattr(release, "stack", lambda name: outputs[name])
+    monkeypatch.setattr(release, "push_image", lambda *_args: (IMAGE, "tested"))
+    monkeypatch.setattr(
+        release, "create_snapshot", lambda _id: trace.append("snapshot")
+    )
+    monkeypatch.setattr(release, "migrate", lambda *_args: trace.append("migrate"))
+    monkeypatch.setattr(release, "smoke", lambda *_args: trace.append("smoke"))
+
+    def deploy(name, _template, **overrides):
+        trace.append((name, overrides))
+
+    monkeypatch.setattr(release, "change_stack", deploy)
+    return trace
+
+
+def test_production_snapshot_precedes_migration_and_deployment(simulated_release):
+    release.release("prod", COMMIT)
+    assert simulated_release[:2] == ["snapshot", "migrate"]
+    assert simulated_release[2:] == [
+        ("services", {"ImageUri": IMAGE, "ActivateServices": "true"}),
+        "smoke",
+        ("operations", {"BackupImageUri": IMAGE}),
+    ]
+
+
+def test_failed_smoke_restores_previous_images(simulated_release, monkeypatch):
+    def fail(*_args):
+        raise RuntimeError("unhealthy")
+
+    monkeypatch.setattr(release, "smoke", fail)
+    with pytest.raises(RuntimeError, match="unhealthy"):
+        release.release("prod", COMMIT)
+    assert simulated_release[-2:] == [
+        ("services", {"ImageUri": "previous", "ActivateServices": "true"}),
+        ("operations", {"BackupImageUri": "previous-backup"}),
+    ]
+
+
+def test_region_mismatch_stops_before_aws(monkeypatch):
+    monkeypatch.setenv("AWS_REGION", "eu-west-1")
+    monkeypatch.setattr(
+        release, "aws", lambda *_args: pytest.fail("AWS must not be called")
+    )
+    with pytest.raises(ValueError, match="United States"):
+        release.release("prod", COMMIT)

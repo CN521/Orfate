@@ -1,0 +1,50 @@
+# AWS 环境、发布与灾备
+
+对应技术手册卷 4 §2、§14、§15 与卷 6 §2。模板采用 ECS Fargate、RDS PostgreSQL 16、ElastiCache Redis、S3、ECR、CloudWatch 和 SNS。每套环境使用独立 AWS 账户、VPC 和密钥。美国区域、实例规格、专用网络、域名、异地服务商和各份备份的存放国家由负责人确认。
+
+## 部署顺序
+
+1. 负责人确认开发、测试、生产三个账户和美国区域。在各账户启用主账号硬件安全密钥及账单告警，并完成 D20 的专用网络接入。
+2. 准备已有 VPC 的两个公有子网和至少两个跨可用区私有子网。公有子网承载公网 ALB，私有子网承载应用、RDS 和 Redis。私有任务须能访问 ECR、CloudWatch、Secrets Manager 等 AWS API，备份任务须能访问获批的异地 HTTPS 端点。内部 ALB 仅从批准的专用网络网段接收 HTTPS。为公网和内网入口准备对应 ACM 证书及 DNS。
+3. 负责人部署 [底座模板](foundation.json)，传入网络、存储 KMS、Redis AUTH 对应的 Secrets Manager ARN、区域可用的 PostgreSQL 16 小版本及容量。每个环境分别创建初始镜像，推送到底座的 ECR，记录应用与备份镜像摘要。[Amazon RDS TLS 证书说明](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)
+4. 在专用网络内由数据库负责人初始化空库角色。先用数据库所有者执行 `tools/bootstrap_db_roles.sql` 和 `tools/bootstrap_backup_roles.sql`，再用 `role_migrate` 运行 Alembic 与 `tools/grant_backup_access.sql`。生产发布只给迁移任务注入 `role_migrate` 的连接信息。各进程的用户独立认证，批准的凭证仅存在各自的 Secrets Manager 项中。
+5. 负责人部署 [五类进程模板](services.json)，初始传入应用镜像摘要，保留 `ActivateServices=false`。再部署 [备份与告警模板](operations.json)，初始保留 `BackupScheduleState=DISABLED`。验证后启用备份，确认两个 SNS 主题的订阅。用于 SNS 加密的 KMS 密钥策略须授权 CloudWatch 服务在通知渠道使用密钥。[CloudWatch 告警发送到加密 SNS](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html)
+6. 在 GitHub 私有仓库建立 `test` 和 `production` 环境，并保护 `main`。将 CI、审阅和真实 `vendor/` CODEOWNERS 设为合并要求。生产环境启用 required reviewers。验证后手动启动 `Orfate AWS release`。[GitHub 环境审批记录](https://docs.github.com/en/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run)
+
+每个 GitHub 环境分别配置下面的变量。OIDC 信任应限定本仓库和对应环境，每个发布角色只拥有本账户相关栈、集群、镜像库和快照的权限。[AWS GitHub OIDC 凭证配置](https://github.com/aws-actions/configure-aws-credentials)
+
+| 变量 | 内容 |
+|---|---|
+| `ORFATE_AWS_ACCOUNT_ID` | 对应 AWS 账户 ID |
+| `ORFATE_AWS_REGION` | 获批的美国商业区域 |
+| `ORFATE_AWS_RELEASE_ROLE_ARN` | 本环境的 GitHub OIDC 发布角色 |
+| `ORFATE_AWS_FOUNDATION_STACK` | 底座栈名称 |
+| `ORFATE_AWS_SERVICE_STACK` | 应用服务栈名称 |
+| `ORFATE_AWS_OPERATIONS_STACK` | 备份和告警栈名称 |
+
+流水线从同一提交的成功 CI 取镜像，先迁移和部署测试环境。正式阶段验证本次运行已有生产审批，再比对两种镜像摘要、创建并等待 RDS 快照、执行迁移、更新服务和冒烟检查。冒烟失败会回到上一个应用和备份镜像设置。数据库恢复按恢复演练和审批流程执行。生产上云验收还需验证测试环境的实际入口和参考算法的验收口径。
+
+## 密钥与入口
+
+- 按 D23 配置主密钥保管与数据密钥。应用的主密钥、数据库存储 KMS 和备份接收方公钥用途各异。各 Secrets Manager JSON 对象的键与模板中 `ContainerDefinitions.Secrets` 的名称一致。
+- PostgreSQL 的连接参数应指定 `sslmode=verify-full` 和 `sslrootcert=/etc/ssl/certs/orfate-rds.pem`。应用和备份镜像都包含 AWS 公开 CA 包。生产报告通过 `ReportingDbHost` 指向私有只读副本，使用 `role_readonly`。Redis 凭据按本环境注入，使用 TLS URI。配置或轮换凭据后重新启动使用该密钥的任务。[AWS RDS CA 包来源](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html) [ElastiCache TLS](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/in-transit-encryption.html)
+- 公网访问仅通过 `/proxy/v1/*` 和 `/webhooks/shopify`。`/healthz` 由容器和负载均衡器探测。店铺外部探测通过 Shopify 店铺的 App Proxy 公网地址访问 `/apps/orfate/v1/ping`。按环境绑定开发店或正式店，待相应业务阶段接入时再开启实际订阅。
+- 管理和录入使用内部 ALB 上不同的私有域名。Worker 和 beat 无入站端口，beat 更新配置同一时刻最多运行一个实例。[ECS Fargate 服务配置](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-ecs-service.html)
+
+## 备份与告警
+
+1. RDS 启用时间点恢复，自动备份默认保留 14 天。日常任务用独立只读角色执行 `pg_dump`，边导出边经 age 加密。每日归档锁定 30 天，每月首日归档锁定 365 天。异地桶的生命周期策略应分别按 `database/daily/`、`database/monthly/` 和 `media/` 配置。
+2. 备份任务对媒体桶的版本做增量导出。受保护的加密清单保存原对象键、版本与删除标记；下载的加密对象校验 SHA-256。媒体归档的两年转存规则在异地服务商配置。选择服务商时核对 S3 API 所需的对象锁、分段上传、校验和与留存期限查询能力。
+3. 备份与异地传输凭证放入运维栈的 `BackupSecretArn`。备份端需要读取源媒体、使用已批准的异地端点并写入对象锁。备份解密私钥保存在恢复方，任务只持有接收方公钥。对第三份保留，在批准国家的本地服务器安排每日运行 `python infra/aws/pull_backup.py <backup_directory>`，提供独立只读异地凭证和 `ORFATE_OFFSITE_*` 配置，运行环境安装备份镜像相同版本的 boto3 与 psycopg。下载完成会校验密文并原子写入本地文件。
+4. 备份状态写入 `settings.backup_status` 和 `settings.media_backup_status`，失败会写 `alerts`，CloudWatch 同时观察失败及缺失的成功指标。店铺外部探测连续三次失败或 ALB 应用错误率超过 2% 通知紧急主题，备份失败通知重要主题。其余业务告警随对应模块接入。
+5. 每季度从异地副本在隔离账户演练。先核对密文 SHA-256，解密后用 `pg_restore --no-owner --exit-on-error` 恢复到空库，预先建立转储中已授权的数据库角色。按加密媒体清单恢复版本和删除标记，验证三类 API、Worker、beat 与密文可读性，记录 RPO 5 分钟与 RTO 8 小时的演练结果。
+
+## 本地验证
+
+```powershell
+cfn-lint --regions us-east-1 us-east-2 us-west-1 us-west-2 --template infra/aws/foundation.json infra/aws/services.json infra/aws/operations.json
+docker build -t orfate-a6:local .
+docker build -f infra/aws/backup.Dockerfile -t orfate-a6-backup:local infra/aws
+```
+
+本地验证只使用临时 PostgreSQL、Redis 和生成的数据。跨供应商传输、SNS 接收、GitHub 环境控制和 AWS 测试环境的五进程联调属于实地验收。

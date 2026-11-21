@@ -1,0 +1,1312 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Orfate ECS services and release migration task",
+  "Parameters": {
+    "FoundationStack": {
+      "Type": "String"
+    },
+    "VpcId": {
+      "Type": "AWS::EC2::VPC::Id"
+    },
+    "PrivateSubnets": {
+      "Type": "List<AWS::EC2::Subnet::Id>"
+    },
+    "ImageUri": {
+      "Type": "String",
+      "AllowedPattern": ".+\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/.+@sha256:[0-9a-f]{64}"
+    },
+    "ActivateServices": {
+      "Type": "String",
+      "Default": "false",
+      "AllowedValues": [
+        "true",
+        "false"
+      ]
+    },
+    "SecretsKeyArn": {
+      "Type": "String",
+      "Description": "KMS key ARN used by the per-process Secrets Manager entries"
+    },
+    "ShopifyShopDomain": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9-]+\\.myshopify\\.com"
+    },
+    "AdminHost": {
+      "Type": "String"
+    },
+    "IntakeHost": {
+      "Type": "String"
+    },
+    "StorefrontSecretArn": {
+      "Type": "String",
+      "Description": "A JSON Secrets Manager secret dedicated to Storefront runtime configuration"
+    },
+    "WorkerSecretArn": {
+      "Type": "String",
+      "Description": "A JSON Secrets Manager secret dedicated to Worker runtime configuration"
+    },
+    "BeatSecretArn": {
+      "Type": "String",
+      "Description": "A JSON Secrets Manager secret dedicated to Beat runtime configuration"
+    },
+    "MigrationSecretArn": {
+      "Type": "String",
+      "Description": "A JSON Secrets Manager secret dedicated to Migration runtime configuration"
+    }
+  },
+  "Conditions": {
+    "Enabled": {
+      "Fn::Equals": [
+        {
+          "Ref": "ActivateServices"
+        },
+        "true"
+      ]
+    }
+  },
+  "Resources": {
+    "StorefrontLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 90
+      }
+    },
+    "StorefrontExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+          }
+        ],
+        "Policies": [
+          {
+            "PolicyName": "ReadOwnRuntimeConfiguration",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": {
+                    "Ref": "StorefrontSecretArn"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Ref": "SecretsKeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "secretsmanager.${AWS::Region}.amazonaws.com"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "StorefrontTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${AWS::StackName}-storefront"
+        },
+        "Cpu": "512",
+        "Memory": "1024",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "StorefrontExecutionRole",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "orfate",
+            "Image": {
+              "Ref": "ImageUri"
+            },
+            "Essential": true,
+            "Command": [
+              "python",
+              "-m",
+              "uvicorn",
+              "app.storefront:app",
+              "--host",
+              "0.0.0.0",
+              "--port",
+              "8000"
+            ],
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "StorefrontLogs"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "storefront"
+              }
+            },
+            "Environment": [
+              {
+                "Name": "ORFATE_SHOPIFY_SHOP_DOMAIN",
+                "Value": {
+                  "Ref": "ShopifyShopDomain"
+                }
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "ORFATE_SHOPIFY_APP_PROXY_SECRET",
+                "ValueFrom": {
+                  "Fn::Sub": "${StorefrontSecretArn}:ORFATE_SHOPIFY_APP_PROXY_SECRET::"
+                }
+              },
+              {
+                "Name": "ORFATE_SHOPIFY_WEBHOOK_SECRET",
+                "ValueFrom": {
+                  "Fn::Sub": "${StorefrontSecretArn}:ORFATE_SHOPIFY_WEBHOOK_SECRET::"
+                }
+              },
+              {
+                "Name": "ORFATE_STOREFRONT_DATABASE_URL",
+                "ValueFrom": {
+                  "Fn::Sub": "${StorefrontSecretArn}:ORFATE_STOREFRONT_DATABASE_URL::"
+                }
+              },
+              {
+                "Name": "ORFATE_CELERY_BROKER_URL",
+                "ValueFrom": {
+                  "Fn::Sub": "${StorefrontSecretArn}:ORFATE_CELERY_BROKER_URL::"
+                }
+              }
+            ],
+            "HealthCheck": {
+              "Command": [
+                "CMD",
+                "python",
+                "-c",
+                "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).close()"
+              ],
+              "Interval": 30,
+              "Timeout": 4,
+              "Retries": 3,
+              "StartPeriod": 25
+            },
+            "PortMappings": [
+              {
+                "ContainerPort": 8000,
+                "Protocol": "tcp"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "StorefrontTarget": {
+      "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+      "Properties": {
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "TargetType": "ip",
+        "Port": 8000,
+        "Protocol": "HTTP",
+        "HealthCheckPath": "/healthz",
+        "Matcher": {
+          "HttpCode": "200"
+        },
+        "HealthCheckIntervalSeconds": 20,
+        "TargetGroupAttributes": [
+          {
+            "Key": "deregistration_delay.timeout_seconds",
+            "Value": "15"
+          }
+        ]
+      }
+    },
+    "StorefrontRoute": {
+      "Type": "AWS::ElasticLoadBalancingV2::ListenerRule",
+      "Properties": {
+        "ListenerArn": {
+          "Fn::ImportValue": {
+            "Fn::Sub": "${FoundationStack}-PublicHttps"
+          }
+        },
+        "Priority": 10,
+        "Actions": [
+          {
+            "Type": "forward",
+            "TargetGroupArn": {
+              "Ref": "StorefrontTarget"
+            }
+          }
+        ],
+        "Conditions": [
+          {
+            "Field": "path-pattern",
+            "PathPatternConfig": {
+              "Values": [
+                "/proxy/v1/*",
+                "/webhooks/shopify"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "StorefrontService": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": {
+          "Fn::ImportValue": {
+            "Fn::Sub": "${FoundationStack}-Cluster"
+          }
+        },
+        "TaskDefinition": {
+          "Ref": "StorefrontTask"
+        },
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "DesiredCount": {
+          "Fn::If": [
+            "Enabled",
+            1,
+            0
+          ]
+        },
+        "DeploymentConfiguration": {
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true
+          },
+          "MaximumPercent": 200,
+          "MinimumHealthyPercent": 100
+        },
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "DISABLED",
+            "Subnets": {
+              "Ref": "PrivateSubnets"
+            },
+            "SecurityGroups": [
+              {
+                "Fn::ImportValue": {
+                  "Fn::Sub": "${FoundationStack}-StorefrontSecurity"
+                }
+              }
+            ]
+          }
+        },
+        "LoadBalancers": [
+          {
+            "ContainerName": "orfate",
+            "ContainerPort": 8000,
+            "TargetGroupArn": {
+              "Ref": "StorefrontTarget"
+            }
+          }
+        ],
+        "HealthCheckGracePeriodSeconds": 45
+      },
+      "DependsOn": "StorefrontRoute"
+    },
+    "AdminLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 90
+      }
+    },
+    "AdminExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+          }
+        ]
+      }
+    },
+    "AdminTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${AWS::StackName}-admin"
+        },
+        "Cpu": "512",
+        "Memory": "1024",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "AdminExecutionRole",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "orfate",
+            "Image": {
+              "Ref": "ImageUri"
+            },
+            "Essential": true,
+            "Command": [
+              "python",
+              "-m",
+              "uvicorn",
+              "app.admin:app",
+              "--host",
+              "0.0.0.0",
+              "--port",
+              "8000"
+            ],
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "AdminLogs"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "admin"
+              }
+            },
+            "HealthCheck": {
+              "Command": [
+                "CMD",
+                "python",
+                "-c",
+                "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).close()"
+              ],
+              "Interval": 30,
+              "Timeout": 4,
+              "Retries": 3,
+              "StartPeriod": 25
+            },
+            "PortMappings": [
+              {
+                "ContainerPort": 8000,
+                "Protocol": "tcp"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "AdminTarget": {
+      "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+      "Properties": {
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "TargetType": "ip",
+        "Port": 8000,
+        "Protocol": "HTTP",
+        "HealthCheckPath": "/healthz",
+        "Matcher": {
+          "HttpCode": "200"
+        },
+        "HealthCheckIntervalSeconds": 20,
+        "TargetGroupAttributes": [
+          {
+            "Key": "deregistration_delay.timeout_seconds",
+            "Value": "15"
+          }
+        ]
+      }
+    },
+    "AdminRoute": {
+      "Type": "AWS::ElasticLoadBalancingV2::ListenerRule",
+      "Properties": {
+        "ListenerArn": {
+          "Fn::ImportValue": {
+            "Fn::Sub": "${FoundationStack}-PrivateHttps"
+          }
+        },
+        "Priority": 10,
+        "Actions": [
+          {
+            "Type": "forward",
+            "TargetGroupArn": {
+              "Ref": "AdminTarget"
+            }
+          }
+        ],
+        "Conditions": [
+          {
+            "Field": "host-header",
+            "HostHeaderConfig": {
+              "Values": [
+                {
+                  "Ref": "AdminHost"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "AdminService": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": {
+          "Fn::ImportValue": {
+            "Fn::Sub": "${FoundationStack}-Cluster"
+          }
+        },
+        "TaskDefinition": {
+          "Ref": "AdminTask"
+        },
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "DesiredCount": {
+          "Fn::If": [
+            "Enabled",
+            1,
+            0
+          ]
+        },
+        "DeploymentConfiguration": {
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true
+          },
+          "MaximumPercent": 200,
+          "MinimumHealthyPercent": 100
+        },
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "DISABLED",
+            "Subnets": {
+              "Ref": "PrivateSubnets"
+            },
+            "SecurityGroups": [
+              {
+                "Fn::ImportValue": {
+                  "Fn::Sub": "${FoundationStack}-StaffApiSecurity"
+                }
+              }
+            ]
+          }
+        },
+        "LoadBalancers": [
+          {
+            "ContainerName": "orfate",
+            "ContainerPort": 8000,
+            "TargetGroupArn": {
+              "Ref": "AdminTarget"
+            }
+          }
+        ],
+        "HealthCheckGracePeriodSeconds": 45
+      },
+      "DependsOn": "AdminRoute"
+    },
+    "IntakeLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 90
+      }
+    },
+    "IntakeExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+          }
+        ]
+      }
+    },
+    "IntakeTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${AWS::StackName}-intake"
+        },
+        "Cpu": "512",
+        "Memory": "1024",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "IntakeExecutionRole",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "orfate",
+            "Image": {
+              "Ref": "ImageUri"
+            },
+            "Essential": true,
+            "Command": [
+              "python",
+              "-m",
+              "uvicorn",
+              "app.intake:app",
+              "--host",
+              "0.0.0.0",
+              "--port",
+              "8000"
+            ],
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "IntakeLogs"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "intake"
+              }
+            },
+            "HealthCheck": {
+              "Command": [
+                "CMD",
+                "python",
+                "-c",
+                "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).close()"
+              ],
+              "Interval": 30,
+              "Timeout": 4,
+              "Retries": 3,
+              "StartPeriod": 25
+            },
+            "PortMappings": [
+              {
+                "ContainerPort": 8000,
+                "Protocol": "tcp"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "IntakeTarget": {
+      "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+      "Properties": {
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "TargetType": "ip",
+        "Port": 8000,
+        "Protocol": "HTTP",
+        "HealthCheckPath": "/healthz",
+        "Matcher": {
+          "HttpCode": "200"
+        },
+        "HealthCheckIntervalSeconds": 20,
+        "TargetGroupAttributes": [
+          {
+            "Key": "deregistration_delay.timeout_seconds",
+            "Value": "15"
+          }
+        ]
+      }
+    },
+    "IntakeRoute": {
+      "Type": "AWS::ElasticLoadBalancingV2::ListenerRule",
+      "Properties": {
+        "ListenerArn": {
+          "Fn::ImportValue": {
+            "Fn::Sub": "${FoundationStack}-PrivateHttps"
+          }
+        },
+        "Priority": 20,
+        "Actions": [
+          {
+            "Type": "forward",
+            "TargetGroupArn": {
+              "Ref": "IntakeTarget"
+            }
+          }
+        ],
+        "Conditions": [
+          {
+            "Field": "host-header",
+            "HostHeaderConfig": {
+              "Values": [
+                {
+                  "Ref": "IntakeHost"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "IntakeService": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": {
+          "Fn::ImportValue": {
+            "Fn::Sub": "${FoundationStack}-Cluster"
+          }
+        },
+        "TaskDefinition": {
+          "Ref": "IntakeTask"
+        },
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "DesiredCount": {
+          "Fn::If": [
+            "Enabled",
+            1,
+            0
+          ]
+        },
+        "DeploymentConfiguration": {
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true
+          },
+          "MaximumPercent": 200,
+          "MinimumHealthyPercent": 100
+        },
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "DISABLED",
+            "Subnets": {
+              "Ref": "PrivateSubnets"
+            },
+            "SecurityGroups": [
+              {
+                "Fn::ImportValue": {
+                  "Fn::Sub": "${FoundationStack}-StaffApiSecurity"
+                }
+              }
+            ]
+          }
+        },
+        "LoadBalancers": [
+          {
+            "ContainerName": "orfate",
+            "ContainerPort": 8000,
+            "TargetGroupArn": {
+              "Ref": "IntakeTarget"
+            }
+          }
+        ],
+        "HealthCheckGracePeriodSeconds": 45
+      },
+      "DependsOn": "IntakeRoute"
+    },
+    "WorkerLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 90
+      }
+    },
+    "WorkerExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+          }
+        ],
+        "Policies": [
+          {
+            "PolicyName": "ReadOwnRuntimeConfiguration",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": {
+                    "Ref": "WorkerSecretArn"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Ref": "SecretsKeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "secretsmanager.${AWS::Region}.amazonaws.com"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "WorkerTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${AWS::StackName}-worker"
+        },
+        "Cpu": "512",
+        "Memory": "1024",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "WorkerExecutionRole",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "orfate",
+            "Image": {
+              "Ref": "ImageUri"
+            },
+            "Essential": true,
+            "Command": [
+              "python",
+              "-m",
+              "celery",
+              "-A",
+              "app.tasks",
+              "worker",
+              "--loglevel=INFO",
+              "--concurrency=2"
+            ],
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "WorkerLogs"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "worker"
+              }
+            },
+            "Secrets": [
+              {
+                "Name": "ORFATE_WORKER_DATABASE_URL",
+                "ValueFrom": {
+                  "Fn::Sub": "${WorkerSecretArn}:ORFATE_WORKER_DATABASE_URL::"
+                }
+              },
+              {
+                "Name": "ORFATE_CELERY_BROKER_URL",
+                "ValueFrom": {
+                  "Fn::Sub": "${WorkerSecretArn}:ORFATE_CELERY_BROKER_URL::"
+                }
+              }
+            ],
+            "HealthCheck": {
+              "Command": [
+                "CMD",
+                "python",
+                "-c",
+                "import socket; from app.tasks import app; assert app.control.inspect(destination=['celery@'+socket.gethostname()], timeout=2).ping()"
+              ],
+              "Interval": 30,
+              "Timeout": 4,
+              "Retries": 3,
+              "StartPeriod": 25
+            }
+          }
+        ]
+      }
+    },
+    "WorkerService": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": {
+          "Fn::ImportValue": {
+            "Fn::Sub": "${FoundationStack}-Cluster"
+          }
+        },
+        "TaskDefinition": {
+          "Ref": "WorkerTask"
+        },
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "DesiredCount": {
+          "Fn::If": [
+            "Enabled",
+            1,
+            0
+          ]
+        },
+        "DeploymentConfiguration": {
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true
+          },
+          "MaximumPercent": 200,
+          "MinimumHealthyPercent": 100
+        },
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "DISABLED",
+            "Subnets": {
+              "Ref": "PrivateSubnets"
+            },
+            "SecurityGroups": [
+              {
+                "Fn::ImportValue": {
+                  "Fn::Sub": "${FoundationStack}-WorkerSecurity"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "BeatLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 90
+      }
+    },
+    "BeatExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+          }
+        ],
+        "Policies": [
+          {
+            "PolicyName": "ReadOwnRuntimeConfiguration",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": {
+                    "Ref": "BeatSecretArn"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Ref": "SecretsKeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "secretsmanager.${AWS::Region}.amazonaws.com"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "BeatTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${AWS::StackName}-beat"
+        },
+        "Cpu": "512",
+        "Memory": "1024",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "BeatExecutionRole",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "orfate",
+            "Image": {
+              "Ref": "ImageUri"
+            },
+            "Essential": true,
+            "Command": [
+              "python",
+              "-m",
+              "celery",
+              "-A",
+              "app.tasks",
+              "beat",
+              "--loglevel=INFO",
+              "--schedule=/tmp/orfate-beat"
+            ],
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "BeatLogs"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "beat"
+              }
+            },
+            "Secrets": [
+              {
+                "Name": "ORFATE_CELERY_BROKER_URL",
+                "ValueFrom": {
+                  "Fn::Sub": "${BeatSecretArn}:ORFATE_CELERY_BROKER_URL::"
+                }
+              }
+            ],
+            "HealthCheck": {
+              "Command": [
+                "CMD",
+                "test",
+                "-s",
+                "/tmp/orfate-beat"
+              ],
+              "Interval": 30,
+              "Timeout": 4,
+              "Retries": 3,
+              "StartPeriod": 25
+            }
+          }
+        ]
+      }
+    },
+    "BeatService": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": {
+          "Fn::ImportValue": {
+            "Fn::Sub": "${FoundationStack}-Cluster"
+          }
+        },
+        "TaskDefinition": {
+          "Ref": "BeatTask"
+        },
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "DesiredCount": {
+          "Fn::If": [
+            "Enabled",
+            1,
+            0
+          ]
+        },
+        "DeploymentConfiguration": {
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true
+          },
+          "MaximumPercent": 100,
+          "MinimumHealthyPercent": 0
+        },
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "DISABLED",
+            "Subnets": {
+              "Ref": "PrivateSubnets"
+            },
+            "SecurityGroups": [
+              {
+                "Fn::ImportValue": {
+                  "Fn::Sub": "${FoundationStack}-BeatSecurity"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "MigrationLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 90
+      }
+    },
+    "MigrationExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+          }
+        ],
+        "Policies": [
+          {
+            "PolicyName": "ReadOwnRuntimeConfiguration",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": {
+                    "Ref": "MigrationSecretArn"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Ref": "SecretsKeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "secretsmanager.${AWS::Region}.amazonaws.com"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "MigrationTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${AWS::StackName}-migration"
+        },
+        "Cpu": "512",
+        "Memory": "1024",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "MigrationExecutionRole",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "orfate",
+            "Image": {
+              "Ref": "ImageUri"
+            },
+            "Essential": true,
+            "Command": [
+              "python",
+              "-m",
+              "alembic",
+              "upgrade",
+              "head"
+            ],
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "MigrationLogs"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "migration"
+              }
+            },
+            "Secrets": [
+              {
+                "Name": "ORFATE_DATABASE_URL",
+                "ValueFrom": {
+                  "Fn::Sub": "${MigrationSecretArn}:ORFATE_DATABASE_URL::"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "StorefrontTarget": {
+      "Value": {
+        "Ref": "StorefrontTarget"
+      }
+    },
+    "StorefrontService": {
+      "Value": {
+        "Fn::GetAtt": [
+          "StorefrontService",
+          "Name"
+        ]
+      }
+    },
+    "AdminTarget": {
+      "Value": {
+        "Ref": "AdminTarget"
+      }
+    },
+    "AdminService": {
+      "Value": {
+        "Fn::GetAtt": [
+          "AdminService",
+          "Name"
+        ]
+      }
+    },
+    "IntakeTarget": {
+      "Value": {
+        "Ref": "IntakeTarget"
+      }
+    },
+    "IntakeService": {
+      "Value": {
+        "Fn::GetAtt": [
+          "IntakeService",
+          "Name"
+        ]
+      }
+    },
+    "WorkerService": {
+      "Value": {
+        "Fn::GetAtt": [
+          "WorkerService",
+          "Name"
+        ]
+      }
+    },
+    "BeatService": {
+      "Value": {
+        "Fn::GetAtt": [
+          "BeatService",
+          "Name"
+        ]
+      }
+    },
+    "MigrationTask": {
+      "Value": {
+        "Ref": "MigrationTask"
+      }
+    },
+    "PrivateSubnets": {
+      "Value": {
+        "Fn::Join": [
+          ",",
+          {
+            "Ref": "PrivateSubnets"
+          }
+        ]
+      }
+    }
+  }
+}

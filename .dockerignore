@@ -4,6 +4,9 @@
 !alembic/
 !alembic/**
 !alembic.ini
+!infra/
+!infra/aws/
+!infra/aws/rds-ca.pem
 **/__pycache__/
 **/*.py[cod]
 !requirements.txt

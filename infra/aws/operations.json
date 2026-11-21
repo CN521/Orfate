@@ -1,0 +1,751 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Orfate backup and alert channels",
+  "Parameters": {
+    "FoundationStack": {
+      "Type": "String"
+    },
+    "PrivateSubnets": {
+      "Type": "List<AWS::EC2::Subnet::Id>"
+    },
+    "BackupImageUri": {
+      "Type": "String",
+      "AllowedPattern": ".+\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/.+@sha256:[0-9a-f]{64}"
+    },
+    "BackupSecretArn": {
+      "Type": "String"
+    },
+    "SecretsKeyArn": {
+      "Type": "String"
+    },
+    "StorageKeyArn": {
+      "Type": "String"
+    },
+    "BackupScheduleState": {
+      "Type": "String",
+      "Default": "DISABLED",
+      "AllowedValues": [
+        "ENABLED",
+        "DISABLED"
+      ]
+    },
+    "BackupSchedule": {
+      "Type": "String",
+      "Default": "cron(0 4 * * ? *)"
+    },
+    "StorefrontProbeUrl": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(?:https://[A-Za-z0-9.-]+/apps/[^?# ]+/v1/ping)?"
+    },
+    "BackupStorageGiB": {
+      "Type": "Number",
+      "Default": 40,
+      "MinValue": 21,
+      "MaxValue": 200
+    }
+  },
+  "Conditions": {
+    "HasProbe": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "StorefrontProbeUrl"
+            },
+            ""
+          ]
+        }
+      ]
+    },
+    "BackupEnabled": {
+      "Fn::Equals": [
+        {
+          "Ref": "BackupScheduleState"
+        },
+        "ENABLED"
+      ]
+    }
+  },
+  "Resources": {
+    "BackupLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 90
+      }
+    },
+    "BackupExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ReadBackupConfiguration",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": {
+                    "Ref": "BackupSecretArn"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Ref": "SecretsKeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "secretsmanager.${AWS::Region}.amazonaws.com"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+          }
+        ]
+      }
+    },
+    "BackupTaskRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ReadVersionedMedia",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:ListBucketVersions",
+                  "Resource": {
+                    "Fn::Sub": [
+                      "arn:${AWS::Partition}:s3:::${Bucket}",
+                      {
+                        "Bucket": {
+                          "Fn::ImportValue": {
+                            "Fn::Sub": "${FoundationStack}-MediaBucket"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:GetObjectVersion",
+                  "Resource": {
+                    "Fn::Sub": [
+                      "arn:${AWS::Partition}:s3:::${Bucket}/*",
+                      {
+                        "Bucket": {
+                          "Fn::ImportValue": {
+                            "Fn::Sub": "${FoundationStack}-MediaBucket"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Ref": "StorageKeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "s3.${AWS::Region}.amazonaws.com"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "BackupTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${AWS::StackName}-backup"
+        },
+        "Cpu": "512",
+        "Memory": "1024",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "EphemeralStorage": {
+          "SizeInGiB": {
+            "Ref": "BackupStorageGiB"
+          }
+        },
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "BackupExecutionRole",
+            "Arn"
+          ]
+        },
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "BackupTaskRole",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "backup",
+            "Image": {
+              "Ref": "BackupImageUri"
+            },
+            "Essential": true,
+            "Environment": [
+              {
+                "Name": "ORFATE_MEDIA_BUCKET",
+                "Value": {
+                  "Fn::ImportValue": {
+                    "Fn::Sub": "${FoundationStack}-MediaBucket"
+                  }
+                }
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "ORFATE_BACKUP_DATABASE_URI",
+                "ValueFrom": {
+                  "Fn::Sub": "${BackupSecretArn}:ORFATE_BACKUP_DATABASE_URI::"
+                }
+              },
+              {
+                "Name": "ORFATE_BACKUP_REPORT_DSN",
+                "ValueFrom": {
+                  "Fn::Sub": "${BackupSecretArn}:ORFATE_BACKUP_REPORT_DSN::"
+                }
+              },
+              {
+                "Name": "ORFATE_BACKUP_AGE_RECIPIENT",
+                "ValueFrom": {
+                  "Fn::Sub": "${BackupSecretArn}:ORFATE_BACKUP_AGE_RECIPIENT::"
+                }
+              },
+              {
+                "Name": "ORFATE_OFFSITE_BUCKET",
+                "ValueFrom": {
+                  "Fn::Sub": "${BackupSecretArn}:ORFATE_OFFSITE_BUCKET::"
+                }
+              },
+              {
+                "Name": "ORFATE_OFFSITE_REGION",
+                "ValueFrom": {
+                  "Fn::Sub": "${BackupSecretArn}:ORFATE_OFFSITE_REGION::"
+                }
+              },
+              {
+                "Name": "ORFATE_OFFSITE_ENDPOINT",
+                "ValueFrom": {
+                  "Fn::Sub": "${BackupSecretArn}:ORFATE_OFFSITE_ENDPOINT::"
+                }
+              },
+              {
+                "Name": "ORFATE_OFFSITE_ACCESS_KEY_ID",
+                "ValueFrom": {
+                  "Fn::Sub": "${BackupSecretArn}:ORFATE_OFFSITE_ACCESS_KEY_ID::"
+                }
+              },
+              {
+                "Name": "ORFATE_OFFSITE_SECRET_ACCESS_KEY",
+                "ValueFrom": {
+                  "Fn::Sub": "${BackupSecretArn}:ORFATE_OFFSITE_SECRET_ACCESS_KEY::"
+                }
+              }
+            ],
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "BackupLogs"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "backup"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "BackupSchedulerRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "scheduler.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "RunBackupTask",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "ecs:RunTask",
+                  "Resource": {
+                    "Ref": "BackupTask"
+                  },
+                  "Condition": {
+                    "ArnEquals": {
+                      "ecs:cluster": {
+                        "Fn::Sub": [
+                          "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:cluster/${Cluster}",
+                          {
+                            "Cluster": {
+                              "Fn::ImportValue": {
+                                "Fn::Sub": "${FoundationStack}-Cluster"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "iam:PassRole",
+                  "Resource": [
+                    {
+                      "Fn::GetAtt": [
+                        "BackupTaskRole",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Fn::GetAtt": [
+                        "BackupExecutionRole",
+                        "Arn"
+                      ]
+                    }
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "iam:PassedToService": "ecs-tasks.amazonaws.com"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "BackupSucceededFilter": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "BackupLogs"
+        },
+        "FilterPattern": "\"backup_success\"",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": {
+              "Fn::Sub": "Orfate/${AWS::StackName}"
+            },
+            "MetricName": "BackupSucceeded",
+            "MetricValue": "1"
+          }
+        ]
+      }
+    },
+    "BackupFailedFilter": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "BackupLogs"
+        },
+        "FilterPattern": "\"backup_failed\"",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": {
+              "Fn::Sub": "Orfate/${AWS::StackName}"
+            },
+            "MetricName": "BackupFailed",
+            "MetricValue": "1"
+          }
+        ]
+      }
+    },
+    "BackupFailureAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmDescription": "Logical backup or media copy failed",
+        "Namespace": {
+          "Fn::Sub": "Orfate/${AWS::StackName}"
+        },
+        "MetricName": "BackupFailed",
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Fn::ImportValue": {
+              "Fn::Sub": "${FoundationStack}-ImportantArn"
+            }
+          }
+        ]
+      }
+    },
+    "BackupMissingAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmDescription": "Expected scheduled backup success metric is missing",
+        "Namespace": {
+          "Fn::Sub": "Orfate/${AWS::StackName}"
+        },
+        "MetricName": "BackupSucceeded",
+        "Statistic": "Sum",
+        "Period": 3600,
+        "EvaluationPeriods": 26,
+        "DatapointsToAlarm": 26,
+        "Threshold": 1,
+        "ComparisonOperator": "LessThanThreshold",
+        "TreatMissingData": "breaching",
+        "AlarmActions": [
+          {
+            "Fn::ImportValue": {
+              "Fn::Sub": "${FoundationStack}-ImportantArn"
+            }
+          }
+        ],
+        "ActionsEnabled": {
+          "Fn::If": [
+            "BackupEnabled",
+            true,
+            false
+          ]
+        }
+      }
+    },
+    "ProbeRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "EmitProbeMetric",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "cloudwatch:PutMetricData",
+                  "Resource": "*",
+                  "Condition": {
+                    "StringEquals": {
+                      "cloudwatch:namespace": {
+                        "Fn::Sub": "Orfate/${AWS::StackName}"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+          }
+        ]
+      },
+      "Condition": "HasProbe"
+    },
+    "PublicProbe": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Runtime": "python3.12",
+        "Handler": "index.main",
+        "Role": {
+          "Fn::GetAtt": [
+            "ProbeRole",
+            "Arn"
+          ]
+        },
+        "Timeout": 10,
+        "Code": {
+          "ZipFile": "import json\nimport os\nimport urllib.request\n\nimport boto3\n\ndef main(event, context):\n    failed = 1\n    try:\n        request = urllib.request.Request(os.environ[\"PROBE_URL\"], headers={\"Cache-Control\": \"no-cache\"})\n        with urllib.request.urlopen(request, timeout=4) as response:\n            failed = int(response.status != 200 or json.loads(response.read(1024)) != {\"status\": \"ok\"})\n    except Exception:\n        pass\n    boto3.client(\"cloudwatch\").put_metric_data(\n        Namespace=os.environ[\"METRIC_NAMESPACE\"],\n        MetricData=[{\"MetricName\": \"StorefrontProbeFailed\", \"Value\": failed}],\n    )\n"
+        },
+        "Environment": {
+          "Variables": {
+            "PROBE_URL": {
+              "Ref": "StorefrontProbeUrl"
+            },
+            "METRIC_NAMESPACE": {
+              "Fn::Sub": "Orfate/${AWS::StackName}"
+            }
+          }
+        }
+      },
+      "Condition": "HasProbe"
+    },
+    "ProbeSchedule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "ScheduleExpression": "rate(1 minute)",
+        "State": "ENABLED",
+        "Targets": [
+          {
+            "Arn": {
+              "Fn::GetAtt": [
+                "PublicProbe",
+                "Arn"
+              ]
+            },
+            "Id": "StorefrontProbe"
+          }
+        ]
+      },
+      "Condition": "HasProbe"
+    },
+    "ProbePermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "PublicProbe"
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "ProbeSchedule",
+            "Arn"
+          ]
+        }
+      },
+      "Condition": "HasProbe"
+    },
+    "PublicProbeAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmDescription": "Storefront probe failed three times",
+        "Namespace": {
+          "Fn::Sub": "Orfate/${AWS::StackName}"
+        },
+        "MetricName": "StorefrontProbeFailed",
+        "Statistic": "Maximum",
+        "Period": 60,
+        "EvaluationPeriods": 3,
+        "DatapointsToAlarm": 3,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "breaching",
+        "AlarmActions": [
+          {
+            "Fn::ImportValue": {
+              "Fn::Sub": "${FoundationStack}-UrgentArn"
+            }
+          }
+        ]
+      },
+      "Condition": "HasProbe"
+    },
+    "PublicErrorRate": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmDescription": "Storefront target 5xx rate exceeds two percent",
+        "EvaluationPeriods": 3,
+        "DatapointsToAlarm": 1,
+        "Threshold": 2,
+        "ComparisonOperator": "GreaterThanThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Fn::ImportValue": {
+              "Fn::Sub": "${FoundationStack}-UrgentArn"
+            }
+          }
+        ],
+        "Metrics": [
+          {
+            "Id": "requests",
+            "ReturnData": false,
+            "MetricStat": {
+              "Period": 60,
+              "Stat": "Sum",
+              "Metric": {
+                "Namespace": "AWS/ApplicationELB",
+                "MetricName": "RequestCount",
+                "Dimensions": [
+                  {
+                    "Name": "LoadBalancer",
+                    "Value": {
+                      "Fn::ImportValue": {
+                        "Fn::Sub": "${FoundationStack}-PublicAlbFullName"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "Id": "failed",
+            "ReturnData": false,
+            "MetricStat": {
+              "Period": 60,
+              "Stat": "Sum",
+              "Metric": {
+                "Namespace": "AWS/ApplicationELB",
+                "MetricName": "HTTPCode_Target_5XX_Count",
+                "Dimensions": [
+                  {
+                    "Name": "LoadBalancer",
+                    "Value": {
+                      "Fn::ImportValue": {
+                        "Fn::Sub": "${FoundationStack}-PublicAlbFullName"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "Id": "rate",
+            "Expression": "IF(requests>0, 100*FILL(failed,0)/requests, 0)",
+            "ReturnData": true
+          }
+        ]
+      }
+    },
+    "DailyBackupSchedule": {
+      "Type": "AWS::Scheduler::Schedule",
+      "Properties": {
+        "ScheduleExpression": {
+          "Ref": "BackupSchedule"
+        },
+        "ScheduleExpressionTimezone": "UTC",
+        "State": {
+          "Ref": "BackupScheduleState"
+        },
+        "FlexibleTimeWindow": {
+          "Mode": "OFF"
+        },
+        "Target": {
+          "Arn": {
+            "Fn::Sub": [
+              "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:cluster/${Cluster}",
+              {
+                "Cluster": {
+                  "Fn::ImportValue": {
+                    "Fn::Sub": "${FoundationStack}-Cluster"
+                  }
+                }
+              }
+            ]
+          },
+          "RoleArn": {
+            "Fn::GetAtt": [
+              "BackupSchedulerRole",
+              "Arn"
+            ]
+          },
+          "RetryPolicy": {
+            "MaximumRetryAttempts": 2,
+            "MaximumEventAgeInSeconds": 3600
+          },
+          "EcsParameters": {
+            "TaskDefinitionArn": {
+              "Ref": "BackupTask"
+            },
+            "TaskCount": 1,
+            "LaunchType": "FARGATE",
+            "PlatformVersion": "1.4.0",
+            "NetworkConfiguration": {
+              "AwsvpcConfiguration": {
+                "AssignPublicIp": "DISABLED",
+                "Subnets": {
+                  "Ref": "PrivateSubnets"
+                },
+                "SecurityGroups": [
+                  {
+                    "Fn::ImportValue": {
+                      "Fn::Sub": "${FoundationStack}-BackupSecurity"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "BackupTask": {
+      "Value": {
+        "Ref": "BackupTask"
+      }
+    }
+  }
+}

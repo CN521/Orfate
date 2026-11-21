@@ -1,0 +1,1101 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Orfate AWS foundation in a pre-provisioned US VPC",
+  "Parameters": {
+    "EnvironmentName": {
+      "Type": "String",
+      "AllowedValues": [
+        "dev",
+        "test",
+        "prod"
+      ]
+    },
+    "VpcId": {
+      "Type": "AWS::EC2::VPC::Id"
+    },
+    "PublicSubnets": {
+      "Type": "List<AWS::EC2::Subnet::Id>"
+    },
+    "PrivateSubnets": {
+      "Type": "List<AWS::EC2::Subnet::Id>"
+    },
+    "PrivateAdminCidr": {
+      "Type": "String",
+      "AllowedPattern": "(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/(?:[1-9]|[12][0-9]|3[0-2])",
+      "Description": "Source CIDR of the approved private access network"
+    },
+    "DbOperatorSecurityGroupId": {
+      "Type": "AWS::EC2::SecurityGroup::Id"
+    },
+    "StorageKeyArn": {
+      "Type": "String",
+      "Description": "Regional AWS KMS ARN approved for storage encryption"
+    },
+    "RedisAuthSecretArn": {
+      "Type": "String",
+      "Description": "Secrets Manager ARN containing only the ElastiCache AUTH password"
+    },
+    "PublicCertificateArn": {
+      "Type": "String"
+    },
+    "PrivateCertificateArn": {
+      "Type": "String"
+    },
+    "DbInstanceClass": {
+      "Type": "String"
+    },
+    "RedisNodeType": {
+      "Type": "String"
+    },
+    "DbStorageGiB": {
+      "Type": "Number",
+      "Default": 20,
+      "MinValue": 20
+    },
+    "BackupRetentionDays": {
+      "Type": "Number",
+      "Default": 14,
+      "MinValue": 1,
+      "MaxValue": 35
+    },
+    "DbEngineVersion": {
+      "Type": "String",
+      "AllowedPattern": "16\\.[0-9]+",
+      "Description": "A PostgreSQL 16 minor version available in the selected region"
+    }
+  },
+  "Conditions": {
+    "IsProduction": {
+      "Fn::Equals": [
+        {
+          "Ref": "EnvironmentName"
+        },
+        "prod"
+      ]
+    }
+  },
+  "Resources": {
+    "PublicAlbSecurity": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Public HTTPS only",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "CidrIp": "0.0.0.0/0"
+          }
+        ]
+      }
+    },
+    "PrivateAlbSecurity": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "HTTPS from the approved private network",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "CidrIp": {
+              "Ref": "PrivateAdminCidr"
+            }
+          }
+        ]
+      }
+    },
+    "StorefrontSecurity": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Storefront tasks",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 8000,
+            "ToPort": 8000,
+            "SourceSecurityGroupId": {
+              "Fn::GetAtt": [
+                "PublicAlbSecurity",
+                "GroupId"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "StaffApiSecurity": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Private administration and intake",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 8000,
+            "ToPort": 8000,
+            "SourceSecurityGroupId": {
+              "Fn::GetAtt": [
+                "PrivateAlbSecurity",
+                "GroupId"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "WorkerSecurity": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Worker tasks with no inbound rules",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": []
+      }
+    },
+    "BeatSecurity": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Beat task with no inbound rules",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": []
+      }
+    },
+    "MigrationSecurity": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Isolated migration task",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": []
+      }
+    },
+    "BackupSecurity": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Isolated logical backup task",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": []
+      }
+    },
+    "DatabaseSecurity": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Private PostgreSQL",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": []
+      }
+    },
+    "RedisSecurity": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Private Redis over TLS",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": []
+      }
+    },
+    "DatabaseFromStorefront": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Fn::GetAtt": [
+            "DatabaseSecurity",
+            "GroupId"
+          ]
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432,
+        "SourceSecurityGroupId": {
+          "Fn::GetAtt": [
+            "StorefrontSecurity",
+            "GroupId"
+          ]
+        }
+      }
+    },
+    "DatabaseFromStaffApi": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Fn::GetAtt": [
+            "DatabaseSecurity",
+            "GroupId"
+          ]
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432,
+        "SourceSecurityGroupId": {
+          "Fn::GetAtt": [
+            "StaffApiSecurity",
+            "GroupId"
+          ]
+        }
+      }
+    },
+    "DatabaseFromWorker": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Fn::GetAtt": [
+            "DatabaseSecurity",
+            "GroupId"
+          ]
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432,
+        "SourceSecurityGroupId": {
+          "Fn::GetAtt": [
+            "WorkerSecurity",
+            "GroupId"
+          ]
+        }
+      }
+    },
+    "DatabaseFromMigration": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Fn::GetAtt": [
+            "DatabaseSecurity",
+            "GroupId"
+          ]
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432,
+        "SourceSecurityGroupId": {
+          "Fn::GetAtt": [
+            "MigrationSecurity",
+            "GroupId"
+          ]
+        }
+      }
+    },
+    "DatabaseFromBackup": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Fn::GetAtt": [
+            "DatabaseSecurity",
+            "GroupId"
+          ]
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432,
+        "SourceSecurityGroupId": {
+          "Fn::GetAtt": [
+            "BackupSecurity",
+            "GroupId"
+          ]
+        }
+      }
+    },
+    "DatabaseFromOperator": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Fn::GetAtt": [
+            "DatabaseSecurity",
+            "GroupId"
+          ]
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432,
+        "SourceSecurityGroupId": {
+          "Ref": "DbOperatorSecurityGroupId"
+        }
+      }
+    },
+    "RedisFromStorefront": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Fn::GetAtt": [
+            "RedisSecurity",
+            "GroupId"
+          ]
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 6379,
+        "ToPort": 6379,
+        "SourceSecurityGroupId": {
+          "Fn::GetAtt": [
+            "StorefrontSecurity",
+            "GroupId"
+          ]
+        }
+      }
+    },
+    "RedisFromStaffApi": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Fn::GetAtt": [
+            "RedisSecurity",
+            "GroupId"
+          ]
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 6379,
+        "ToPort": 6379,
+        "SourceSecurityGroupId": {
+          "Fn::GetAtt": [
+            "StaffApiSecurity",
+            "GroupId"
+          ]
+        }
+      }
+    },
+    "RedisFromWorker": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Fn::GetAtt": [
+            "RedisSecurity",
+            "GroupId"
+          ]
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 6379,
+        "ToPort": 6379,
+        "SourceSecurityGroupId": {
+          "Fn::GetAtt": [
+            "WorkerSecurity",
+            "GroupId"
+          ]
+        }
+      }
+    },
+    "RedisFromBeat": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Fn::GetAtt": [
+            "RedisSecurity",
+            "GroupId"
+          ]
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 6379,
+        "ToPort": 6379,
+        "SourceSecurityGroupId": {
+          "Fn::GetAtt": [
+            "BeatSecurity",
+            "GroupId"
+          ]
+        }
+      }
+    },
+    "DatabaseSubnetGroup": {
+      "Type": "AWS::RDS::DBSubnetGroup",
+      "Properties": {
+        "DBSubnetGroupDescription": "Private Orfate database subnets",
+        "SubnetIds": {
+          "Ref": "PrivateSubnets"
+        }
+      }
+    },
+    "DatabaseParameters": {
+      "Type": "AWS::RDS::DBParameterGroup",
+      "Properties": {
+        "Description": "Enforce TLS for Orfate PostgreSQL",
+        "Family": "postgres16",
+        "Parameters": {
+          "rds.force_ssl": "1"
+        }
+      }
+    },
+    "Database": {
+      "Type": "AWS::RDS::DBInstance",
+      "Properties": {
+        "DBName": "orfate",
+        "Engine": "postgres",
+        "EngineVersion": {
+          "Ref": "DbEngineVersion"
+        },
+        "DBInstanceClass": {
+          "Ref": "DbInstanceClass"
+        },
+        "DBSubnetGroupName": {
+          "Ref": "DatabaseSubnetGroup"
+        },
+        "DBParameterGroupName": {
+          "Ref": "DatabaseParameters"
+        },
+        "MasterUsername": "orfate_owner",
+        "ManageMasterUserPassword": true,
+        "AllocatedStorage": {
+          "Ref": "DbStorageGiB"
+        },
+        "StorageType": "gp3",
+        "StorageEncrypted": true,
+        "KmsKeyId": {
+          "Ref": "StorageKeyArn"
+        },
+        "MasterUserSecret": {
+          "KmsKeyId": {
+            "Ref": "StorageKeyArn"
+          }
+        },
+        "PubliclyAccessible": false,
+        "VPCSecurityGroups": [
+          {
+            "Fn::GetAtt": [
+              "DatabaseSecurity",
+              "GroupId"
+            ]
+          }
+        ],
+        "BackupRetentionPeriod": {
+          "Ref": "BackupRetentionDays"
+        },
+        "MultiAZ": {
+          "Fn::If": [
+            "IsProduction",
+            true,
+            false
+          ]
+        },
+        "DeletionProtection": {
+          "Fn::If": [
+            "IsProduction",
+            true,
+            false
+          ]
+        },
+        "CopyTagsToSnapshot": true
+      },
+      "DeletionPolicy": "Snapshot",
+      "UpdateReplacePolicy": "Snapshot"
+    },
+    "RedisSubnetGroup": {
+      "Type": "AWS::ElastiCache::SubnetGroup",
+      "Properties": {
+        "Description": "Private Orfate Redis subnets",
+        "SubnetIds": {
+          "Ref": "PrivateSubnets"
+        }
+      }
+    },
+    "Redis": {
+      "Type": "AWS::ElastiCache::ReplicationGroup",
+      "Properties": {
+        "ReplicationGroupDescription": "Orfate TLS Redis broker and cache",
+        "Engine": "redis",
+        "EngineVersion": "7.1",
+        "CacheNodeType": {
+          "Ref": "RedisNodeType"
+        },
+        "CacheSubnetGroupName": {
+          "Ref": "RedisSubnetGroup"
+        },
+        "SecurityGroupIds": [
+          {
+            "Fn::GetAtt": [
+              "RedisSecurity",
+              "GroupId"
+            ]
+          }
+        ],
+        "AtRestEncryptionEnabled": true,
+        "KmsKeyId": {
+          "Ref": "StorageKeyArn"
+        },
+        "TransitEncryptionEnabled": true,
+        "AuthToken": {
+          "Fn::Sub": "{{resolve:secretsmanager:${RedisAuthSecretArn}:SecretString}}"
+        },
+        "NumCacheClusters": {
+          "Fn::If": [
+            "IsProduction",
+            2,
+            1
+          ]
+        },
+        "AutomaticFailoverEnabled": {
+          "Fn::If": [
+            "IsProduction",
+            true,
+            false
+          ]
+        },
+        "MultiAZEnabled": {
+          "Fn::If": [
+            "IsProduction",
+            true,
+            false
+          ]
+        },
+        "SnapshotRetentionLimit": 7
+      }
+    },
+    "Media": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "aws:kms",
+                "KMSMasterKeyID": {
+                  "Ref": "StorageKeyArn"
+                }
+              }
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "MediaPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "Media"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "Media",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Sub": "${Media.Arn}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "Cluster": {
+      "Type": "AWS::ECS::Cluster",
+      "Properties": {
+        "ClusterSettings": [
+          {
+            "Name": "containerInsights",
+            "Value": "enabled"
+          }
+        ]
+      }
+    },
+    "ImageRepository": {
+      "Type": "AWS::ECR::Repository",
+      "Properties": {
+        "ImageTagMutability": "IMMUTABLE",
+        "ImageScanningConfiguration": {
+          "ScanOnPush": true
+        },
+        "EncryptionConfiguration": {
+          "EncryptionType": "KMS",
+          "KmsKey": {
+            "Ref": "StorageKeyArn"
+          }
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "Urgent": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+        "KmsMasterKeyId": {
+          "Ref": "StorageKeyArn"
+        }
+      }
+    },
+    "Important": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+        "KmsMasterKeyId": {
+          "Ref": "StorageKeyArn"
+        }
+      }
+    },
+    "PublicAlb": {
+      "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+      "Properties": {
+        "Scheme": "internet-facing",
+        "Type": "application",
+        "Subnets": {
+          "Ref": "PublicSubnets"
+        },
+        "SecurityGroups": [
+          {
+            "Fn::GetAtt": [
+              "PublicAlbSecurity",
+              "GroupId"
+            ]
+          }
+        ],
+        "LoadBalancerAttributes": [
+          {
+            "Key": "routing.http.drop_invalid_header_fields.enabled",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "PublicHttps": {
+      "Type": "AWS::ElasticLoadBalancingV2::Listener",
+      "Properties": {
+        "LoadBalancerArn": {
+          "Ref": "PublicAlb"
+        },
+        "Port": 443,
+        "Protocol": "HTTPS",
+        "SslPolicy": "ELBSecurityPolicy-TLS13-1-2-2021-06",
+        "Certificates": [
+          {
+            "CertificateArn": {
+              "Ref": "PublicCertificateArn"
+            }
+          }
+        ],
+        "DefaultActions": [
+          {
+            "Type": "fixed-response",
+            "FixedResponseConfig": {
+              "StatusCode": "404"
+            }
+          }
+        ]
+      }
+    },
+    "PrivateAlb": {
+      "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+      "Properties": {
+        "Scheme": "internal",
+        "Type": "application",
+        "Subnets": {
+          "Ref": "PrivateSubnets"
+        },
+        "SecurityGroups": [
+          {
+            "Fn::GetAtt": [
+              "PrivateAlbSecurity",
+              "GroupId"
+            ]
+          }
+        ],
+        "LoadBalancerAttributes": [
+          {
+            "Key": "routing.http.drop_invalid_header_fields.enabled",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "PrivateHttps": {
+      "Type": "AWS::ElasticLoadBalancingV2::Listener",
+      "Properties": {
+        "LoadBalancerArn": {
+          "Ref": "PrivateAlb"
+        },
+        "Port": 443,
+        "Protocol": "HTTPS",
+        "SslPolicy": "ELBSecurityPolicy-TLS13-1-2-2021-06",
+        "Certificates": [
+          {
+            "CertificateArn": {
+              "Ref": "PrivateCertificateArn"
+            }
+          }
+        ],
+        "DefaultActions": [
+          {
+            "Type": "fixed-response",
+            "FixedResponseConfig": {
+              "StatusCode": "404"
+            }
+          }
+        ]
+      }
+    },
+    "CloudWatchPublishPolicy": {
+      "Type": "AWS::SNS::TopicPolicy",
+      "Properties": {
+        "Topics": [
+          {
+            "Ref": "Urgent"
+          },
+          {
+            "Ref": "Important"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudwatch.amazonaws.com"
+              },
+              "Action": "sns:Publish",
+              "Resource": [
+                {
+                  "Ref": "Urgent"
+                },
+                {
+                  "Ref": "Important"
+                }
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:*"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "ReportingSecurity": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Condition": "IsProduction",
+      "Properties": {
+        "GroupDescription": "Private access to the reporting replica",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 5432,
+            "ToPort": 5432,
+            "SourceSecurityGroupId": {
+              "Ref": "DbOperatorSecurityGroupId"
+            }
+          }
+        ]
+      }
+    },
+    "ReportingReplica": {
+      "Type": "AWS::RDS::DBInstance",
+      "Condition": "IsProduction",
+      "Properties": {
+        "SourceDBInstanceIdentifier": {
+          "Ref": "Database"
+        },
+        "DBInstanceClass": {
+          "Ref": "DbInstanceClass"
+        },
+        "DBSubnetGroupName": {
+          "Ref": "DatabaseSubnetGroup"
+        },
+        "DBParameterGroupName": {
+          "Ref": "DatabaseParameters"
+        },
+        "PubliclyAccessible": false,
+        "VPCSecurityGroups": [
+          {
+            "Fn::GetAtt": [
+              "ReportingSecurity",
+              "GroupId"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "Cluster": {
+      "Value": {
+        "Ref": "Cluster"
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-Cluster"
+        }
+      }
+    },
+    "EcrUri": {
+      "Value": {
+        "Fn::GetAtt": [
+          "ImageRepository",
+          "RepositoryUri"
+        ]
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-EcrUri"
+        }
+      }
+    },
+    "DbId": {
+      "Value": {
+        "Ref": "Database"
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-DbId"
+        }
+      }
+    },
+    "DbHost": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Database",
+          "Endpoint.Address"
+        ]
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-DbHost"
+        }
+      }
+    },
+    "RedisHost": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Redis",
+          "PrimaryEndPoint.Address"
+        ]
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-RedisHost"
+        }
+      }
+    },
+    "MediaBucket": {
+      "Value": {
+        "Ref": "Media"
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-MediaBucket"
+        }
+      }
+    },
+    "PublicHttps": {
+      "Value": {
+        "Ref": "PublicHttps"
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-PublicHttps"
+        }
+      }
+    },
+    "PrivateHttps": {
+      "Value": {
+        "Ref": "PrivateHttps"
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-PrivateHttps"
+        }
+      }
+    },
+    "PublicAlbFullName": {
+      "Value": {
+        "Fn::GetAtt": [
+          "PublicAlb",
+          "LoadBalancerFullName"
+        ]
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-PublicAlbFullName"
+        }
+      }
+    },
+    "PublicAlbDns": {
+      "Value": {
+        "Fn::GetAtt": [
+          "PublicAlb",
+          "DNSName"
+        ]
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-PublicAlbDns"
+        }
+      }
+    },
+    "PrivateAlbDns": {
+      "Value": {
+        "Fn::GetAtt": [
+          "PrivateAlb",
+          "DNSName"
+        ]
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-PrivateAlbDns"
+        }
+      }
+    },
+    "UrgentArn": {
+      "Value": {
+        "Ref": "Urgent"
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-UrgentArn"
+        }
+      }
+    },
+    "ImportantArn": {
+      "Value": {
+        "Ref": "Important"
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-ImportantArn"
+        }
+      }
+    },
+    "StorefrontSecurity": {
+      "Value": {
+        "Fn::GetAtt": [
+          "StorefrontSecurity",
+          "GroupId"
+        ]
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-StorefrontSecurity"
+        }
+      }
+    },
+    "StaffApiSecurity": {
+      "Value": {
+        "Fn::GetAtt": [
+          "StaffApiSecurity",
+          "GroupId"
+        ]
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-StaffApiSecurity"
+        }
+      }
+    },
+    "WorkerSecurity": {
+      "Value": {
+        "Fn::GetAtt": [
+          "WorkerSecurity",
+          "GroupId"
+        ]
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-WorkerSecurity"
+        }
+      }
+    },
+    "BeatSecurity": {
+      "Value": {
+        "Fn::GetAtt": [
+          "BeatSecurity",
+          "GroupId"
+        ]
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-BeatSecurity"
+        }
+      }
+    },
+    "MigrationSecurity": {
+      "Value": {
+        "Fn::GetAtt": [
+          "MigrationSecurity",
+          "GroupId"
+        ]
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-MigrationSecurity"
+        }
+      }
+    },
+    "BackupSecurity": {
+      "Value": {
+        "Fn::GetAtt": [
+          "BackupSecurity",
+          "GroupId"
+        ]
+      },
+      "Export": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-BackupSecurity"
+        }
+      }
+    },
+    "ReportingDbHost": {
+      "Condition": "IsProduction",
+      "Value": {
+        "Fn::GetAtt": [
+          "ReportingReplica",
+          "Endpoint.Address"
+        ]
+      }
+    }
+  }
+}

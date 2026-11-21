@@ -1,0 +1,103 @@
+name: Orfate AWS release
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: orfate-aws-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verified-ci:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      run_id: ${{ steps.ci.outputs.run_id }}
+    steps:
+      - name: Find a successful CI run for this commit
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event push \
+            --branch main --commit "$GITHUB_SHA" --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId')
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: verified-ci
+    runs-on: ubuntu-latest
+    environment: test
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      ORFATE_AWS_ACCOUNT_ID: ${{ vars.ORFATE_AWS_ACCOUNT_ID }}
+      ORFATE_AWS_FOUNDATION_STACK: ${{ vars.ORFATE_AWS_FOUNDATION_STACK }}
+      ORFATE_AWS_SERVICE_STACK: ${{ vars.ORFATE_AWS_SERVICE_STACK }}
+      ORFATE_AWS_OPERATIONS_STACK: ${{ vars.ORFATE_AWS_OPERATIONS_STACK }}
+    outputs:
+      image_digest: ${{ steps.deploy.outputs.image_digest }}
+      backup_digest: ${{ steps.deploy.outputs.backup_digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: orfate-images-${{ github.sha }}
+          run-id: ${{ needs.verified-ci.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: release-images
+      - run: docker load --input release-images/orfate-images.tar
+      - uses: aws-actions/configure-aws-credentials@v6.3.0
+        with:
+          aws-region: ${{ vars.ORFATE_AWS_REGION }}
+          role-to-assume: ${{ vars.ORFATE_AWS_RELEASE_ROLE_ARN }}
+          allowed-account-ids: ${{ vars.ORFATE_AWS_ACCOUNT_ID }}
+      - id: deploy
+        run: python infra/aws/release.py test "$GITHUB_SHA"
+
+  production:
+    needs: [verified-ci, test]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      ORFATE_AWS_ACCOUNT_ID: ${{ vars.ORFATE_AWS_ACCOUNT_ID }}
+      ORFATE_AWS_FOUNDATION_STACK: ${{ vars.ORFATE_AWS_FOUNDATION_STACK }}
+      ORFATE_AWS_SERVICE_STACK: ${{ vars.ORFATE_AWS_SERVICE_STACK }}
+      ORFATE_AWS_OPERATIONS_STACK: ${{ vars.ORFATE_AWS_OPERATIONS_STACK }}
+      ORFATE_TESTED_IMAGE_DIGEST: ${{ needs.test.outputs.image_digest }}
+      ORFATE_TESTED_BACKUP_DIGEST: ${{ needs.test.outputs.backup_digest }}
+    steps:
+      - name: Verify this run received production approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
+            | jq -e 'any(.[]; .state == "approved" and any(.environments[]; .name == "production"))' >/dev/null
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: orfate-images-${{ github.sha }}
+          run-id: ${{ needs.verified-ci.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: release-images
+      - run: docker load --input release-images/orfate-images.tar
+      - uses: aws-actions/configure-aws-credentials@v6.3.0
+        with:
+          aws-region: ${{ vars.ORFATE_AWS_REGION }}
+          role-to-assume: ${{ vars.ORFATE_AWS_RELEASE_ROLE_ARN }}
+          allowed-account-ids: ${{ vars.ORFATE_AWS_ACCOUNT_ID }}
+      - run: python infra/aws/release.py prod "$GITHUB_SHA"
