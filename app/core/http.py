@@ -6,15 +6,23 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
+from app.algorithms.execution import AlgorithmPool
+from app.algorithms.reference import verify_startup
 from app.core.errors import ApiError, error_response, http_error, invalid_request
 from app.core.logging import protect_logging
 from app.core.service import ReasonRequired
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     protect_logging()
-    yield
+    verify_startup()
+    app.state.algorithm_pool = AlgorithmPool()
+    try:
+        await app.state.algorithm_pool.start()
+        yield
+    finally:
+        app.state.algorithm_pool.close()
 
 
 def create_api() -> FastAPI:

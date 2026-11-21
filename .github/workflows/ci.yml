@@ -56,6 +56,7 @@ jobs:
             --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory \
             --env GIT_CONFIG_VALUE_0=/repo ghcr.io/gitleaks/gitleaks:v8.30.1 \
             git /repo --redact=100 --no-banner
+      - run: python -m tools.verify_reference
   image:
     runs-on: ubuntu-latest
     needs: checks

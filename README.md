@@ -54,6 +54,14 @@ CI 使用临时 PostgreSQL 16 实例执行迁移和权限测试。要运行同�
 - 本阶段 Worker 仅记录投递状态，队列和数据库只保存投递编号及相应元数据，正文只用于验签。订阅与业务处理在阶段 C 接入，届时再用开发店验证客户账户和 Webhook 主题。Shopify App Store 分发要求配置 `customers/data_request`、`customers/redact`、`shop/redact` 三项合规订阅。[Shopify 订阅文档](https://shopify.dev/docs/apps/build/webhooks/subscribe)
 - 本地配置项见 `.env.example`。店铺入口和 Worker 分别使用 `role_storefront` 与 `role_worker` 的数据库连接，签名密钥由运行环境注入。测试使用 Shopify 公开示例与 SDK 测试夹具。[Shopify SDK Webhook 测试](https://github.com/Shopify/shopify-app-js/blob/main/packages/apps/shopify-api/lib/webhooks/__tests__/validate.test.ts)
 
+## B1 算法适配
+
+- 适配层只校验输入、映射键名和调用参考实现。启动核对需求引擎 v1.3.0、Python 断言和三份颜色参数的 SHA-256。默认使用镜像里的 `vendor/`；`ORFATE_ENGINE_DIR` 可指定相同版本的受保护目录。
+- 三类 API 在启动时各预热一个计算子进程。业务调用通过 `request.app.state.algorithm_pool.run_async(...)` 执行。每次计算限时两秒，超时终止该进程后重试一次。每个计算子进程内复用一个 `ColorModel`。
+- `read_library()` 从同一 PostgreSQL 快照读取库与物料归属。缓存按各条记录与当前修订的版本指纹更新。配件 `dimension_refs` 以维度为键，值为 `[[引用编号, 比例]]`；颜色引用色号编号，其余维度引用标签编号。产品重新计算时记录所用库与代码版本。
+- `public_projection` 仅投影卷 2 §1.4 的客户展示字段，推荐中只保留分区和作品编码。档案授权、完整结果加密落库和实际店铺接口在各业务阶段接入。
+- 在仓库根运行 `python -m tools.verify_reference` 可运行两套原版验收程序。CI 使用相同命令，保留原版精确比较标准。本地 Windows 和 Linux 镜像的需求引擎均通过 311 条，产品构成均通过 25/27 项。Q1、Q2 的原版逐位比较仍失败，Windows 复核的最大浮点差异小于 `7 × 10⁻¹³`，两位小数的构成结果均一致。发布检查会保留原版测试结果。当前项目仍缺《颜色构成规范 v1.4.2》原文，颜色适配依据卷 2 和已封存的实现。
+
 ## GitHub 与 AWS
 
 云平台为 AWS，部署国家为美国。GitHub 私有远端建立后，启用主分支审阅，将 CI 设为必需检查，并指定具有仓库写权限的 `vendor/` CODEOWNERS 审批人。
