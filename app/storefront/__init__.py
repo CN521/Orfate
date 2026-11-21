@@ -1,8 +1,3 @@
-from fastapi import FastAPI
+from app.core.http import create_api
 
-app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
-
-
-@app.get("/healthz")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+app = create_api()

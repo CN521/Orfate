@@ -1,6 +1,6 @@
 # Orfate System
 
-本仓库从阶段 A1 开始，按技术手册卷 4 §1.2 拆分应用目录。当前镜像运行空服务，用于验证构建和健康检查。
+本仓库按技术手册卷 4 §1.2 拆分应用目录。阶段 A2 的五类进程使用同一个镜像，通过启动命令区分。
 
 ## 本地验证
 
@@ -10,11 +10,25 @@ python -m ruff check app tests tools
 python -m ruff format --check app tests tools
 python -m pytest -q
 python tools/check_vendor.py
-docker build -t orfate-a1:local .
-docker run --rm -p 127.0.0.1:8000:8000 orfate-a1:local
+docker build -t orfate:local .
+docker run --rm -p 127.0.0.1:8000:8000 orfate:local
 ```
 
 访问 `http://127.0.0.1:8000/healthz`，预期返回 `{"status":"ok"}`。
+
+## 进程与配置
+
+| 进程 | 启动命令 | 部署入口 |
+|---|---|---|
+| 店铺 API | `python -m uvicorn app.storefront:app --host 0.0.0.0 --port 8000` | 由部署层按手册限制 |
+| 管理 API | `python -m uvicorn app.admin:app --host 0.0.0.0 --port 8000` | 专用网络 |
+| 录入 API | `python -m uvicorn app.intake:app --host 0.0.0.0 --port 8000` | 专用网络 |
+| Worker | `python -m celery -A app.tasks worker --loglevel=INFO` | 无入站端口 |
+| Beat | `python -m celery -A app.tasks beat --loglevel=INFO --schedule=/tmp/orfate-beat` | 无入站端口，部署时固定一个实例 |
+
+三类 API 的 `/healthz` 仅报告进程是否响应。用 Docker 启动 worker、beat 时使用 `--no-healthcheck` 覆盖镜像的 HTTP 检查，并在部署层检查进程状态。
+
+Worker 和 beat 从环境变量读取 `ORFATE_CELERY_BROKER_URL`。本地地址示例见 `.env.example`。AWS 部署时由运行环境通过服务身份从受管密钥服务注入所需连接配置，镜像中不存放凭证。
 
 ## GitHub 与 AWS
 

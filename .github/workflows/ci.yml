@@ -1,4 +1,4 @@
-name: A1 CI
+name: Orfate CI
 on:
   push:
     branches: [main]
@@ -38,8 +38,34 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build --tag orfate:${{ github.sha }} .
-      - name: Verify container health
+      - name: Verify all five process entry points
         run: |
-          docker run --detach --rm --name orfate-ci -p 127.0.0.1:8000:8000 orfate:${{ github.sha }}
-          trap 'docker stop orfate-ci >/dev/null 2>&1 || true' EXIT
-          curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/healthz
+          image="orfate:${{ github.sha }}"
+          trap 'docker rm -f orfate-storefront orfate-admin orfate-intake orfate-worker orfate-beat orfate-redis >/dev/null 2>&1 || true; docker network rm orfate-ci >/dev/null 2>&1 || true' EXIT
+          for entry in storefront admin intake; do
+            container="orfate-$entry"
+            docker run -d --name "$container" -p 127.0.0.1::8000 "$image" \
+              python -m uvicorn "app.$entry:app" --host 0.0.0.0 --port 8000
+            address=$(docker port "$container" 8000/tcp)
+            test "$(curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 "http://$address/healthz")" = '{"status":"ok"}'
+          done
+
+          docker network create orfate-ci
+          docker run -d --name orfate-redis --network orfate-ci redis:7-alpine
+          broker=redis://orfate-redis:6379/0
+          docker run -d --name orfate-worker --network orfate-ci --no-healthcheck \
+            -e ORFATE_CELERY_BROKER_URL="$broker" "$image" \
+            python -m celery -A app.tasks worker --loglevel=INFO --pool=solo --hostname=orfate-ci@worker
+          docker run -d --name orfate-beat --network orfate-ci --no-healthcheck \
+            -e ORFATE_CELERY_BROKER_URL="$broker" "$image" \
+            python -m celery -A app.tasks beat --loglevel=INFO --schedule=/tmp/orfate-beat
+          for attempt in {1..10}; do
+            if docker exec orfate-worker python -m celery -A app.tasks inspect --timeout 2 --destination orfate-ci@worker ping \
+              && docker exec orfate-beat test -s /tmp/orfate-beat; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs orfate-worker
+          docker logs orfate-beat
+          exit 1
