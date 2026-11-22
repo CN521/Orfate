@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg.conninfo import conninfo_to_dict
 
+from app.reading_ai import workflow as interpretation
 from app.storefront import app
 
 BIRTH = {
@@ -41,6 +42,7 @@ def readings(database, monkeypatch):
     url = f"postgresql://role_storefront@127.0.0.1:{config['port']}/{config['dbname']}"
     for key, value in {
         "ORFATE_STOREFRONT_DATABASE_URL": url,
+        "ORFATE_WORKER_DATABASE_URL": url.replace("role_storefront", "role_worker"),
         "ORFATE_STOREFRONT_ACCOUNTS_ENABLED": "true",
         "ORFATE_STOREFRONT_READINGS_ENABLED": "true",
         "ORFATE_SHOPIFY_SHOP_DOMAIN": SHOP,
@@ -245,3 +247,109 @@ def test_guest_rate_and_retention(readings, database):
             ).fetchone()
             is None
         )
+
+
+def test_interpretation_stream_is_durable_and_private(readings, database, monkeypatch):
+    monkeypatch.setenv("ORFATE_LOCAL_AI_ENABLED", "true")
+    nudges = []
+    monkeypatch.setattr(interpretation, "kick", lambda: nudges.append(True))
+    payload = {
+        "birth": BIRTH,
+        "subject": "other",
+        "name": "private-name-marker",
+        "relation": "private-tag",
+        "authorized": True,
+    }
+    result = readings("/readings", key="interpretation", values=payload).json()
+    assert readings("/readings", key="interpretation", values=payload).json() == result
+    assert nudges == [True]
+    path = f"/readings/{result['reading_id']}/text"
+    guest = result["guest_code"]
+    assert readings(path).status_code == 404
+    assert readings(path, code=guest).json() == {
+        "status": "writing",
+        "text": "",
+        "next_after": 0,
+        "reset": False,
+        "generation": 1,
+    }
+
+    class Provider:
+        async def generate(self, purpose, inputs, stream):
+            assert purpose == "reading" and stream
+            assert set(inputs) == {
+                "pillars",
+                "pillar_alternatives",
+                "pattern",
+                "basis",
+                "tiers_display",
+                "chart_composition",
+                "natal_demand",
+                "current_demand",
+                "dayun",
+                "liunian",
+                "urgency",
+                "robust",
+                "language",
+                "subject",
+            }
+            assert inputs["subject"] == "the other person"
+            serialized = str(inputs)
+            for private in (
+                "private-name-marker",
+                "private-tag",
+                "1990-06-12",
+                "birth_utc",
+                "true_solar_time",
+                "latitude",
+                "tiers_exclusion",
+                "custom_brief",
+            ):
+                assert private not in serialized
+            yield "A" + chr(128512)
+            partial = readings(path, code=guest, after=1, generation=1).json()
+            assert partial == {
+                "status": "writing",
+                "text": chr(128512),
+                "next_after": 2,
+                "reset": False,
+                "generation": 1,
+            }
+            yield "B"
+
+    assert interpretation.run_one(provider_factory=lambda _: Provider())
+    assert not interpretation.run_one()
+    assert readings(path, code=guest, after=2, generation=1).json()["text"] == "B"
+    assert readings(path, code=guest).json()["text"] == "A" + chr(128512) + "B"
+    with psycopg.connect(database, user="role_worker") as connection:
+        outcomes = connection.execute(
+            "SELECT purpose,outcome,input_fields FROM ai_call_logs ORDER BY started_at DESC LIMIT 1"
+        ).fetchone()
+        assert outcomes[:2] == ("reading", "ready")
+        assert "tiers_display" in outcomes[2] and "birth" not in outcomes[2]
+
+
+def test_interpretation_timeout_replaces_partial_copy(readings, database, monkeypatch):
+    monkeypatch.setenv("ORFATE_LOCAL_AI_ENABLED", "true")
+    monkeypatch.setattr(interpretation, "kick", lambda: None)
+    result = readings("/readings", values={"birth": BIRTH}).json()
+    path = f"/readings/{result['reading_id']}/text"
+    guest = result["guest_code"]
+
+    class Provider:
+        async def generate(self, *_args, **_kwargs):
+            yield "Partial copy"
+            raise TimeoutError("private-exception-marker")
+
+    assert interpretation.run_one(provider_factory=lambda _: Provider())
+    fallback = readings(path, code=guest, after=12, generation=1).json()
+    assert fallback["status"] == "fallback"
+    assert fallback["reset"] and fallback["generation"] == 2
+    assert "Draft copy" in fallback["text"] and "Partial copy" not in fallback["text"]
+    assert fallback["next_after"] == len(fallback["text"])
+    with psycopg.connect(database, user="role_worker") as connection:
+        (outcome,) = connection.execute(
+            "SELECT outcome FROM ai_call_logs ORDER BY started_at DESC LIMIT 1"
+        ).fetchone()
+    assert outcome == "timeout"
+    assert not interpretation.run_one()

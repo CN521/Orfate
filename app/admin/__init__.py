@@ -3,6 +3,7 @@ from pathlib import Path
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.admin.ai_routes import router as ai_router
 from app.admin.catalog_routes import router as catalog_router
 from app.admin.composition_routes import router as composition_router
 from app.admin.governance_routes import router as governance_router
@@ -16,6 +17,7 @@ from app.core.http import create_api
 
 app = create_api()
 app.include_router(router)
+app.include_router(ai_router)
 app.include_router(shopify_router)
 app.include_router(composition_router)
 app.include_router(governance_router)

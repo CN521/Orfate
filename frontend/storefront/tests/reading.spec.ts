@@ -76,3 +76,29 @@ test("guest can select a district, calculate by hour and reopen without putting 
   await page.getByRole("button", {name:"Open reading",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Your reading points to Metal"})).toBeVisible();
 });
+
+test("interpretation polls incrementally and replaces partial copy on fallback", async ({page}) => {
+  await page.emulateMedia({reducedMotion:"reduce"});
+  const requests: Array<[string | null, string | null]> = [];
+  await page.route("**/apps/orfate/v1/**", async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/text")) {
+      requests.push([url.searchParams.get("after"), url.searchParams.get("generation")]);
+      const content = requests.length === 1
+        ? {text:"First draft", status:"writing", next_after:11, generation:1, reset:false}
+        : {text:"Prepared general reading", status:"fallback", next_after:24, generation:2, reset:true};
+      await route.fulfill({json:content});
+    } else if (url.pathname.endsWith(id)) {
+      await route.fulfill({json:result});
+    } else {
+      await route.fulfill({status:401,json:{error:{code:"login_required"}}});
+    }
+  });
+  await page.goto(`/pages/reading?reading=${id}`);
+  const content = page.locator(".reading-interpretation");
+  await expect(content).toHaveText("First draft");
+  await expect(content).toHaveClass(/reading-writing/);
+  await expect(content).toHaveText("Prepared general reading");
+  await expect(content).not.toHaveClass(/reading-writing/);
+  expect(requests).toEqual([["0",null],["11","1"]]);
+});

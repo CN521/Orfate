@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Alert, App, Badge, Button, Card, ConfigProvider, Drawer, Empty, Form, Input,
-  Layout, List, Menu, Modal, Select, Space, Spin, Tag, Typography,
+  Layout, List, Menu, Modal, Select, Space, Spin, Tabs, Tag, Typography,
 } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import {
@@ -31,6 +31,7 @@ const reversalValue = (value: string | number | boolean) => typeof value === "bo
   (value ? "已发布" : "未发布") : typeof value === "number" && value > 0 ? `+${value}` :
     reversalStatuses[String(value)] ?? String(value);
 const ShopifySync = lazy(() => import("./ShopifySync").then(({ ShopifySync }) => ({default: ShopifySync})));
+const ReadingAI = lazy(() => import("./ReadingAI").then(({ ReadingAI }) => ({default: ReadingAI})));
 
 function Login({ onSuccess, initialError }: { onSuccess: () => void; initialError: string }) {
   const [challenge, setChallenge] = useState<Challenge>();
@@ -314,7 +315,10 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
             ? <><Space>
                 <Button onClick={() => setPanel("alerts")}>查看告警</Button>
                 <Button onClick={() => setPanel("backups")}>查看备份</Button>
-              </Space><Suspense fallback={<Spin />}><ShopifySync onAction={openAction} revision={revision} /></Suspense></>
+              </Space><Suspense fallback={<Spin />}><Tabs items={[
+                {key:"shopify", label:"Shopify 对账", children:<ShopifySync onAction={openAction} revision={revision} />},
+                {key:"reading-ai", label:"AI 接口与提示词版本", children:<ReadingAI onAction={openAction} revision={revision} />},
+              ]} /></Suspense></>
             : <Empty description="该模块将在对应实施阶段开放。" />}
         </>}
       </Layout.Content>

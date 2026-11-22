@@ -1,5 +1,6 @@
 import { loginReturnUrl, newRequestKey, request, StorefrontError } from "../api";
 import { renderReading, type ReadingResult } from "./reading-result";
+import { pollInterpretation } from "./reading-text";
 
 type Place = {id:string; label:string; country:string; district_available:boolean};
 type Birth = {
@@ -69,8 +70,10 @@ export function initReading() {
   let searchRequest: AbortController | undefined;
   let districtRequest: AbortController | undefined;
   let searchTimer: number | undefined;
+  let interpretation: AbortController | undefined;
 
   function showPage(page: "intro" | "form" | "lookup" | "result") {
+    interpretation?.abort();
     intro.hidden = page !== "intro";
     form.hidden = page !== "form";
     lookup.hidden = page !== "lookup";
@@ -192,8 +195,10 @@ export function initReading() {
     history.replaceState(null, "", url);
     showPage("result");
     const summary = birth ? localizedBirthDate(birth) : undefined;
-    renderReading(resultHost, value, root!.dataset.catalog || "/collections/all",
+    const textHost = renderReading(resultHost, value, root!.dataset.catalog || "/collections/all",
       id => void enterRecalc(id), code => { showLookup(value.reading_id, code); void claim(code, false); }, summary);
+    interpretation = new AbortController();
+    void pollInterpretation(textHost, value.reading_id, value.guest_code, interpretation.signal);
   }
 
   function errorText(error: unknown, target: HTMLElement) {

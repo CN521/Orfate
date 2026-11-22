@@ -8,6 +8,7 @@ from app.algorithms.public_projection import public_reading
 from app.algorithms.reference import ENGINE_VERSION
 from app.core.errors import ApiError
 from app.core.random_codes import format_code, generate_code, normalize_code, valid_code
+from app.reading_ai.workflow import prepare
 from app.storefront.accounts import lock_customer
 
 MONTHLY_LIMIT = 3
@@ -33,10 +34,10 @@ def view(crypto, row, **metadata):
     }
 
 
-def reading_view(connection, crypto, public_id, shopify_id, code, now):
+def accessible_reading(connection, crypto, public_id, shopify_id, code, now):
     row = connection.execute(
         """
-        SELECT r.public_id, r.result_enc, p.profile_no,
+        SELECT r.id, r.public_id, r.result_enc, p.profile_no,
                c.id IS NOT NULL AS owns_local_profile, g.claim_status, g.expires_at,
                g.reading_no_hash, g.deleted_at AS guest_deleted
         FROM readings r
@@ -51,7 +52,7 @@ def reading_view(connection, crypto, public_id, shopify_id, code, now):
         (shopify_id, public_id),
     ).fetchone()
     if row and row["owns_local_profile"]:
-        return view(crypto, row, profile_id=row["profile_no"])
+        return row
     digest = guest_digest(crypto, code)
     if (
         row
@@ -62,8 +63,15 @@ def reading_view(connection, crypto, public_id, shopify_id, code, now):
         and digest is not None
         and hmac.compare_digest(row["reading_no_hash"], digest)
     ):
-        return view(crypto, row, guest_expires_at=row["expires_at"].isoformat())
+        return row
     raise ApiError("not_found")
+
+
+def reading_view(connection, crypto, public_id, shopify_id, code, now):
+    row = accessible_reading(connection, crypto, public_id, shopify_id, code, now)
+    if row["profile_no"]:
+        return view(crypto, row, profile_id=row["profile_no"])
+    return view(crypto, row, guest_expires_at=row["expires_at"].isoformat())
 
 
 def guest_digest(crypto, value):
@@ -224,11 +232,11 @@ def retire_reading(connection, profile, now):
     )
 
 
-def store_reading(connection, crypto, result, profile, now):
+def store_reading(connection, crypto, result, profile, now, *, for_self):
     public_id = uuid4()
     current = result["current_demand"]
     encrypted = crypto.encrypt("reading", "readings", "result_enc", public_id, result)
-    return connection.execute(
+    row = connection.execute(
         """
         INSERT INTO readings (
             public_id,reading_no,profile_id,engine_version,computed_at,when_utc,result_enc,mode,
@@ -253,6 +261,8 @@ def store_reading(connection, crypto, result, profile, now):
             current["valid_until"] if current else None,
         ),
     ).fetchone()
+    prepare(connection, crypto, row, result, for_self=for_self)
+    return row
 
 
 def register_guest(connection, crypto, row, submission, engine_input, now):

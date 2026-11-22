@@ -192,7 +192,14 @@ $env:ORFATE_LOCAL_READING_KEY = python -c "import base64,secrets; print(base64.b
 
 浏览器打开 `http://127.0.0.1:4178/pages/reading`。在预览终端设 `ORFATE_PREVIEW_GUEST=true` 可测试访客，取消或设为 `false` 后重启预览可用 D2 的测试账户认领。在浏览器重新打开访客解读时，填写解读链接和代码。链接只包含解读编号。
 
-- 选择美国、英国、香港或中国可体验本地地点样例。纽约和北京支持常见别名，北京可测试区县选择。出生信息只留在本地服务与测试库。真实地点服务待 D30 选型，邮件发送待 D31。真实店联调需验收 App Proxy 身份、幂等与访客代码请求头，并接入正式密钥。AI 正文、作品推荐和定制分别随后续阶段接入，当前正文标为草稿。
+- 选择美国、英国、香港或中国可体验本地地点样例。纽约和北京支持常见别名，北京可测试区县选择。出生信息只留在本地服务与测试库。真实地点服务待 D30 选型，邮件发送待 D31。真实店联调需验收 App Proxy 身份、幂等与访客代码请求头，并接入正式密钥。作品推荐和定制分别随对应阶段接入。
+
+## D4 AI 解读
+
+- 迁移 `0013`。新的测算结果在同一事务写入解读生成任务。Worker 按版本取得提示词，并只解密卷 4 §10.2 允许给模型的数据。调用记录保存用途、服务商、模型、文案版本、字段名称、耗时和状态。
+- 店铺结果页每秒从 `/apps/orfate/v1/readings/{id}/text` 轮询正文。`after` 按 Unicode 字符计数，正文被兜底或重试替换时按 `generation` 重置。访客和登录客户沿用 D3 的解读访问权限。生成超时或失败时显示对应的预写文案，回看直接读取已保存正文。超时默认 30 秒，可通过 API 与管理端的 `ORFATE_AI_TIMEOUT_SECONDS` 调整（1–300 秒）。Shopify App Proxy 的流式转发仍待开发店验证。[Shopify App Proxy](https://shopify.dev/docs/apps/build/online-store/app-proxies)
+- 管理工具「系统 → AI 接口与提示词版本」可保存独立版本、启用或回退、查阅调用记录，并对实际生成失败的解读重试一次。变更沿用管理工具的权限、操作原因、两步验证及变更历史。启用新版只影响之后新建的解读，重试沿用原版本。
+- 本地使用确定性的正文样例，API 和 Worker 都设 `ORFATE_LOCAL_AI_ENABLED=true` 并使用同一个 D3 本地密钥。Worker 另设 `ORFATE_WORKER_DATABASE_URL` 和与 API 相同的 Redis 连接。从仓库根运行 `python -m celery -A app.tasks worker --pool=solo --loglevel=INFO`。若要测试消息漏投后的补偿，从另一终端运行 `python -m celery -A app.tasks beat --loglevel=INFO`。生产模型、隐私和留存条款以及正文草稿定稿仍待确认。
 
 ## 待处理事项
 
@@ -200,6 +207,7 @@ $env:ORFATE_LOCAL_READING_KEY = python -c "import base64,secrets; print(base64.b
 |---|---|---|
 | D2 客户身份 | 建档、完善资料及称呼和自定义 ID 的修改已接入本地流程 | 配置 `orfate-dev.myshopify.com` 的 App Proxy，在开启店铺账号接口前核实签名中的 `logged_in_customer_id`。见 [V10 核验步骤](infra/aws/README.md#d2-开发店身份核验v10) |
 | D3 外部接入 | 测算与解读已接入本地流程 | D30 地点与时区、D31 邮件、正式加密密钥和开发店验收 |
+| D4 AI 供应商与正文 | 生成链路及文案管理可用本地样例验收 | 确认真实模型、供应商的数据留存条款、隐私文案和开发店代理转发 |
 | 管理工具的后续接入 | 现有库接入了编号检索、联系方式和随机码查验接口、待审批、告警与备份 | 待办、工单提及、任务结果与审批结果通知随业务模块接入。作品和客户数据写入上线时共同验证查找格式 |
 
 ## GitHub 与 AWS

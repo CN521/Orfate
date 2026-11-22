@@ -65,6 +65,7 @@ def undoable_kind(row):
                 "catalog.price",
                 "catalog.publication",
                 "inventory.",
+                "ai.",
             )
         )
         and row["type"]

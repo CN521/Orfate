@@ -143,7 +143,9 @@ export function renderReading(host: HTMLElement, result: ReadingResult, catalog:
       }
     }
   }
-  append(section("Your interpretation"), "p", "Draft copy · Consider which colors and materials you’re drawn to as you explore the elements in this reading.");
+  const interpretation = append(section("Your interpretation"), "p", "Preparing your interpretation…");
+  interpretation.className = "reading-interpretation";
+  interpretation.setAttribute("aria-live", "polite");
   const products = section("Explore pieces");
   const browse = append(products, "a", "Browse all pieces");
   browse.href = catalog;
@@ -171,4 +173,5 @@ export function renderReading(host: HTMLElement, result: ReadingResult, catalog:
     : "Custom design will be available when the atelier opens.");
   host.hidden = false;
   host.querySelector("h1")?.focus();
+  return interpretation;
 }

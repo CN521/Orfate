@@ -11,10 +11,11 @@ from redis.exceptions import RedisError
 
 from app.algorithms.engine_adapter import EngineInputError, reading
 from app.core.errors import ApiError
+from app.core.reading_crypto import configured_crypto
+from app.reading_ai import workflow as interpretation
 from app.shopify.routes import proxy_identity
 from app.storefront import readings_store as store
 from app.storefront.accounts import KEY, connect
-from app.storefront.reading_crypto import configured_crypto
 from app.storefront.reading_inputs import (
     Birth,
     ClaimInput,
@@ -130,6 +131,8 @@ def write(request, identity, request_key, route, payload, operation):
                 "INSERT INTO reading_requests VALUES (%s,%s,%s,%s,%s)",
                 (scope, request_key, fingerprint, encoded, now + timedelta(hours=24)),
             )
+    if not saved:
+        interpretation.kick()
     return response(value)
 
 
@@ -188,7 +191,9 @@ def update(
         (store.month_day(submission.birth), now, profile["id"]),
     )
     store.retire_reading(connection, profile, now)
-    row = store.store_reading(connection, crypto, result, profile, now)
+    row = store.store_reading(
+        connection, crypto, result, profile, now, for_self=profile["is_self"]
+    )
     return store.view(
         crypto,
         row,
@@ -210,6 +215,7 @@ def create_reading(
                 calculate(request, identity, scope, inputs, now),
                 None,
                 now,
+                for_self=item.subject == "self",
             )
             return store.register_guest(connection, crypto, row, item, inputs, now)
         matches = {
@@ -239,7 +245,14 @@ def create_reading(
         store.store_birth(connection, crypto, profile, item, inputs, now)
         return store.view(
             crypto,
-            store.store_reading(connection, crypto, result, profile, now),
+            store.store_reading(
+                connection,
+                crypto,
+                result,
+                profile,
+                now,
+                for_self=item.subject == "self",
+            ),
             profile_id=profile["profile_no"],
             recalc_remaining=store.MONTHLY_LIMIT,
         )
@@ -257,6 +270,26 @@ def read_reading(
         result = store.reading_view(
             connection, crypto, reading_id, identity, guest_code, now_utc()
         )
+    return response(result)
+
+
+@router.get("/readings/{reading_id}/text")
+def read_interpretation(
+    request: Request,
+    identity: Identity,
+    reading_id: UUID,
+    after: Annotated[int, Query(ge=0, le=interpretation.MAX_BODY)] = 0,
+    generation: Annotated[int | None, Query(ge=1)] = None,
+    guest_code: GuestCode = None,
+):
+    crypto = ready()
+    now = now_utc()
+    limit_queries(crypto, client_scope(request, identity, crypto), now)
+    with connect() as connection:
+        row = store.accessible_reading(
+            connection, crypto, reading_id, identity, guest_code, now
+        )
+        result = interpretation.text_view(connection, crypto, row, after, generation)
     return response(result)
 
 

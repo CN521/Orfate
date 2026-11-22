@@ -14,6 +14,7 @@ from app.admin_system.governance import approval_service
 from app.algorithms.reference import verify_startup
 from app.core.config import celery_broker_url
 from app.core.logging import protect_logging
+from app.reading_ai import workflow as reading_ai
 from app.shopify.client import MAX_ATTEMPTS, ShopifyError, configured_client
 from app.shopify.mirror import handle_event, mirror_inventory
 from app.shopify.outbox import alert, flush_one
@@ -50,6 +51,11 @@ app.conf.beat_schedule = {
         "task": "app.tasks.purge_expired_readings",
         "schedule": crontab(hour=10, minute=15),
     },
+    "reading-interpretation": {
+        "task": reading_ai.TASK_NAME,
+        "schedule": 5.0,
+        "options": {"expires": 5},
+    },
 }
 
 _approval_service: ApprovalService | None = None
@@ -64,6 +70,12 @@ def _protect_celery_logs(**_kwargs):
 def configure_approval_jobs(service: ApprovalService) -> None:
     global _approval_service
     _approval_service = service
+
+
+@app.task(name=reading_ai.TASK_NAME, ignore_result=True)
+def interpret_reading():
+    if reading_ai.enabled() and os.environ.get("ORFATE_WORKER_DATABASE_URL"):
+        reading_ai.run_one()
 
 
 @app.task(

@@ -965,3 +965,130 @@ def test_library_procurement_receipt_and_spot_check(local_admin, monkeypatch):
         assert "unit_cost_minor" not in projected and "supplier_id" not in projected
     finally:
         engine.dispose()
+
+
+def test_ai_copy_versions_and_single_retry(local_admin, database, monkeypatch):
+    auth, times, client = local_admin
+    staff_id, credentials = employee(auth)
+    engine = create_engine(
+        "postgresql+psycopg://", connect_args=conninfo_to_dict(auth.config.database_url)
+    )
+    master = TestMaster()
+    service = ServiceLayer.from_database(
+        engine,
+        Envelope(master, KeyRing(master)),
+        {"ai_copy_versions", "reading_texts", "staff", "staff_permissions"},
+    )
+    monkeypatch.setattr(app.state, "admin_service", service, raising=False)
+    seed = enroll_totp(client, credentials, times[0])
+    path = "/admin/v1/system/reading-ai"
+    assert client.get(path).status_code == 403
+    with auth.connect() as connection:
+        connection.execute(
+            "INSERT INTO staff_permissions (staff_id,permission_key,effective_at) VALUES (%s,'module.system:write',CURRENT_TIMESTAMP)",
+            (staff_id,),
+        )
+    versions = client.get(path).json()["versions"]
+    active = next(version for version in versions if version["active"])
+
+    def action(route, content):
+        challenge = client.post("/admin/v1/auth/reauth").json()["challenge"]
+        times[0] += timedelta(seconds=30)
+        proof = client.post(
+            "/admin/v1/auth/verify",
+            json={"challenge": challenge, "proof": code(seed, times[0])},
+        )
+        assert proof.status_code == 200
+        return client.post(
+            path + route,
+            json={
+                **content,
+                "reason": "Integration check of copy control",
+                "reauthentication": proof.json()["reauthentication"],
+            },
+        )
+
+    try:
+        values = {
+            "provider": "fallback",
+            "model": "fallback-local-test",
+            "prompt": "Use only the approved fields.",
+            "fallback_copy": active["fallback_copy"],
+        }
+        assert (
+            client.post(
+                path + "/versions",
+                json={**values, "reason": "test", "reauthentication": "a" * 43},
+            ).status_code
+            == 403
+        )
+        created = action("/versions", values)
+        assert created.status_code == 200, created.json()
+        version = created.json()["id"]
+        selected = action(
+            f"/versions/{version}/activate", {"expected_active_id": active["id"]}
+        )
+        assert selected.status_code == 200, selected.json()
+        assert (
+            action(
+                f"/versions/{active['id']}/activate",
+                {"expected_active_id": active["id"]},
+            ).status_code
+            == 409
+        )
+        assert (
+            action(
+                f"/versions/{active['id']}/activate", {"expected_active_id": version}
+            ).status_code
+            == 200
+        )
+        with psycopg.connect(database, user="postgres") as connection:
+            _, public_id = connection.execute("""
+                INSERT INTO readings (engine_version,computed_at,when_utc,result_enc,mode,no_recommendation,is_current)
+                VALUES ('test',now(),now(),decode('00','hex'),'exact',false,true) RETURNING id,public_id
+            """).fetchone()
+            connection.execute(
+                """
+                INSERT INTO reading_texts (reading_id,status,body,copy_version_id,inputs_enc,fallback_body,deadline_at)
+                SELECT id,'fallback','Prepared copy',%s,decode('00','hex'),'Prepared copy',now()
+                FROM readings WHERE public_id=%s
+            """,
+                (active["id"], public_id),
+            )
+        monkeypatch.setenv("ORFATE_LOCAL_AI_ENABLED", "true")
+        nudged = []
+        monkeypatch.setattr("app.admin.ai_routes.kick", lambda: nudged.append(True))
+        route = f"/readings/{public_id}/retry"
+        retry = action(route, {})
+        assert retry.status_code == 200, retry.json()
+        assert nudged == [True]
+        with psycopg.connect(database, user="postgres") as connection:
+            state = connection.execute(
+                """
+                UPDATE reading_texts SET status='fallback' WHERE reading_id=(SELECT id FROM readings WHERE public_id=%s)
+                RETURNING retry_used,generation
+            """,
+                (public_id,),
+            ).fetchone()
+            assert state == (True, 2)
+            assert (
+                connection.execute(
+                    """
+                SELECT count(*) FROM change_history WHERE table_name='ai_copy_versions' AND actor_id=%s
+            """,
+                    (staff_id,),
+                ).fetchone()[0]
+                >= 8
+            )
+        assert action(route, {}).status_code == 409
+    finally:
+        # Restore the seed storefront copy for the other integration tests.
+        with psycopg.connect(database, user="postgres") as connection:
+            connection.execute(
+                "UPDATE ai_copy_versions SET active=false WHERE active AND id<>%s",
+                (active["id"],),
+            )
+            connection.execute(
+                "UPDATE ai_copy_versions SET active=true WHERE id=%s", (active["id"],)
+            )
+        engine.dispose()

@@ -217,6 +217,9 @@ figcaption{font-size:.75rem;color:var(--color-text-secondary);margin-top:var(--s
 .reading-bar-range,.reading-bar-center{display:block;height:100%;background:var(--reading-element,var(--color-text-primary))}
 .reading-bar-range{opacity:.6}
 .reading-result .reading-code{display:block;width:fit-content;padding:.5rem .75rem;background:var(--color-bg-secondary);font-size:1rem}
+.reading-interpretation{white-space:pre-wrap}
+.reading-writing::after{content:"";display:inline-block;width:1px;height:1em;margin-inline-start:.2em;background:currentColor;animation:reading-caret 1s steps(2,start) infinite}
+@keyframes reading-caret{50%{opacity:0}}
 body[data-theme-ready],body[data-theme-ready] :is(.site-chrome,.store-header,.drawer,.store-footer){transition:background-color var(--duration-slow) var(--ease-out),color var(--duration-slow) var(--ease-out),border-color var(--duration-slow) var(--ease-out)}
 [data-revealed]{animation:reveal-in var(--duration-slow) var(--ease-out) both}
 @keyframes reveal-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}

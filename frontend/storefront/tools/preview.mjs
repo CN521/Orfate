@@ -143,7 +143,7 @@ async function previewProxy(req, res, url) {
     path_prefix:"/apps/orfate", shop:"orfate-preview.myshopify.com",
     timestamp:String(Math.floor(Date.now() / 1000)),
   });
-  for (const name of ["q", "country", "parent"]) {
+  for (const name of ["q", "country", "parent", "after", "generation"]) {
     if (url.searchParams.has(name)) fields.set(name, url.searchParams.get(name));
   }
   fields.sort();
@@ -176,7 +176,7 @@ export function startPreview(port = Number(process.env.PORT ?? 4178)) {
   return createServer(async (req,res) => {
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
     try {
-      if (/^\/apps\/orfate\/v1\/(?:me|places|reading-relationships|readings(?:\/[A-Za-z0-9-]+)?|profiles\/[A-Za-z0-9_-]+\/recalc)$/.test(url.pathname)) {
+      if (/^\/apps\/orfate\/v1\/(?:me|places|reading-relationships|readings(?:\/[A-Za-z0-9-]+(?:\/text)?)?|profiles\/[A-Za-z0-9_-]+\/recalc)$/.test(url.pathname)) {
         await previewProxy(req, res, url);
         return;
       }
