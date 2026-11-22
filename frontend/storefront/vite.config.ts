@@ -4,8 +4,8 @@ export default defineConfig({
   base: "./",
   publicDir: false,
   build: {
-    outDir: "theme/assets",
-    emptyOutDir: false,
+    outDir: "dist/theme-js",
+    emptyOutDir: true,
     modulePreload: false,
     rollupOptions: {
       input: "src/main.ts",

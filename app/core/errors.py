@@ -21,6 +21,10 @@ ERRORS = {
     "place_unresolved": (422, "The location could not be resolved."),
     "profile_limit_reached": (409, "The profile limit has been reached."),
     "duplicate_profile": (409, "A matching profile already exists."),
+    "profile_replace_confirmation_required": (
+        409,
+        "Confirm the replacement of your saved profile.",
+    ),
     "recalc_limit_reached": (409, "The recalculation limit has been reached."),
     "profile_linked": (409, "A linked profile cannot be recalculated."),
     "name_change_limit": (409, "The name change limit has been reached."),

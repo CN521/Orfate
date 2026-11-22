@@ -5,6 +5,14 @@ const messages: Record<string, string> = {
   profile_incomplete: "Complete your account details to continue.",
   handle_taken: "This custom ID is already in use.",
   name_change_limit: "You’ve used all three changes for this field this year.",
+  time_unknown: "The reading needs at least the hour of birth.",
+  place_unresolved: "Choose a birthplace from the list.",
+  longitude_span_too_wide: "Choose a district to narrow down the birthplace.",
+  duplicate_profile: "A matching profile already exists.",
+  recalc_limit_reached: "This profile has used its three recalculations for the month.",
+  profile_limit_reached: "Your account has reached its ten-profile limit.",
+  profile_linked: "This linked profile cannot be recalculated.",
+  profile_replace_confirmation_required: "Confirm that you want to replace your existing reading.",
   validation_failed: "Check the highlighted information and try again.",
   forbidden: "This action isn’t available for your account.",
   not_found: "We couldn’t find that information.",
@@ -54,14 +62,16 @@ type APIOptions = {
   signal?: AbortSignal;
   idempotencyKey?: string;
   redirectOnLogin?: boolean;
+  guestCode?: string;
 };
 
 export const newRequestKey = () => crypto.randomUUID();
 
 export async function request<T>(path: string, options: APIOptions = {}): Promise<T> {
-  const {method = "GET", body, signal, idempotencyKey, redirectOnLogin = true} = options;
+  const {method = "GET", body, signal, idempotencyKey, redirectOnLogin = true, guestCode} = options;
   const url = proxyUrl(path);
   const headers = new Headers({Accept: "application/json"});
+  if (guestCode) headers.set("X-Orfate-Guest-Code", guestCode);
   if (method !== "GET") headers.set("Idempotency-Key", idempotencyKey ?? newRequestKey());
   if (body !== undefined) {
     if (method === "GET") throw new TypeError("GET cannot contain a body");

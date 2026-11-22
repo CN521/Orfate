@@ -1,0 +1,6 @@
+{
+  "sections": {
+    "reading": {"type": "reading-workflow", "settings": {}}
+  },
+  "order": ["reading"]
+}

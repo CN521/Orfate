@@ -46,6 +46,10 @@ app.conf.beat_schedule = {
         "schedule": crontab(hour=9, minute=42),
         "args": (True,),
     },
+    "guest-reading-retention": {
+        "task": "app.tasks.purge_expired_readings",
+        "schedule": crontab(hour=10, minute=15),
+    },
 }
 
 _approval_service: ApprovalService | None = None
@@ -60,6 +64,18 @@ def _protect_celery_logs(**_kwargs):
 def configure_approval_jobs(service: ApprovalService) -> None:
     global _approval_service
     _approval_service = service
+
+
+@app.task(
+    name="app.tasks.purge_expired_readings",
+    autoretry_for=(OperationalError,),
+    retry_backoff=True,
+)
+def purge_expired_readings():
+    if not os.environ.get("ORFATE_WORKER_DATABASE_URL"):
+        return
+    with webhook_inbox(worker=True).engine.begin() as connection:
+        connection.execute(text("SELECT public.purge_expired_readings()"))
 
 
 @app.task(name="app.tasks.approval_jobs")

@@ -1,8 +1,9 @@
-import { copyFile, mkdir, readFile, readdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const root = new URL("../", import.meta.url);
 const assets = new URL("theme/assets/", root);
+const bundle = new URL("dist/theme-js/", root);
 const licenses = new URL("dist/licenses/", root);
 await mkdir(licenses, {recursive: true});
 for (const [family, variants] of [
@@ -17,8 +18,11 @@ for (const [family, variants] of [
   await copyFile(new URL("LICENSE", source), new URL(`${family}-OFL.txt`, licenses));
 }
 
-const entry = await readFile(new URL("orfate.js", assets), "utf8");
-for (const name of await readdir(assets)) {
-  if (/^page-.*\.js$/.test(name) && !entry.includes(name)) await rm(new URL(name, assets));
+const generated = new Set(await readdir(bundle));
+for (const name of generated) {
+  await copyFile(new URL(name, bundle), new URL(name, assets));
 }
-console.log(`Self-hosted fonts copied to ${fileURLToPath(assets)}`);
+for (const name of await readdir(assets)) {
+  if (/^page-.*\.js$/.test(name) && !generated.has(name)) await rm(new URL(name, assets));
+}
+console.log(`Storefront scripts and self-hosted fonts copied to ${fileURLToPath(assets)}`);
