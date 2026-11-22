@@ -5,7 +5,7 @@
 ## 部署顺序
 
 1. 负责人确认开发、测试、生产三个账户和美国区域。在各账户启用主账号硬件安全密钥及账单告警，并完成 D20 的专用网络接入。
-2. 准备已有 VPC 的两个公有子网和至少两个跨可用区私有子网。公有子网承载公网 ALB，私有子网承载应用、RDS 和 Redis。私有任务须能访问 ECR、CloudWatch、Secrets Manager 等 AWS API，备份任务须能访问获批的异地 HTTPS 端点。内部 ALB 仅从批准的专用网络网段接收 HTTPS。为公网和内网入口准备对应 ACM 证书及 DNS。
+2. 测试环境使用 `us-east-1` 的专用 VPC。若尚未创建，先按下方步骤创建 staging 网络。公有子网承载公网 ALB，私有子网承载应用、RDS 和 Redis。私有任务须能访问 ECR、CloudWatch、Secrets Manager 等 AWS API，备份任务须能访问获批的异地 HTTPS 端点。内部 ALB 仅从批准的专用网络网段接收 HTTPS。为公网和内网入口准备对应 ACM 证书及 DNS。
 3. 负责人部署 [底座模板](foundation.json)，传入网络、存储 KMS、Redis AUTH 对应的 Secrets Manager ARN、区域可用的 PostgreSQL 16 小版本及容量。每个环境分别创建初始镜像，推送到底座的 ECR，记录应用与备份镜像摘要。[Amazon RDS TLS 证书说明](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)
 4. 在专用网络内由数据库负责人初始化空库角色。先用数据库所有者执行 `tools/bootstrap_db_roles.sql` 和 `tools/bootstrap_backup_roles.sql`，再用 `role_migrate` 运行 Alembic 与 `tools/grant_backup_access.sql`。生产发布只给迁移任务注入 `role_migrate` 的连接信息。各进程的用户独立认证，批准的凭证仅存在各自的 Secrets Manager 项中。
 5. 负责人部署 [五类进程模板](services.json)，初始传入应用镜像摘要，保留 `ActivateServices=false`。再部署 [备份与告警模板](operations.json)，初始保留 `BackupScheduleState=DISABLED`。验证后启用备份，确认两个 SNS 主题的订阅。用于 SNS 加密的 KMS 密钥策略须授权 CloudWatch 服务在通知渠道使用密钥。[CloudWatch 告警发送到加密 SNS](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html)
@@ -23,6 +23,12 @@
 | `ORFATE_AWS_OPERATIONS_STACK` | 备份和告警栈名称 |
 
 流水线从同一提交的成功 CI 取镜像，先迁移和部署测试环境。正式阶段验证本次运行已有生产审批，再比对两种镜像摘要、创建并等待 RDS 快照、执行迁移、更新服务和冒烟检查。冒烟失败会回到上一个应用和备份镜像设置。数据库恢复按恢复演练和审批流程执行。生产上云验收还需验证测试环境的实际入口和参考算法的验收口径。
+
+## us-east-1 staging 网络
+
+1. 在测试 AWS 账户确认与现有 VPC、计划接入的 D20 专用网络及其他互通网段均不重叠的 IPv4 CIDR。模板接受 `/16` 至 `/22`，并从该地址段划分四个 `/24` 子网。确认账户在本区域至少有两个可用区和一个 NAT 网关及弹性 IP 配额。
+2. 由有权限的人员在 `us-east-1` 的 CloudFormation 中用 [staging-network.json](staging-network.json) 创建 `orfate-test-network` 栈，传入获批的 `VpcCidr`。每个可用区各有一个公有和一个私有子网，都关闭了自动分配公网 IP。两个私有子网共用一个 NAT 网关作为测试出站路径。NAT 所在可用区故障时，两边的公网出站均受影响，跨区出站也可能计费。[AWS 公有与私有子网示例](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-example-private-subnets-nat.html)
+3. 栈创建成功后，将 `VpcId`、`PublicSubnets`、`PrivateSubnets` 和 `DbOperatorSecurityGroupId` 四个同名输出填入底座模板，并设 `EnvironmentName=test`。数据库初始化主机使用输出的数据库操作员安全组。内网访问仍需按 D20 完成路由并填写实际的 `PrivateAdminCidr`。
 
 ## 密钥与入口
 
@@ -61,7 +67,7 @@
 ## 本地验证
 
 ```powershell
-cfn-lint --regions us-east-1 us-east-2 us-west-1 us-west-2 --template infra/aws/foundation.json infra/aws/services.json infra/aws/operations.json
+cfn-lint --regions us-east-1 us-east-2 us-west-1 us-west-2 --template infra/aws/staging-network.json infra/aws/foundation.json infra/aws/services.json infra/aws/operations.json
 docker build -t orfate-a6:local .
 docker build -f infra/aws/backup.Dockerfile -t orfate-a6-backup:local infra/aws
 ```
