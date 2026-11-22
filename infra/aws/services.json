@@ -31,6 +31,12 @@
       "Type": "String",
       "AllowedPattern": "[a-z0-9-]+\\.myshopify\\.com"
     },
+    "ShopifyIdentityProbe": {
+      "Type": "String",
+      "Description": "Temporarily enable the V10 App Proxy identity check on the test storefront",
+      "Default": "false",
+      "AllowedValues": ["true", "false"]
+    },
     "ShopifyLocationId": {
       "Type": "String",
       "Default": "",
@@ -214,6 +220,12 @@
                 "Name": "ORFATE_SHOPIFY_SHOP_DOMAIN",
                 "Value": {
                   "Ref": "ShopifyShopDomain"
+                }
+              },
+              {
+                "Name": "ORFATE_SHOPIFY_IDENTITY_PROBE",
+                "Value": {
+                  "Ref": "ShopifyIdentityProbe"
                 }
               }
             ],

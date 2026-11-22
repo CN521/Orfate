@@ -73,6 +73,8 @@ def signed_proxy_query(**overrides):
         "logged_in_customer_id": "",
         **overrides,
     }
+    if params["logged_in_customer_id"] is None:
+        params.pop("logged_in_customer_id")
     signed = "".join(f"{key}={value}" for key, value in sorted(params.items()))
     params["signature"] = hmac.digest(PROXY_FIXTURE, signed.encode(), "sha256").hex()
     return urlencode(params)
@@ -96,6 +98,39 @@ def test_proxy_route_rejects_another_shop_and_unsigned_requests(client):
         == 403
     )
     assert client.get(prefix).status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("customer", "state"), [("123", "present"), ("", "empty"), (None, "missing")]
+)
+def test_identity_probe_reports_only_the_parameter_state(
+    client, monkeypatch, customer, state
+):
+    monkeypatch.setenv("ORFATE_SHOPIFY_IDENTITY_PROBE", "true")
+    query = "?" + signed_proxy_query(logged_in_customer_id=customer)
+    response = client.get("/proxy/v1/identity-probe" + query)
+    assert response.status_code == 200
+    assert response.json() == {"customer_parameter": state}
+    assert response.headers["Cache-Control"] == "no-store"
+    assert client.get("/proxy/v1/ping" + query).status_code == (
+        403 if customer is None else 200
+    )
+
+
+def test_identity_probe_is_opt_in_and_requires_a_verified_request(client, monkeypatch):
+    probe = "/proxy/v1/identity-probe"
+    valid = signed_proxy_query(logged_in_customer_id="123")
+    monkeypatch.delenv("ORFATE_SHOPIFY_IDENTITY_PROBE", raising=False)
+    assert client.get(probe + "?" + valid).status_code == 404
+    monkeypatch.setenv("ORFATE_SHOPIFY_IDENTITY_PROBE", "true")
+    for query in (
+        "",
+        valid.replace("logged_in_customer_id=123", ""),
+        valid + "&logged_in_customer_id=456",
+        signed_proxy_query(shop="another.myshopify.com"),
+        signed_proxy_query(timestamp=str(int(time.time()) - 301)),
+    ):
+        assert client.get(probe, params=query).status_code == 403
 
 
 def headers(delivery_id: str) -> dict:

@@ -42,6 +42,13 @@
 - C4 在迁移 `0009` 后通过本地录入工具测试实拍图批次。管理任务仅可读取私有媒体桶内的 `intake/piece-photos/` 对象，并通过 S3 使用 `IntakeMediaKeyArn` 解密。浏览器从有作品模块权限的管理 API 读取图片。
 - 在开发店授权商品、库存、客户、发布和折扣的相应读写权限，核对受保护客户数据审批，并按 `app/shopify/topics.py` 登记商品、库存、客户和折扣主题到公网上的 `/webhooks/shopify`。从「系统」核验对账成功、合成价格修改的告警和批量熔断。对缺失 Webhook 的恢复测试使用开发店验证，图片原件用私有媒体对象核对。[Shopify Webhook 订阅](https://shopify.dev/docs/apps/build/webhooks/subscribe)
 
+## D2 开发店身份核验（V10）
+
+1. 在启用新版客户账户的 Shopify 开发店安装应用。确认 App Proxy 的店铺路径为 `/apps/orfate`，目标指向测试服务的 HTTPS `/proxy`。在测试服务栈临时设 `ShopifyIdentityProbe=true`，签名密钥沿用测试环境的 Secrets Manager 配置。[Shopify App Proxy 配置](https://shopify.dev/docs/apps/build/online-store/app-proxies)
+2. 在普通店铺页面的同源浏览器会话访问 `/apps/orfate/v1/identity-probe`。分别使用访客会话、新版测试客户登录并返回店铺后的会话，以及退出后的会话。使用客户账户扩展发出的请求会有不同的身份行为，本次核验使用店铺会话。[签名参数说明](https://shopify.dev/docs/apps/build/online-store/app-proxies/authenticate-app-proxies) · [客户账户扩展](https://shopify.dev/docs/apps/build/customer-accounts/capabilities#app-proxy)
+3. 记录三个响应的 HTTP 状态和 `customer_parameter`。访客及退出后预期为 `empty`，登录后预期为 `present`。若登录后为 `empty` 或 `missing`，在开发店复核后将 V10 记为与手册不符。签名、时间窗或店铺校验失败返回 403，此时先检查代理配置。验收记录只需保存状态。
+4. 完成核验后将 `ShopifyIdentityProbe` 恢复为 `false`，确认探测路径返回 404。V10 的请求大小和超时另行验证。
+
 ## 备份与告警
 
 1. RDS 启用时间点恢复，自动备份默认保留 14 天。日常任务用独立只读角色执行 `pg_dump`，边导出边经 age 加密。每日归档锁定 30 天，每月首日归档锁定 365 天。异地桶的生命周期策略应分别按 `database/daily/`、`database/monthly/` 和 `media/` 配置。

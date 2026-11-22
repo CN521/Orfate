@@ -159,7 +159,7 @@ npm run package --prefix frontend/storefront
 
 | 项目 | 当前结果 | 后续处理 |
 |---|---|---|
-| D2 客户身份 | 本地已具备 App Proxy 签名入口 | 先在 Shopify 开发店核实新版客户账户的 `logged_in_customer_id`，随后接入客户建档与资料 |
+| D2 客户身份 | App Proxy 签名与身份参数探测已通过本地验证，测试入口默认关闭 | 在 Shopify 开发店核实新版客户账户的 `logged_in_customer_id`，随后接入客户建档与资料。见 [V10 核验步骤](infra/aws/README.md#d2-开发店身份核验v10) |
 | 管理工具的后续接入 | 现有库接入了编号检索、联系方式和随机码查验接口、待审批、告警与备份 | 待办、工单提及、任务结果与审批结果通知随业务模块接入。作品和客户数据写入上线时共同验证查找格式 |
 
 ## GitHub 与 AWS

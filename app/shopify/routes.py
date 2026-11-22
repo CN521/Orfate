@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from kombu.exceptions import OperationalError as QueueError
 from sqlalchemy.exc import OperationalError as DatabaseError
 
@@ -29,24 +29,45 @@ def _setting(name: str) -> str:
     return value
 
 
-async def proxy_identity(request: Request) -> str | None:
+def _verified_proxy(
+    request: Request, *, allow_missing_customer: bool = False
+) -> dict[str, str]:
     secret = _setting("ORFATE_SHOPIFY_APP_PROXY_SECRET").encode()
     shop = _setting("ORFATE_SHOPIFY_SHOP_DOMAIN").lower()
     try:
         query = request.scope["query_string"].decode("ascii")
-        params = verify_app_proxy(query, secret)
+        params = verify_app_proxy(
+            query, secret, allow_missing_customer=allow_missing_customer
+        )
     except UnicodeError as error:
         raise ApiError("app_proxy_signature_invalid") from error
     except PermissionError as error:
         raise ApiError(error.args[0]) from error
     if params["shop"] != shop:
         raise ApiError("app_proxy_signature_invalid")
-    return params["logged_in_customer_id"] or None
+    return params
+
+
+async def proxy_identity(request: Request) -> str | None:
+    return _verified_proxy(request)["logged_in_customer_id"] or None
 
 
 @router.get("/proxy/v1/ping")
 async def proxy_ping(_customer: Annotated[str | None, Depends(proxy_identity)]):
     return {"status": "ok"}
+
+
+@router.get("/proxy/v1/identity-probe", include_in_schema=False)
+async def proxy_identity_probe(request: Request):
+    if os.environ.get("ORFATE_SHOPIFY_IDENTITY_PROBE") != "true":
+        raise ApiError("not_found")
+    customer = _verified_proxy(request, allow_missing_customer=True).get(
+        "logged_in_customer_id"
+    )
+    state = "missing" if customer is None else "present" if customer else "empty"
+    return JSONResponse(
+        {"customer_parameter": state}, headers={"Cache-Control": "no-store"}
+    )
 
 
 def _publish(delivery_id: str) -> None:
