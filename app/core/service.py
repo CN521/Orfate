@@ -396,6 +396,7 @@ class ServiceLayer:
                     "emergency_stop",
                     "staff.freeze",
                     "procurement.receive",
+                    "intake.commit",
                     "library.tag",
                     "library.preset",
                 }:

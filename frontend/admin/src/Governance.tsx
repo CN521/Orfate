@@ -35,7 +35,7 @@ type Approval = {
 const base = "/governance";
 const modes = ["none", "supervisor", "role", "two_person", "two_super_admins"];
 const moduleKeys = Object.keys(modules).flatMap((key) => [`module.${key}:read`, `module.${key}:write`]);
-const templateKeys = [...moduleKeys, "system.accounts:read", "system.accounts:write", "system.emergency_stop",
+const templateKeys = [...moduleKeys, "system.accounts:read", "system.accounts:write", "system.emergency_stop", "intake.submit",
   "field.cost", "field.supplier", "field.margin", "field.contact", "field.birth",
   "action.birth.full", "action.customer.export", "action.customer.delete"];
 const options = (values: string[]) => values.map((value) => ({ value, label: t[value] ?? value }));

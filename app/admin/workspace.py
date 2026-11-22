@@ -131,6 +131,7 @@ def _reversible(row):
             "undo",
             "emergency_stop",
             "procurement.receive",
+            "intake.commit",
             "library.tag",
             "library.preset",
         }
@@ -181,6 +182,8 @@ def dashboard(auth, user):
         operations.sort(key=lambda row: row["created_at"], reverse=True)
         return {
             "modules": modules,
+            "can_issue_intake": user["level"] == "super_admin"
+            or "intake.submit" in granted,
             "low_stock": low_stock(connection) if "library" in modules else [],
             "spot_check_due": spot_check_due(connection)
             if "library" in modules

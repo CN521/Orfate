@@ -17,6 +17,7 @@ DIRECT_KEYS = MODULE_KEYS | {
     "system.accounts:read",
     "system.accounts:write",
     "system.emergency_stop",
+    "intake.submit",
 }
 GRANTABLE = DIRECT_KEYS | set(FIELD_GROUPS) | SENSITIVE_ACTIONS
 

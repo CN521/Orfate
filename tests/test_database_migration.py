@@ -7,7 +7,7 @@ def test_initial_schema(database):
     with psycopg.connect(database, user="postgres") as connection:
         assert connection.execute(
             "SELECT version_num FROM alembic_version"
-        ).fetchone() == ("0005",)
+        ).fetchone() == ("0006",)
         rows = connection.execute(
             """
             SELECT t.table_name, count(*) FILTER (
@@ -19,12 +19,13 @@ def test_initial_schema(database):
               AND t.table_type = 'BASE TABLE'
               AND t.table_name NOT IN (
                 'admin_credentials', 'admin_passkeys', 'admin_devices',
-                'admin_sessions', 'admin_challenges'
+                'admin_sessions', 'admin_challenges',
+                'intake_tokens', 'intake_batches', 'intake_files'
               )
             GROUP BY t.table_name
             """
         ).fetchall()
-        assert len(rows) == 80
+        assert len(rows) == 81
         assert all(total == 4 for _, total in rows)
         assert connection.execute(
             """

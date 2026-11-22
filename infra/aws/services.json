@@ -54,6 +54,14 @@
     "IntakeHost": {
       "Type": "String"
     },
+    "IntakeSecretArn": {
+      "Type": "String",
+      "Description": "Intake database DSN and wrapped snapshot keys"
+    },
+    "IntakeMediaKeyArn": {
+      "Type": "String",
+      "Description": "KMS key used by the foundation media bucket"
+    },
     "StorefrontSecretArn": {
       "Type": "String",
       "Description": "A JSON Secrets Manager secret dedicated to Storefront runtime configuration"
@@ -682,6 +690,50 @@
           {
             "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
           }
+        ],
+        "Policies": [{
+          "PolicyName": "ReadIntakeConfiguration",
+          "PolicyDocument": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {"Effect": "Allow", "Action": "secretsmanager:GetSecretValue", "Resource": {"Ref": "IntakeSecretArn"}},
+              {"Effect": "Allow", "Action": "kms:Decrypt", "Resource": {"Ref": "SecretsKeyArn"}, "Condition": {
+                "StringEquals": {"kms:ViaService": {"Fn::Sub": "secretsmanager.${AWS::Region}.amazonaws.com"}}
+              }}
+            ]
+          }
+        }]
+      }
+    },
+    "IntakeRuntimeRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [{"Effect": "Allow", "Action": "sts:AssumeRole", "Principal": {"Service": "ecs-tasks.amazonaws.com"}}]
+        },
+        "Policies": [{
+          "PolicyName": "WriteIntakeStaging",
+          "PolicyDocument": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {"Effect": "Allow", "Action": "s3:PutObject", "Resource": {"Fn::Sub": [
+                "arn:${AWS::Partition}:s3:::${Bucket}/intake/*",
+                {"Bucket": {"Fn::ImportValue": {"Fn::Sub": "${FoundationStack}-MediaBucket"}}}
+              ]}},
+              {"Effect": "Allow", "Action": "kms:GenerateDataKey", "Resource": {"Ref": "IntakeMediaKeyArn"}, "Condition": {
+                "StringEquals": {"kms:ViaService": {"Fn::Sub": "s3.${AWS::Region}.amazonaws.com"}},
+                "StringLike": {"kms:EncryptionContext:aws:s3:arn": {"Fn::Sub": [
+                  "arn:${AWS::Partition}:s3:::${Bucket}*",
+                  {"Bucket": {"Fn::ImportValue": {"Fn::Sub": "${FoundationStack}-MediaBucket"}}}
+                ]}}
+              }},
+              {"Effect": "Allow", "Action": "kms:Decrypt", "Resource": {"Ref": "AdminDataKeyArn"}, "Condition": {
+                "StringLike": {"kms:EncryptionContext:orfate": "[\"data:snapshot\",\"*\"]"}
+              }}
+            ]
+          }
+        }
         ]
       }
     },
@@ -703,6 +755,7 @@
             "Arn"
           ]
         },
+        "TaskRoleArn": {"Fn::GetAtt": ["IntakeRuntimeRole", "Arn"]},
         "ContainerDefinitions": [
           {
             "Name": "orfate",
@@ -719,6 +772,14 @@
               "0.0.0.0",
               "--port",
               "8000"
+            ],
+            "Environment": [
+              {"Name": "ORFATE_ADMIN_DATA_KEY_ARN", "Value": {"Ref": "AdminDataKeyArn"}},
+              {"Name": "ORFATE_INTAKE_MEDIA_BUCKET", "Value": {"Fn::ImportValue": {"Fn::Sub": "${FoundationStack}-MediaBucket"}}}
+            ],
+            "Secrets": [
+              {"Name": "ORFATE_INTAKE_DATABASE_URL", "ValueFrom": {"Fn::Sub": "${IntakeSecretArn}:ORFATE_INTAKE_DATABASE_URL::"}},
+              {"Name": "ORFATE_ADMIN_SNAPSHOT_KEYS", "ValueFrom": {"Fn::Sub": "${IntakeSecretArn}:ORFATE_ADMIN_SNAPSHOT_KEYS::"}}
             ],
             "LinuxParameters": {
               "InitProcessEnabled": true

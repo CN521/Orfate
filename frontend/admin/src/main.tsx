@@ -82,6 +82,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
   const [action, setAction] = useState<GovernanceAction>();
   const [scheduledAt, setScheduledAt] = useState("");
   const [revision, setRevision] = useState(0);
+  const [intakeToken, setIntakeToken] = useState("");
   const [reason, setReason] = useState("");
   const [challenge, setChallenge] = useState<Challenge>();
   const [busy, setBusy] = useState(false);
@@ -156,7 +157,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
   }
 
   async function beginAction() {
-    if (!reason.trim()) {
+    if (!reason.trim() && action?.path !== "/auth/intake-token") {
       setActionError("请填写原因。");
       return;
     }
@@ -175,11 +176,12 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
     if (!action || !reauthentication) return;
     setBusy(true);
     try {
-      const result = await api<{ cache_synced?: boolean; approval_id?: number; status?: string }>(action.path, {
+      const result = await api<{ cache_synced?: boolean; approval_id?: number; status?: string; token?: string }>(action.path, {
         ...action.fields, reason: reason.trim(), reauthentication,
         ...(action.schedule ? {scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null} : {}),
       });
       setAction(undefined);
+      if (result.token) setIntakeToken(result.token);
       setOperation(undefined);
       setRevision((value) => value + 1);
       await load();
@@ -233,6 +235,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
         一键紧急停止
       </Button>}
       <Text ellipsis className="account">{user.account}</Text>
+      {data?.can_issue_intake && <Button onClick={() => openAction({title: "验证后领取录入令牌", path: "/auth/intake-token"})}>录入令牌</Button>}
       <Button type="text" onClick={() => void logout()}>退出</Button>
     </Layout.Header>
     {data?.stopped && <Alert banner showIcon type="error" message="紧急停止中：促销、自动化、向 Shopify 写入均已暂停" />}
@@ -341,6 +344,10 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
         <Changes changes={operation.preview.changes} undo={operation.preview.reversible} />
       </Space>}
     </Modal>
+    <Modal title="录入令牌" open={!!intakeToken} footer={null} onCancel={() => setIntakeToken("")}>
+      <Typography.Paragraph>令牌一小时有效，请复制到本地录入工具。关闭窗口后清除显示。</Typography.Paragraph>
+      <Typography.Paragraph code copyable>{intakeToken}</Typography.Paragraph>
+    </Modal>
     <Modal title={action?.title} open={!!action} onCancel={() => setAction(undefined)} destroyOnHidden zIndex={1600}
       closable={!busy} maskClosable={!busy} keyboard={!busy}
       footer={challenge ? null : <Button type="primary" danger={action?.danger} loading={busy}
@@ -355,9 +362,9 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
           {action?.schedule && <Form.Item label="预约生效（本地时间）" extra="留空时在规则规定的冷静期结束后执行。">
             <Input type="datetime-local" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} />
           </Form.Item>}
-          <Form.Item label="原因" required>
+          {action?.path !== "/auth/intake-token" && <Form.Item label="原因" required>
           <Input.TextArea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} rows={3} />
-        </Form.Item></Form>}
+        </Form.Item>}</Form>}
     </Modal>
   </Layout>;
 }

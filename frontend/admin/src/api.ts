@@ -35,6 +35,7 @@ export interface Workspace {
   spot_check_due: {id: number; component: string; material_id: number}[];
   can_manage_accounts: boolean;
   can_edit_accounts: boolean;
+  can_issue_intake: boolean;
   can_stop: boolean;
   can_resolve_alert: boolean;
   stopped: boolean;

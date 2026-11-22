@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orfate 本地录入</title>
+<style>
+body{margin:0;background:#faf9f7;color:#2c2925;font:15px system-ui,sans-serif}main{max-width:1060px;margin:auto;padding:32px 20px}
+header{display:flex;align-items:center;justify-content:space-between}section{margin:16px 0;padding:20px;background:#fff;border:1px solid #dfd9d0;border-radius:2px}
+label{display:block;margin:10px 0}input,select,textarea,button{font:inherit;color:inherit;background:white;border:1px solid #9d9488;border-radius:2px;padding:8px}
+textarea{display:block;width:100%;box-sizing:border-box;font-family:monospace}button{cursor:pointer;margin:4px 4px 4px 0}button.primary{background:#2c2925;color:white}button:disabled{opacity:.5}
+img{max-width:100%;max-height:430px}pre{white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#8b3a2a}
+[hidden]{display:none!important}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.row label{margin:0}
+</style>
+</head>
+<body><main>
+<header><h1>Orfate 本地录入</h1><button id="refresh">刷新输入文件</button></header>
+<p id="notice" role="status" aria-live="polite"></p>
+<section>
+<h2>批次草稿</h2>
+<div class="row"><label>类型 <select id="kind"><option value="color">取色建色号</option><option value="component">配件建档</option><option value="piece_photo">单件实拍图</option></select></label>
+<button id="new">新建草稿</button><label>打开草稿 <select id="draft"></select></label></div>
+<p id="batch-number"></p>
+<div class="row"><label>参考图 <select id="photo"></select></label><button id="attach">加到草稿</button></div>
+<div id="piece-controls" class="row" hidden><label>作品编号 <input id="piece" placeholder="扫码或手动输入" maxlength="100"></label>
+<button id="add-piece">把所选照片加到该作品</button></div>
+<p id="attachments"></p>
+<label>录入明细<textarea id="entries" rows="13" spellcheck="false"></textarea></label>
+<button id="save">保存本地草稿</button>
+</section>
+<section id="calibration">
+<h2>RAW 取色</h2>
+<div class="row"><label>本机输入目录中的 RAW <select id="raw"></select></label><button id="frame">显示选区参考</button></div>
+<img id="frame-image" hidden alt="本地 RAW 参考图">
+<p id="coordinates"></p>
+<p>按图上坐标填写矩形 <code>[x,y,宽,高]</code>，各值相对于整幅图。色卡至少填 12 个色块，XYZ 参考值采用 Y=100 标度。</p>
+<label>色卡色块<textarea id="patches" rows="4" placeholder='[{"rect":[0,0,0.05,0.05],"xyz":[19.01,20,21.78]}]'></textarea></label>
+<label>样品区域<textarea id="samples" rows="2">[{"rect":[0.5,0.5,0.1,0.1]}]</textarea></label>
+<button id="measure">校准并测量</button>
+<pre id="measurement"></pre>
+<div class="row"><label>色号编号 <input id="swatch" maxlength="80"></label><label>按顺序填写层次 <input id="layers" placeholder="如 白,红"></label>
+<label>待测色批次编号（可选） <input id="material-batch" type="number" min="1"></label>
+<button id="add-color">计算并加入草稿</button></div>
+<pre id="local-color"></pre>
+</section>
+<section>
+<h2>预览与提交</h2>
+<p>在管理工具通过两步验证获取录入令牌。令牌一小时有效，离开页面即清除。RAW 与 TIFF 保存在本机。</p>
+<label>录入令牌 <input id="token" type="password" autocomplete="off" maxlength="43"></label>
+<button id="preview">保存并获取服务器预览</button><button id="commit" class="primary" disabled>确认整批提交</button>
+<pre id="result" aria-live="polite"></pre>
+</section>
+</main><script src="/local.js" defer></script></body></html>

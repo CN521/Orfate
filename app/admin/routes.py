@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -44,6 +46,10 @@ class SearchInput(BaseModel):
     term: str = Field(min_length=1, max_length=120)
 
 
+class IntakeTicketInput(BaseModel):
+    reauthentication: Ticket
+
+
 def require_origin(request: Request, auth: Auth):
     if request.headers.get("origin") != auth.config.origin:
         raise ApiError("forbidden")
@@ -58,6 +64,30 @@ def staff(request: Request, auth: Auth):
 
 Staff = Annotated[dict, Depends(staff)]
 WRITE = [Depends(require_origin)]
+
+
+@router.post("/auth/intake-token", dependencies=WRITE)
+def issue_intake_token(body: IntakeTicketInput, auth: Auth, user: Staff):
+    with auth.connect() as connection:
+        if user[
+            "level"
+        ] != "super_admin" and "intake.submit" not in workspace.permissions(
+            connection, user
+        ):
+            raise ApiError("forbidden")
+    if not auth.consume_reauth(user, body.reauthentication):
+        raise ApiError("reauthentication_required")
+    token = secrets.token_urlsafe(32)
+    with auth.connect() as connection:
+        connection.execute(
+            "DELETE FROM intake_tokens WHERE staff_id=%s AND expires_at<=now()",
+            (user["id"],),
+        )
+        connection.execute(
+            "INSERT INTO intake_tokens VALUES (%s,%s,%s,now()+interval '1 hour')",
+            (hashlib.sha256(token.encode()).digest(), user["id"], user["version"]),
+        )
+    return {"token": token, "expires_in": 3600}
 
 
 @router.post("/auth/login", dependencies=WRITE)

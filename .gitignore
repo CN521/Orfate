@@ -8,3 +8,4 @@ __pycache__/
 !.env.example
 frontend/admin/node_modules/
 frontend/admin/dist/
+intake/workspace/

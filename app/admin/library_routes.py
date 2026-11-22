@@ -327,9 +327,11 @@ def batches(material_id: int, auth: Auth, user: Staff):
         rows = connection.execute(
             """
             SELECT b.id, b.version, b.material_id, b.supplier_id, b.received_on,
-                   b.quantity, b.unit_cost_minor, b.currency, b.swatch_id, b.spot_check,
-                   b.spot_check_baseline IS NOT NULL AS can_check, r.color_status
+                   b.quantity, b.unit_cost_minor, b.currency, COALESCE(b.swatch_id,l.swatch_id) AS swatch_id, b.spot_check,
+                   COALESCE(b.spot_check_baseline,l.samples_xyz) IS NOT NULL AS can_check,
+                   CASE WHEN l.id IS NOT NULL THEN 'linked' ELSE r.color_status END AS color_status
             FROM material_batches b LEFT JOIN purchase_receipts r ON r.material_batch_id=b.id
+            LEFT JOIN material_batch_color_links l ON l.material_batch_id=b.id
             WHERE b.material_id=%s AND b.deleted_at IS NULL ORDER BY b.created_at DESC LIMIT 100
         """,
             (material_id,),
@@ -642,7 +644,13 @@ def check_batch(
     ) as unit:
         edit_unit(unit, user)
         batch = active(unit, "material_batches", batch_id)
-        if batch["version"] != body.version or not batch["spot_check_baseline"]:
+        baseline = batch["spot_check_baseline"] or unit.connection.scalar(
+            text(
+                "SELECT samples_xyz FROM material_batch_color_links WHERE material_batch_id=:batch"
+            ),
+            {"batch": batch_id},
+        )
+        if batch["version"] != body.version or not baseline:
             raise ApiError("operation_conflict")
         threshold = unit.connection.scalar(
             text(
@@ -652,7 +660,7 @@ def check_batch(
         result = run_algorithm(
             request,
             spot_check,
-            batch["spot_check_baseline"],
+            baseline,
             body.samples_xyz,
             threshold,
         )
