@@ -40,22 +40,27 @@ class KmsMaster:
         )["Plaintext"]
 
 
-class SnapshotKeys:
-    def __init__(self, configuration):
-        self.current = UUID(configuration["active"])
-        self.keys = {
-            UUID(key_id): WrappedKey(
-                UUID(key_id), "data:snapshot", base64.b64decode(wrapped, validate=True)
-            )
-            for key_id, wrapped in configuration["keys"].items()
-        }
-        if self.current not in self.keys:
-            raise ValueError("Active snapshot key is unavailable")
+class RuntimeKeys:
+    def __init__(self, categories):
+        self.current = {}
+        self.keys = {}
+        for category, configuration in categories.items():
+            active_id = UUID(configuration["active"])
+            entries = {
+                UUID(key_id): WrappedKey(
+                    UUID(key_id),
+                    f"data:{category}",
+                    base64.b64decode(wrapped, validate=True),
+                )
+                for key_id, wrapped in configuration["keys"].items()
+            }
+            if active_id not in entries or self.keys.keys() & entries.keys():
+                raise ValueError("Invalid runtime data key registry")
+            self.current[category] = active_id
+            self.keys.update(entries)
 
     def active(self, category):
-        if category != "snapshot":
-            raise LookupError("Only snapshot keys are available")
-        return self.by_id(self.current)
+        return self.by_id(self.current[category])
 
     def by_id(self, key_id):
         return self.keys[key_id]
@@ -81,15 +86,8 @@ def configured_lookup():
 
 
 @cache
-def configured_service(database_url, names=None):
-    if not os.environ.get("ORFATE_ADMIN_DATA_KEY_ARN"):
-        return None
-    try:
-        keys = SnapshotKeys(json.loads(os.environ["ORFATE_ADMIN_SNAPSHOT_KEYS"]))
-        cipher = Envelope(KmsMaster(os.environ["ORFATE_ADMIN_DATA_KEY_ARN"]), keys)
-    except (KeyError, TypeError, ValueError) as error:
-        raise ApiError("service_paused") from error
-    engine = create_engine(
+def database_engine(database_url):
+    return create_engine(
         "postgresql+psycopg://",
         connect_args=conninfo_to_dict(
             "postgresql://" + database_url.removeprefix("postgresql+psycopg://")
@@ -99,6 +97,21 @@ def configured_service(database_url, names=None):
         ),
         pool_pre_ping=True,
     )
+
+
+@cache
+def configured_service(database_url, names=None):
+    if not os.environ.get("ORFATE_ADMIN_DATA_KEY_ARN"):
+        return None
+    try:
+        categories = {"snapshot": json.loads(os.environ["ORFATE_ADMIN_SNAPSHOT_KEYS"])}
+        if supplier_keys := os.environ.get("ORFATE_ADMIN_SUPPLIER_KEYS"):
+            categories["supplier_contact"] = json.loads(supplier_keys)
+        keys = RuntimeKeys(categories)
+        cipher = Envelope(KmsMaster(os.environ["ORFATE_ADMIN_DATA_KEY_ARN"]), keys)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ApiError("service_paused") from error
+    engine = database_engine(database_url)
     try:
         names = names or {
             name

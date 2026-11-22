@@ -42,7 +42,7 @@ QUERIES = {
         WHERE t.deleted_at IS NULL ORDER BY t.id
     """,
     "components": """
-        SELECT id, version, component_no, name, dimension_refs
+        SELECT id, version, component_no, name, dimension_refs, disabled
         FROM components WHERE deleted_at IS NULL ORDER BY id
     """,
     "presets": """
@@ -73,10 +73,7 @@ def read_library(database: Engine) -> LibrarySnapshot:
         connection.begin(),
     ):
         connection.execute(text("SET TRANSACTION READ ONLY"))
-        rows = {
-            name: [dict(row) for row in connection.execute(text(query)).mappings()]
-            for name, query in QUERIES.items()
-        }
+        rows = library_rows(connection)
     revisions = {
         name: [
             (
@@ -92,6 +89,13 @@ def read_library(database: Engine) -> LibrarySnapshot:
     database_id = (database.url.host, database.url.port, database.url.database)
     version = hashlib.sha256(json.dumps((database_id, revisions)).encode()).hexdigest()
     return LibrarySnapshot(version, rows)
+
+
+def library_rows(connection):
+    return {
+        name: [dict(row) for row in connection.execute(text(query)).mappings()]
+        for name, query in QUERIES.items()
+    }
 
 
 def _dimension(value: str) -> str:
@@ -297,3 +301,20 @@ def spot_check(swatch_samples, check_samples, threshold=None) -> dict:
     return composition().spot_check(
         color_model(), _samples(swatch_samples), _samples(check_samples), threshold
     )
+
+
+def component_composition(snapshot: LibrarySnapshot, component_no: str) -> dict:
+    library, _ = _library(snapshot)
+    result = {}
+    for key in library.component[component_no]["dims"]:
+        vector, _ = library.dimension_composition(component_no, key)
+        result[key] = composition().to_en(vector)
+    return result
+
+
+def component_compositions(
+    snapshot: LibrarySnapshot, component_numbers: list[str]
+) -> dict:
+    return {
+        number: component_composition(snapshot, number) for number in component_numbers
+    }

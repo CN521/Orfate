@@ -17,6 +17,8 @@ import "./styles.css";
 
 const { Title, Text } = Typography;
 const Governance = lazy(() => import("./Governance").then(({ Governance }) => ({ default: Governance })));
+const LibraryPanel = lazy(() => import("./Supply").then(({ LibraryPanel }) => ({default: LibraryPanel})));
+const ProcurementPanel = lazy(() => import("./Supply").then(({ ProcurementPanel }) => ({default: ProcurementPanel})));
 
 function Login({ onSuccess, initialError }: { onSuccess: () => void; initialError: string }) {
   const [challenge, setChallenge] = useState<Challenge>();
@@ -65,7 +67,6 @@ const pendingSources = [
   ["orders", "待发货子订单"],
   ["custom_orders", "定制工单待办"],
   ["aftersales", "售后待审核"],
-  ["inventory", "低于预警线的库存"],
 ];
 
 function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void }) {
@@ -220,7 +221,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
         className="search" placeholder="输入订单号、作品编号或 SKU" aria-label="全局搜索"
         value={term} maxLength={120} onChange={(event) => setTerm(event.target.value)} onSearch={(query) => void search(query)}
       />
-      {maySeeSystem && <Badge count={data?.alerts.length} offset={[-6, 0]}>
+      {(maySeeSystem || data?.modules.includes("library")) && <Badge count={(data?.alerts.length ?? 0) + (data?.low_stock.length ?? 0) + (data?.spot_check_due.length ?? 0)} offset={[-6, 0]}>
         <Button aria-label="通知中心" onClick={() => setPanel("alerts")}><span aria-hidden>♢</span> 通知</Button>
       </Badge>}
       <Button onClick={() => setPanel("operations")}>最近操作</Button>
@@ -249,6 +250,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
           <div className="cards">
             <Summary title="待我审批" value={data.approvals.length} onClick={() => setPage("approvals")} />
             {maySeeSystem && <Summary title="告警" value={data.alerts.length} onClick={() => setPanel("alerts")} />}
+            {data.modules.includes("library") && <Summary title="低于预警线的库存" value={data.low_stock.length} onClick={() => setPanel("alerts")} />}
             {pendingSources.filter(([key]) => data.modules.includes(key)).map(([key, title]) =>
               <Summary key={key} title={title} value="待接入" onClick={() => setPage(key)} />)}
             {maySeeSystem && <Summary title="镜像与备份状态"
@@ -262,7 +264,13 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
           </Suspense>}
         {data && page !== "home" && data.modules.includes(page) && <>
           <Title level={2}>{modules[page]}</Title>
-          {page === "system"
+          {page === "library" || page === "procurement"
+            ? <Suspense fallback={<Spin />}>
+                {page === "library"
+                  ? <LibraryPanel revision={revision} onAction={openAction} />
+                  : <ProcurementPanel revision={revision} onAction={openAction} />}
+              </Suspense>
+            : page === "system"
             ? <Space>
                 <Button onClick={() => setPanel("alerts")}>查看告警</Button>
                 <Button onClick={() => setPanel("backups")}>查看备份</Button>
@@ -272,7 +280,18 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
       </Layout.Content>
     </Layout>
     <Drawer title={panel && panelTitles[panel]} open={!!panel} onClose={() => setPanel(undefined)} width={520} rootClassName="responsive-drawer">
-      {panel === "alerts" && <List dataSource={data?.alerts ?? []} locale={{ emptyText: "没有待处理告警。" }}
+      {panel === "alerts" && !!data?.low_stock.length && <List header="采购补货提醒" dataSource={data.low_stock}
+        renderItem={(item) => <List.Item actions={[<Button key="stock" type="link" onClick={() => {
+          setPanel(undefined); setPage("library");
+        }}>配件库</Button>]}>
+          <List.Item.Meta title={item.component}
+            description={`物料 #${item.id} · 生产库存 ${item.production} ${item.unit} · 预警 ${item.warning_quantity}`} />
+        </List.Item>} />}
+      {panel === "alerts" && !!data?.spot_check_due.length && <List header="批次抽检提醒" dataSource={data.spot_check_due}
+        renderItem={(item) => <List.Item>
+          <List.Item.Meta title={item.component} description={`物料 #${item.material_id} · 批次 #${item.id}`} />
+        </List.Item>} />}
+      {panel === "alerts" && maySeeSystem && <List dataSource={data?.alerts ?? []} locale={{ emptyText: "没有待处理告警。" }}
         renderItem={(alert) => <List.Item actions={data?.can_resolve_alert ? [
           <Button key="resolve" type="link" onClick={() => openAction({ title: "处理告警", path: `/alerts/${alert.id}/resolve` })}>标为已处理</Button>,
         ] : undefined}>
@@ -322,11 +341,12 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
         <Changes changes={operation.preview.changes} undo={operation.preview.reversible} />
       </Space>}
     </Modal>
-    <Modal title={action?.title} open={!!action} onCancel={() => setAction(undefined)} destroyOnHidden
+    <Modal title={action?.title} open={!!action} onCancel={() => setAction(undefined)} destroyOnHidden zIndex={1600}
       closable={!busy} maskClosable={!busy} keyboard={!busy}
       footer={challenge ? null : <Button type="primary" danger={action?.danger} loading={busy}
         onClick={() => void beginAction()}>确认并验证身份</Button>}>
       {actionError && <Alert type="error" showIcon message={actionError} className="form-alert" />}
+      {action?.preview && !challenge && <div className="form-alert">{action.preview}</div>}
       {action?.path === "/emergency-stop" && <Alert type="warning" showIcon className="form-alert"
         message="促销、自动化和向 Shopify 写入将暂停。" />}
       {challenge

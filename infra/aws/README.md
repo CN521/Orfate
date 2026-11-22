@@ -35,6 +35,7 @@
 - 管理工具需要在测试环境用真实通行密钥、私有 ALB、KMS、Redis 和通知链路验收。登录安全告警目前写入管理工具，由超级管理员查看。
 - B3 的 Worker 密钥项加上与管理服务相同的 `ORFATE_ADMIN_SNAPSHOT_KEYS`，数据库身份仍为 `role_worker`。Worker IAM 任务角色只解包快照数据密钥。迁移到 `0004` 后检查 Beat 发出的 `app.tasks.approval_jobs` 和 Worker 的到期执行、提醒及过期作废。
 - 用 `AdminHardwareRoots` 提供批准的硬件安全密钥证明根证书，值为 PEM 字符串的 JSON 数组。加急只接受通过根证书校验的单设备 WebAuthn 凭据。已有普通通行密钥可登录，新登记受信硬件的操作由账号管理方在测试环境核实。专用网络设备吊销由专用网络服务接入。
+- B4 管理任务密钥项增加 `ORFATE_ADMIN_SUPPLIER_KEYS`。由有权限的部署身份运行 `python -m tools.wrap_admin_data_key <KMS ARN> --purpose data:supplier_contact`，将输出 JSON 作为该键的字符串值。保留历史密钥编号，Worker 无需此密钥。
 
 ## 备份与告警
 

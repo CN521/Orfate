@@ -31,6 +31,8 @@ export interface Operation {
 
 export interface Workspace {
   modules: string[];
+  low_stock: {id: number; component: string; production: string; warning_quantity: string; unit: string}[];
+  spot_check_due: {id: number; component: string; material_id: number}[];
   can_manage_accounts: boolean;
   can_edit_accounts: boolean;
   can_stop: boolean;

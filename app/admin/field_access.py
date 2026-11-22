@@ -1,12 +1,19 @@
 """Serialize explicitly selected business fields according to their field groups."""
 
 FIELD_GROUPS = {
-    "field.cost": {"unit_cost_minor", "production_cost_minor", "purchase_price_minor"},
+    "field.cost": {
+        "unit_cost_minor",
+        "production_cost_minor",
+        "purchase_price_minor",
+        "unit_price_minor",
+        "currency",
+    },
     "field.supplier": {
         "supplier_id",
         "supplier_name",
         "supplier_contact",
         "supplier_location",
+        "minimum_order_quantity",
     },
     "field.margin": {"profit_minor", "gross_profit_minor", "margin", "gross_margin"},
     "field.contact": {"email", "phone", "address", "shipping_address"},

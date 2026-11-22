@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from psycopg.types.json import Jsonb
 from redis import Redis
 from sqlalchemy import create_engine
 from test_core_mechanisms import KeyRing, TestMaster
@@ -642,3 +643,325 @@ def test_governance_two_person_rule_and_freeze_lifecycle(local_admin, monkeypatc
     finally:
         admin_engine.dispose()
         worker_engine.dispose()
+
+
+def test_library_procurement_receipt_and_spot_check(local_admin, monkeypatch):
+    auth, times, client = local_admin
+    owner, _credentials = employee(auth, "super_admin")
+    reader, reader_credentials = employee(auth)
+    engine = create_engine(
+        "postgresql+psycopg://", connect_args=conninfo_to_dict(auth.config.database_url)
+    )
+    master = TestMaster()
+    keys = KeyRing(master)
+    keys.rotate(master, "supplier_contact")
+    names = {
+        "staff",
+        "staff_permissions",
+        "settings",
+        "suppliers",
+        "purchase_orders",
+        "purchase_order_lines",
+        "purchase_receipts",
+        "stock_movements",
+        "components",
+        "materials",
+        "material_batches",
+        "material_stock",
+        "swatches",
+        "tags",
+        "tag_versions",
+        "presets",
+        "preset_versions",
+        "products",
+        "variants",
+        "product_batches",
+    }
+    service = ServiceLayer.from_database(engine, Envelope(master, keys), names)
+    monkeypatch.setattr(app.state, "admin_service", service, raising=False)
+    marker = uuid4().hex
+    composition = {"wood": 100, "fire": 0, "earth": 0, "metal": 0, "water": 0}
+    xyz = [19.01, 20.0, 21.78]
+    prefix = "/admin/v1"
+    try:
+        with psycopg.connect(
+            make_conninfo(auth.config.database_url, user="postgres")
+        ) as fixture_connection:
+            swatch = fixture_connection.execute(
+                """
+                INSERT INTO swatches (swatch_no, samples_xyz, composition) VALUES (%s,%s,%s) RETURNING id
+            """,
+                (marker, Jsonb([xyz]), Jsonb(composition)),
+            ).fetchone()[0]
+        with auth.connect() as connection:
+            product = connection.execute(
+                """
+                INSERT INTO products (product_code, attributeless, published) VALUES (%s,true,false) RETURNING id
+            """,
+                (marker,),
+            ).fetchone()["id"]
+            variant = connection.execute(
+                """
+                INSERT INTO variants (product_id, sku, price_minor, currency, available_quantity)
+                VALUES (%s,%s,500,'USD',2) RETURNING id
+            """,
+                (product, marker),
+            ).fetchone()["id"]
+            for staff_id, permissions in (
+                (owner, ("field.cost", "field.supplier")),
+                (reader, ("module.library:read", "module.procurement:read")),
+            ):
+                for permission in permissions:
+                    connection.execute(
+                        """
+                        INSERT INTO staff_permissions (staff_id,permission_key,effective_at) VALUES (%s,%s,now())
+                    """,
+                        (staff_id, permission),
+                    )
+
+        raw = secrets.token_urlsafe(32)
+        with auth.connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO admin_sessions (token_hash, staff_id, staff_version, authenticated_at, last_seen_at)
+                SELECT %s,id,version,%s,%s FROM staff WHERE id=%s
+            """,
+                (hashlib.sha256(raw.encode()).digest(), times[0], times[0], owner),
+            )
+        client.cookies.set(SESSION_COOKIE, raw)
+
+        def change(path, data, status=200):
+            ticket = secrets.token_urlsafe(32)
+            with auth.connect() as connection:
+                connection.execute(
+                    """
+                    UPDATE admin_sessions SET reauth_hash=%s, reauth_until=%s WHERE token_hash=%s
+                """,
+                    (
+                        hashlib.sha256(ticket.encode()).digest(),
+                        times[0] + timedelta(minutes=2),
+                        hashlib.sha256(raw.encode()).digest(),
+                    ),
+                )
+            response = client.post(
+                prefix + path,
+                json=data
+                | {
+                    "reason": "Synthetic procurement verification",
+                    "reauthentication": ticket,
+                },
+            )
+            assert response.status_code == status, response.json()
+            return response.json()
+
+        tag = change(
+            "/library/tags",
+            {"dimension": "material", "name": marker, "composition": composition},
+        )
+        component = change(
+            "/library/components",
+            {
+                "name": marker,
+                "dimension_refs": {"material": [{"ref": str(tag["id"]), "weight": 1}]},
+            },
+        )
+        assert component["composition"]["材质"] == composition
+        component_no = next(
+            item["component_no"]
+            for item in client.get(prefix + "/library/components").json()
+            if item["id"] == component["id"]
+        )
+        material = change(
+            "/library/materials",
+            {
+                "component_id": component["id"],
+                "specification": {"size": "5mm"},
+                "unit": "件",
+                "warning_quantity": 4,
+            },
+        )
+        preset = change(
+            "/library/presets",
+            {
+                "name": marker,
+                "slots": [{"slot": "main", "share": 100, "dims": {"material": 100}}],
+            },
+        )
+        assert preset["revision"] == 1
+        with auth.connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO product_compositions (product_id, wood, fire, earth, metal, water, structure, references_version, code_version, computed_at)
+                VALUES (%s,100,0,0,0,0,%s,%s,'test',now())
+            """,
+                (
+                    product,
+                    Jsonb({"parts": [{"component": component_no}]}),
+                    Jsonb([{"kind": "tag", "ref": str(tag["id"]), "revision": 1}]),
+                ),
+            )
+        impact_url = prefix + f"/library/tags/{tag['id']}/impacts"
+        assert not client.get(impact_url).json()[0]["stale"]
+        change(
+            f"/library/tags/{tag['id']}",
+            {
+                "dimension": "material",
+                "name": marker,
+                "composition": composition | {"wood": 0, "fire": 100},
+                "version": tag["version"],
+            },
+        )
+        assert client.get(impact_url).json()[0]["stale"]
+        assert (
+            len(client.get(prefix + f"/library/history/tags/{tag['id']}").json()) == 2
+        )
+        assert any(
+            item["id"] == component["id"]
+            for item in client.get(
+                prefix + "/library/components?dimension=material&element=fire"
+            ).json()
+        )
+
+        supplier = change(
+            "/procurement/suppliers",
+            {"name": marker, "contact": f"{marker}@example.test"},
+        )
+        assert (
+            client.get(prefix + f"/procurement/suppliers/{supplier['id']}")
+            .json()["contact"]
+            .endswith("@example.test")
+        )
+        order = change(
+            "/procurement/orders",
+            {
+                "supplier_id": supplier["id"],
+                "lines": [
+                    {
+                        "material_id": material["id"],
+                        "quantity": 6,
+                        "unit_price_minor": 121,
+                        "currency": "USD",
+                    },
+                    {
+                        "variant_id": variant,
+                        "quantity": 3,
+                        "unit_price_minor": 241,
+                        "currency": "USD",
+                    },
+                ],
+            },
+        )
+        order_url = f"/procurement/orders/{order['id']}"
+        detail = client.get(prefix + order_url).json()
+        change(
+            order_url + "/status", {"status": "ordered", "version": detail["version"]}
+        )
+        material_line, product_line = detail["lines"]
+        receipt_url = order_url + f"/lines/{material_line['id']}/receive"
+        first = {
+            "receipt_key": str(uuid4()),
+            "quantity": 2,
+            "location": "sample",
+            "inspection": "passed",
+            "color_status": "linked",
+            "swatch_id": swatch,
+        }
+        result = change(receipt_url, first)
+        assert result["status"] == "partial"
+        assert change(receipt_url, first) == result
+        change(receipt_url, first | {"quantity": 1}, 409)
+        change(receipt_url, first | {"receipt_key": str(uuid4()), "quantity": 5}, 409)
+        change(
+            receipt_url,
+            first
+            | {"receipt_key": str(uuid4()), "quantity": 4, "location": "production"},
+        )
+        complete = change(
+            order_url + f"/lines/{product_line['id']}/receive",
+            {
+                "receipt_key": str(uuid4()),
+                "quantity": 3,
+                "location": "production",
+                "inspection": "passed",
+            },
+        )
+        assert complete["status"] == "received"
+        batches = client.get(
+            prefix + f"/library/materials/{material['id']}/batches"
+        ).json()
+        assert len(batches) == 2 and all(
+            row["unit_cost_minor"] == 121 for row in batches
+        )
+        batch_id = batches[0]["id"]
+        settings = change(
+            "/library/spot-check/settings", {"threshold": 6, "reminder_days": 1}
+        )
+        assert settings == {"threshold": 6, "reminder_days": 1}
+        with auth.connect() as connection:
+            connection.execute(
+                """
+                UPDATE swatches SET deleted_at=now(), deleted_by=%s, updated_at=now(), version=version+1
+                WHERE id=%s
+            """,
+                (owner, swatch),
+            )
+            connection.execute(
+                """
+                UPDATE material_batches SET spot_checked_at=now()-interval '2 days' WHERE id=%s
+            """,
+                (batch_id,),
+            )
+        assert any(
+            item["id"] == batch_id
+            for item in client.get(prefix + "/workspace").json()["spot_check_due"]
+        )
+        assert change(
+            f"/library/batches/{batch_id}/spot-check",
+            {
+                "version": batches[0]["version"],
+                "samples_xyz": [xyz],
+            },
+        )["max_delta_e"] == pytest.approx(0)
+        assert not any(
+            item["id"] == batch_id
+            for item in client.get(prefix + "/workspace").json()["spot_check_due"]
+        )
+        assert not any(
+            item["id"] == material["id"]
+            for item in client.get(prefix + "/workspace").json()["low_stock"]
+        )
+        with psycopg.connect(
+            make_conninfo(auth.config.database_url, user="postgres")
+        ) as connection:
+            assert connection.execute(
+                "SELECT available_quantity FROM variants WHERE id=%s", (variant,)
+            ).fetchone() == (5,)
+            assert connection.execute(
+                "SELECT production_cost_minor FROM product_batches WHERE variant_id=%s",
+                (variant,),
+            ).fetchone() == (241,)
+            assert connection.execute(
+                "SELECT quantity_delta, shopify_sync_status FROM stock_movements WHERE variant_id=%s",
+                (variant,),
+            ).fetchone() == (3, "pending")
+            assert connection.execute(
+                "SELECT samples_xyz FROM swatches WHERE id=%s", (swatch,)
+            ).fetchone() == ([xyz],)
+
+        client.cookies.clear()
+        enroll_totp(client, reader_credentials, times[0])
+        visible = client.get(prefix + order_url).json()
+        assert (
+            "supplier_id" not in visible
+            and "unit_price_minor" not in visible["lines"][0]
+        )
+        assert (
+            client.get(prefix + f"/procurement/suppliers/{supplier['id']}").status_code
+            == 403
+        )
+        projected = client.get(
+            prefix + f"/library/materials/{material['id']}/batches"
+        ).json()[0]
+        assert "unit_cost_minor" not in projected and "supplier_id" not in projected
+    finally:
+        engine.dispose()

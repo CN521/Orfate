@@ -7,7 +7,7 @@ def test_initial_schema(database):
     with psycopg.connect(database, user="postgres") as connection:
         assert connection.execute(
             "SELECT version_num FROM alembic_version"
-        ).fetchone() == ("0004",)
+        ).fetchone() == ("0005",)
         rows = connection.execute(
             """
             SELECT t.table_name, count(*) FILTER (
@@ -24,7 +24,7 @@ def test_initial_schema(database):
             GROUP BY t.table_name
             """
         ).fetchall()
-        assert len(rows) == 79
+        assert len(rows) == 80
         assert all(total == 4 for _, total in rows)
         assert connection.execute(
             """
@@ -113,10 +113,18 @@ def test_append_only_for_app_accounts_and_owner(database, table):
 
 
 def test_swatch_measurements_are_immutable(database):
-    with psycopg.connect(database, user="role_admin", autocommit=True) as admin:
-        swatch_id = admin.execute(
+    with psycopg.connect(database, user="role_intake", autocommit=True) as intake:
+        intake.execute(
             "INSERT INTO swatches (swatch_no, samples_xyz, composition) "
-            "VALUES ('immutable-test', '[]', '{}') RETURNING id"
+            "VALUES ('immutable-test', '[]', '{}')"
+        )
+    with psycopg.connect(database, user="role_admin", autocommit=True) as admin:
+        with pytest.raises(errors.InsufficientPrivilege):
+            admin.execute(
+                "INSERT INTO swatches (swatch_no,samples_xyz,composition) VALUES ('admin-test', '[]', '{}')"
+            )
+        swatch_id = admin.execute(
+            "SELECT id FROM swatches WHERE swatch_no='immutable-test'"
         ).fetchone()[0]
         with pytest.raises(errors.ObjectNotInPrerequisiteState):
             admin.execute(

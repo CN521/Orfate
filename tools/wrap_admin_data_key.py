@@ -13,7 +13,9 @@ def main():
     )
     parser.add_argument("key_arn")
     parser.add_argument(
-        "--purpose", choices=("data:snapshot", "hash"), default="data:snapshot"
+        "--purpose",
+        choices=("data:snapshot", "data:supplier_contact", "hash"),
+        default="data:snapshot",
     )
     args = parser.parse_args()
     key = WrappedKey.generate(KmsMaster(args.key_arn), uuid4(), args.purpose)

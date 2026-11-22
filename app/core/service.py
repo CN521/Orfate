@@ -395,6 +395,9 @@ class ServiceLayer:
                     "undo",
                     "emergency_stop",
                     "staff.freeze",
+                    "procurement.receive",
+                    "library.tag",
+                    "library.preset",
                 }:
                     raise ValueError(
                         "This operation must be changed through its own workflow"

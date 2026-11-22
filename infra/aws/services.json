@@ -433,7 +433,7 @@
                   "Resource": {"Ref": "AdminDataKeyArn"},
                   "Condition": {
                     "StringLike": {
-                      "kms:EncryptionContext:orfate": ["[\"data:snapshot\",\"*\"]", "[\"hash\",\"*\"]"]
+                      "kms:EncryptionContext:orfate": ["[\"data:snapshot\",\"*\"]", "[\"data:supplier_contact\",\"*\"]", "[\"hash\",\"*\"]"]
                     }
                   }
                 }
@@ -501,6 +501,10 @@
               {
                 "Name": "ORFATE_ADMIN_LOOKUP_KEY",
                 "ValueFrom": {"Fn::Sub": "${AdminSecretArn}:ORFATE_ADMIN_LOOKUP_KEY::"}
+              },
+              {
+                "Name": "ORFATE_ADMIN_SUPPLIER_KEYS",
+                "ValueFrom": {"Fn::Sub": "${AdminSecretArn}:ORFATE_ADMIN_SUPPLIER_KEYS::"}
               },
               {
                 "Name": "ORFATE_CELERY_BROKER_URL",

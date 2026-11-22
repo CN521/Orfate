@@ -5,6 +5,7 @@ from app.admin.search_keys import classify
 from app.admin_system.approval_policy import LOCKED, Request, Rule, can_approve
 from app.admin_system.approvals import FREEZE, PENDING_TTL, UNFREEZE
 from app.core.errors import ApiError
+from app.library.stock import low_stock, spot_check_due
 
 MODULES = (
     "procurement",
@@ -125,7 +126,14 @@ def _reversible(row):
         row["status"] == "active"
         and row["has_snapshot"]
         and not row["type"].startswith(("approval.", "staff.", "permission."))
-        and row["type"] not in {"undo", "emergency_stop", "staff.freeze"}
+        and row["type"]
+        not in {
+            "undo",
+            "emergency_stop",
+            "procurement.receive",
+            "library.tag",
+            "library.preset",
+        }
     )
 
 
@@ -173,6 +181,10 @@ def dashboard(auth, user):
         operations.sort(key=lambda row: row["created_at"], reverse=True)
         return {
             "modules": modules,
+            "low_stock": low_stock(connection) if "library" in modules else [],
+            "spot_check_due": spot_check_due(connection)
+            if "library" in modules
+            else [],
             "can_manage_accounts": user["level"] == "super_admin"
             or bool(granted & {"system.accounts:read", "system.accounts:write"}),
             "can_edit_accounts": user["level"] == "super_admin"

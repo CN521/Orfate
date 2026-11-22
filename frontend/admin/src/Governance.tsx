@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Alert, Button, Card, Descriptions, Form, Input, InputNumber, List, Select, Space, Switch, Table, Tabs, Tag, Tree, Typography } from "antd";
 import type { DataNode } from "antd/es/tree";
 import { api, type User } from "./api";
@@ -11,6 +12,7 @@ export type GovernanceAction = {
   fields?: Record<string, unknown>;
   schedule?: boolean;
   danger?: boolean;
+  preview?: ReactNode;
 };
 
 type Account = {
