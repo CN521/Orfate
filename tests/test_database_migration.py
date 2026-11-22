@@ -7,7 +7,7 @@ def test_initial_schema(database):
     with psycopg.connect(database, user="postgres") as connection:
         assert connection.execute(
             "SELECT version_num FROM alembic_version"
-        ).fetchone() == ("0008",)
+        ).fetchone() == ("0009",)
         rows = connection.execute(
             """
             SELECT t.table_name, count(*) FILTER (
@@ -75,6 +75,9 @@ def test_roles_are_least_privilege(database):
         )
         for statement in (
             "SELECT id FROM customers",
+            "SELECT id FROM pieces",
+            "SELECT id FROM piece_photos",
+            "INSERT INTO piece_photos(piece_id,file_id,taken_at) VALUES (1,1,now())",
             "SELECT id FROM orders",
             "UPDATE swatches SET input_levels = '{}'",
             "DELETE FROM swatches",

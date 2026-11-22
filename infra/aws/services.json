@@ -457,6 +457,26 @@
                 }
               ]
             }
+          },
+          {
+            "PolicyName": "ReadPrivatePiecePhotos",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {"Effect": "Allow", "Action": "s3:GetObject", "Resource": {"Fn::Sub": [
+                  "arn:${AWS::Partition}:s3:::${Bucket}/intake/piece-photos/*",
+                  {"Bucket": {"Fn::ImportValue": {"Fn::Sub": "${FoundationStack}-MediaBucket"}}}
+                ]}},
+                {"Effect": "Allow", "Action": "kms:Decrypt", "Resource": {"Ref": "IntakeMediaKeyArn"},
+                 "Condition": {
+                   "StringEquals": {"kms:ViaService": {"Fn::Sub": "s3.${AWS::Region}.amazonaws.com"}},
+                   "StringLike": {"kms:EncryptionContext:aws:s3:arn": {"Fn::Sub": [
+                     "arn:${AWS::Partition}:s3:::${Bucket}*",
+                     {"Bucket": {"Fn::ImportValue": {"Fn::Sub": "${FoundationStack}-MediaBucket"}}}
+                   ]}}
+                 }}
+              ]
+            }
           }
         ]
       }
@@ -499,6 +519,7 @@
             ],
             "Environment": [
               {"Name": "ORFATE_ADMIN_ORIGIN", "Value": {"Fn::Sub": "https://${AdminHost}"}},
+              {"Name": "ORFATE_INTAKE_MEDIA_BUCKET", "Value": {"Fn::ImportValue": {"Fn::Sub": "${FoundationStack}-MediaBucket"}}},
               {"Name": "ORFATE_SHOPIFY_LOCATION_ID", "Value": {"Ref": "ShopifyLocationId"}},
               {"Name": "ORFATE_SHOPIFY_PUBLICATION_ID", "Value": {"Ref": "ShopifyPublicationId"}},
               {"Name": "ORFATE_SHOPIFY_SHOP_DOMAIN", "Value": {"Ref": "ShopifyShopDomain"}},

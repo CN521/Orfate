@@ -8,6 +8,7 @@ from app.admin.composition_routes import router as composition_router
 from app.admin.governance_routes import router as governance_router
 from app.admin.inventory_routes import router as inventory_router
 from app.admin.library_routes import router as library_router
+from app.admin.piece_routes import router as piece_router
 from app.admin.procurement_routes import router as procurement_router
 from app.admin.routes import router
 from app.admin.shopify_routes import router as shopify_router
@@ -22,6 +23,7 @@ app.include_router(library_router)
 app.include_router(procurement_router)
 app.include_router(catalog_router)
 app.include_router(inventory_router)
+app.include_router(piece_router)
 
 
 @app.middleware("http")

@@ -17,6 +17,7 @@ from app.inventory.stock import (
     require_stock,
     shopify_stock,
 )
+from app.pieces.numbering import allocate
 
 
 def material_plan(connection, variant_id, quantity, *, lock=False):
@@ -88,31 +89,6 @@ def material_plan(connection, variant_id, quantity, *, lock=False):
     return dict(source) | {"items": rows, "missing": missing, "preview_digest": digest}
 
 
-def reserve_piece_numbers(unit, batch, quantity):
-    after = unit.connection.scalar(
-        text("""
-        UPDATE piece_number_counters SET next_number=next_number+:quantity
-        WHERE scope='global' RETURNING next_number
-    """),
-        {"quantity": quantity},
-    )
-    table = unit.service.tables["pieces"]
-    numbers = []
-    for number in range(after - quantity, after):
-        code = f"OF-{number:08d}"
-        unit.create(
-            table,
-            {
-                "piece_no": code,
-                "product_id": batch["product_id"],
-                "product_batch_id": batch["id"],
-                "status": "allocated",
-            },
-        )
-        numbers.append(code)
-    return numbers
-
-
 def production_preview(connection, variant_id, quantity):
     plan = material_plan(connection, variant_id, quantity)
     materials = material_stocks(
@@ -171,7 +147,7 @@ def produce(
     )
     for key in sorted(actual):
         consume_material(unit, materials[key], actual[key], batch["id"])
-    pieces = reserve_piece_numbers(unit, batch, quantity)
+    pieces = allocate(unit, batch, quantity)
     queue_delta(unit, item, location, quantity, batch_key)
     unit.change(
         unit.service.tables["variants"],

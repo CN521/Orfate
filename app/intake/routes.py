@@ -2,13 +2,21 @@ import base64
 import hashlib
 import json
 import os
+from datetime import datetime
 from functools import cache
 from typing import Annotated, Literal
 from uuid import UUID
 
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Depends, Header, Request
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, ValidationError
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    ValidationError,
+)
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
@@ -19,6 +27,7 @@ from app.core.crypto import Envelope
 from app.core.errors import ApiError
 from app.core.service import Actor, ServiceLayer
 from app.intake.images import jpeg_preview, store_image
+from app.pieces.numbering import PieceNumber
 
 router = APIRouter(prefix="/intake/v1")
 NAMES = {
@@ -29,6 +38,7 @@ NAMES = {
     "materials",
     "media_files",
     "material_batch_color_links",
+    "piece_photos",
 }
 Number = Annotated[FiniteFloat, Field(ge=0, le=1000)]
 Code = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")]
@@ -79,6 +89,12 @@ class ComponentEntry(Entry):
         str, list[tuple[Code, Annotated[FiniteFloat, Field(gt=0, le=1000)]]]
     ] = Field(min_length=1, max_length=15)
     materials: list[MaterialEntry] = Field(default_factory=list, max_length=30)
+
+
+class PiecePhotoEntry(Entry):
+    piece_no: PieceNumber
+    files: list[UUID] = Field(min_length=1, max_length=5)
+    taken_at: AwareDatetime | None = None
 
 
 @cache
@@ -206,7 +222,12 @@ def set_file(
                 raise ApiError("idempotency_conflict")
         else:
             try:
-                checksum, path = store_image(str(batch_no), str(file_no), image)
+                checksum, path = store_image(
+                    str(batch_no),
+                    str(file_no),
+                    image,
+                    piece_photo=row["kind"] == "piece_photo",
+                )
             except (RuntimeError, OSError, BotoCoreError, ClientError) as error:
                 raise ApiError("service_paused") from error
             connection.execute(
@@ -265,7 +286,7 @@ def validate_component(connection, entry):
     return normalized
 
 
-def inspect_entries(connection, row, request):
+def inspect_entries(connection, row, request, digest):
     prepared, errors = [], []
     files = {
         entry["file_no"]: dict(entry)
@@ -276,10 +297,24 @@ def inspect_entries(connection, row, request):
             {"batch": row["batch_no"]},
         ).mappings()
     }
-    if row["kind"] == "piece_photo":
-        raise ApiError("intake_destination_pending")
     if not row["entries"]:
         raise ApiError("validation_failed", {"rows": []})
+    targets = {}
+    if row["kind"] == "piece_photo":
+        candidates = {
+            entry["piece_no"]
+            for entry in row["entries"]
+            if isinstance(entry.get("piece_no"), str) and len(entry["piece_no"]) <= 52
+        }
+        targets = {
+            target["piece_no"]: dict(target)
+            for target in connection.execute(
+                text(
+                    "SELECT * FROM intake_piece_targets(:ticket,CAST(:codes AS text[]))"
+                ),
+                {"ticket": digest, "codes": sorted(candidates)},
+            ).mappings()
+        }
     seen_codes, seen_files, seen_targets = set(), set(), set()
     for index, item in enumerate(row["entries"], start=1):
         try:
@@ -287,13 +322,18 @@ def inspect_entries(connection, row, request):
                 entry = ColorEntry.model_validate(item)
                 code = entry.swatch_no
                 query = "SELECT id FROM swatches WHERE swatch_no=:code"
-            else:
+            elif row["kind"] == "component":
                 entry = ComponentEntry.model_validate(item)
                 code = entry.component_no
                 query = "SELECT id FROM components WHERE component_no=:code"
-            if (
-                code in seen_codes
-                or connection.scalar(text(query), {"code": code}) is not None
+            else:
+                entry = PiecePhotoEntry.model_validate(item)
+                code = entry.piece_no
+                query = None
+                if code not in targets:
+                    raise ValueError("invalid_piece_target")
+            if code in seen_codes or (
+                query and connection.scalar(text(query), {"code": code}) is not None
             ):
                 raise ValueError("duplicate_code")
             seen_codes.add(code)
@@ -318,8 +358,15 @@ def inspect_entries(connection, row, request):
                     calculate_color, entry.samples_xyz, entry.layers
                 )
                 data["color"] = result
-            else:
+            elif row["kind"] == "component":
                 data["dimension_refs"] = validate_component(connection, entry)
+            else:
+                if any(
+                    not files[file_id]["object_path"].startswith("intake/piece-photos/")
+                    for file_id in ids
+                ):
+                    raise ValueError("invalid_files")
+                data.update(targets[code])
             prepared.append(data | {"files": [files[f] for f in ids]})
         except ValidationError as error:
             errors.append(
@@ -348,6 +395,7 @@ def inspect_entries(connection, row, request):
                         "unknown_swatch",
                         "unknown_tag",
                         "invalid_color_target",
+                        "invalid_piece_target",
                     }
                     else "invalid_measurement",
                 }
@@ -374,7 +422,7 @@ def preview(batch_no: UUID, request: Request, service: Runtime, digest: Bearer):
                 "preview_digest": row["preview_digest"],
                 "result": row["result"],
             }
-        prepared = inspect_entries(connection, row, request)
+        prepared = inspect_entries(connection, row, request, digest)
         signature = preview_digest(row, prepared)
         connection.execute(
             text("""
@@ -384,15 +432,22 @@ def preview(batch_no: UUID, request: Request, service: Runtime, digest: Bearer):
         )
     return {
         "entries": [
-            {**item, "files": [file["file_no"] for file in item["files"]]}
+            {
+                key: value
+                for key, value in item.items()
+                if key not in {"piece_id", "piece_version"}
+            }
+            | {"files": [file["file_no"] for file in item["files"]]}
             for item in prepared
         ],
         "preview_digest": signature,
     }
 
 
-def publish_entry(unit, kind, entry):
+def publish_entry(unit, kind, entry, digest, batch_no):
     tables = unit.service.tables
+    if kind == "piece_photo":
+        return publish_piece_photos(unit, entry, digest, batch_no)
     media = [
         unit.create(
             tables["media_files"],
@@ -448,6 +503,47 @@ def publish_entry(unit, kind, entry):
     return {"id": row["id"], "component_no": row["component_no"]}
 
 
+def publish_piece_photos(unit, entry, digest, batch_no):
+    tables = unit.service.tables
+    photo_ids = []
+    captured = (
+        datetime.fromisoformat(entry["taken_at"]) if entry["taken_at"] else unit.now
+    )
+    for image in entry["files"]:
+        media = unit.create(
+            tables["media_files"],
+            {
+                "object_path": image["object_path"],
+                "checksum": image["checksum"],
+                "type": "piece_photo",
+                "visibility": "private",
+                "record_type": "piece",
+                "record_id": entry["piece_id"],
+            },
+        )
+        values = {
+            "piece_id": entry["piece_id"],
+            "file_id": media["id"],
+            "taken_at": captured,
+        }
+        photo_id = unit.connection.scalar(
+            text("""
+            SELECT intake_add_piece_photo(:ticket,:batch,:file,:piece_id,:file_id,:taken_at)
+        """),
+            values | {"ticket": digest, "batch": batch_no, "file": image["file_no"]},
+        )
+        if photo_id is None:
+            raise ApiError("operation_conflict")
+        unit._record_change(
+            tables["piece_photos"],
+            None,
+            values | {"id": photo_id, "version": 1},
+            values,
+        )
+        photo_ids.append(photo_id)
+    return {"piece_no": entry["piece_no"], "photo_ids": photo_ids}
+
+
 @router.post("/batches/{batch_no}/commit")
 def commit(
     batch_no: UUID,
@@ -470,13 +566,14 @@ def commit(
                 raise ApiError("operation_conflict")
             if row["result"] is not None:
                 return row["result"]
-            prepared = inspect_entries(unit.connection, row, request)
+            prepared = inspect_entries(unit.connection, row, request, digest)
             if preview_digest(row, prepared) != body.preview_digest:
                 raise ApiError("operation_conflict")
             result = {
                 "batch_no": str(batch_no),
                 "created": [
-                    publish_entry(unit, row["kind"], item) for item in prepared
+                    publish_entry(unit, row["kind"], item, digest, row["batch_no"])
+                    for item in prepared
                 ],
             }
             unit.connection.execute(

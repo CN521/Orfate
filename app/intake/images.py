@@ -24,12 +24,19 @@ def jpeg_preview(content, *, dimensions=1600):
         raise ValueError(
             "Only valid JPEG or PNG reference images are accepted"
         ) from error
-    return output.getvalue()
+    preview = output.getvalue()
+    if len(preview) > MAX_JPEG_BYTES:
+        raise ValueError("JPEG preview exceeds the size limit")
+    return preview
 
 
-def store_image(batch_no, file_no, image):
+def store_image(batch_no, file_no, image, *, piece_photo=False):
     digest = hashlib.sha256(image).hexdigest()
-    path = f"intake/{batch_no}/{file_no}/{digest}.jpg"
+    path = (
+        f"intake/piece-photos/{batch_no}/{file_no}.jpg"
+        if piece_photo
+        else f"intake/{batch_no}/{file_no}/{digest}.jpg"
+    )
     bucket = os.environ.get("ORFATE_INTAKE_MEDIA_BUCKET")
     directory = os.environ.get("ORFATE_INTAKE_STAGING_DIR")
     if bucket:

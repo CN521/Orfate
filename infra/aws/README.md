@@ -39,6 +39,7 @@
 - B5 录入服务独立配置 `IntakeSecretArn`，保存 `ORFATE_INTAKE_DATABASE_URL`（账号 `role_intake`）和与管理端相同的 `ORFATE_ADMIN_SNAPSHOT_KEYS`。传入媒体桶使用的存储密钥 ARN `IntakeMediaKeyArn`。媒体桶保持私有，录入任务只写 `intake/` 对象，正式 `media_files` 记录随批次事务写入。迁移到 `0006` 后从专用网络验证令牌、参考图和重复提交。本地测试可用 `ORFATE_INTAKE_STAGING_DIR` 代替 S3。
 - C1 先在测试环境应用迁移 `0007`。传入开发店的 `ShopifyShopDomain`、可售库存仓位 `ShopifyLocationId` 和在线商店渠道 `ShopifyPublicationId`，后两项使用 Shopify GraphQL 全局 ID。私有 Worker 走 HTTPS 访问店铺 Admin API 与 Shopify CDN，原件写入同一私有媒体桶的 `shopify-originals/` 路径，使用媒体存储 KMS 密钥。
 - C1 的 `WorkerSecretArn` 增加 `ORFATE_SHOPIFY_CLIENT_ID`、`ORFATE_SHOPIFY_CLIENT_SECRET` 和 `ORFATE_SHOPIFY_MIRROR_KEYS`。同一组织下安装自定义应用后，Worker 可使用客户端凭证换取短期令牌。运行 `python -m tools.wrap_admin_data_key <KMS ARN> --purpose data:shopify_mirror`，将输出 JSON 作为镜像密钥项的字符串值。店铺入口使用应用的 Webhook 签名密钥。[Shopify 客户端凭证授权](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant)
+- C4 在迁移 `0009` 后通过本地录入工具测试实拍图批次。管理任务仅可读取私有媒体桶内的 `intake/piece-photos/` 对象，并通过 S3 使用 `IntakeMediaKeyArn` 解密。浏览器从有作品模块权限的管理 API 读取图片。
 - 在开发店授权商品、库存、客户、发布和折扣的相应读写权限，核对受保护客户数据审批，并按 `app/shopify/topics.py` 登记商品、库存、客户和折扣主题到公网上的 `/webhooks/shopify`。从「系统」核验对账成功、合成价格修改的告警和批量熔断。对缺失 Webhook 的恢复测试使用开发店验证，图片原件用私有媒体对象核对。[Shopify Webhook 订阅](https://shopify.dev/docs/apps/build/webhooks/subscribe)
 
 ## 备份与告警

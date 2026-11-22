@@ -20,8 +20,10 @@ img{max-width:100%;max-height:430px}pre{white-space:pre-wrap;overflow-wrap:anywh
 <div class="row"><label>类型 <select id="kind"><option value="color">取色建色号</option><option value="component">配件建档</option><option value="piece_photo">单件实拍图</option></select></label>
 <button id="new">新建草稿</button><label>打开草稿 <select id="draft"></select></label></div>
 <p id="batch-number"></p>
-<div class="row"><label>参考图 <select id="photo"></select></label><button id="attach">加到草稿</button></div>
-<div id="piece-controls" class="row" hidden><label>作品编号 <input id="piece" placeholder="扫码或手动输入" maxlength="100"></label>
+<div class="row"><label>照片 <select id="photo"></select></label><button id="attach">加到草稿</button></div>
+<div id="piece-controls" class="row" hidden><label>作品编号 <input id="piece" placeholder="扫码或手动输入" maxlength="52"></label>
+<button id="piece-from-file">从文件名提取编号</button>
+<label>拍摄时间（可选） <input id="photo-time" type="datetime-local"></label>
 <button id="add-piece">把所选照片加到该作品</button></div>
 <p id="attachments"></p>
 <label>录入明细<textarea id="entries" rows="13" spellcheck="false"></textarea></label>

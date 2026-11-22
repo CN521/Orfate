@@ -265,8 +265,6 @@ def remote(method, path, token, body=None):
 @app.post("/drafts/{batch_no}/preview")
 def preview_draft(batch_no: UUID, body: Push):
     draft = read_draft(batch_no)
-    if draft["kind"] == "piece_photo":
-        raise HTTPException(409, "实拍图草稿可保存在本地，阶段 C 接通发布。")
     root = f"/batches/{batch_no}"
     server = remote(
         "POST",

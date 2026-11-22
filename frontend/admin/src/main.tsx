@@ -22,6 +22,7 @@ const ProcurementPanel = lazy(() => import("./Supply").then(({ ProcurementPanel 
 const CompositionPanel = lazy(() => import("./Composition").then(({ CompositionPanel }) => ({default: CompositionPanel})));
 const CatalogPanel = lazy(() => import("./Catalog").then(({ CatalogPanel }) => ({default: CatalogPanel})));
 const InventoryPanel = lazy(() => import("./Inventory").then(({ InventoryPanel }) => ({default: InventoryPanel})));
+const PiecesPanel = lazy(() => import("./Pieces").then(({ PiecesPanel }) => ({default: PiecesPanel})));
 const ShopifySync = lazy(() => import("./ShopifySync").then(({ ShopifySync }) => ({default: ShopifySync})));
 
 function Login({ onSuccess, initialError }: { onSuccess: () => void; initialError: string }) {
@@ -200,7 +201,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
       }
     } catch (failure) {
       setChallenge(undefined);
-      setActionError(action.path.startsWith("/products/") || action.path.startsWith("/inventory/") ? catalogErrorText(failure) : errorText(failure));
+      setActionError(["/products/", "/inventory/", "/pieces/"].some(prefix => action.path.startsWith(prefix)) ? catalogErrorText(failure) : errorText(failure));
     } finally {
       setBusy(false);
     }
@@ -296,6 +297,8 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
                 } : undefined} /></Suspense>
             : page === "inventory"
             ? <Suspense fallback={<Spin />}><InventoryPanel revision={revision} onAction={openAction} /></Suspense>
+            : page === "pieces"
+            ? <Suspense fallback={<Spin />}><PiecesPanel revision={revision} onAction={openAction} /></Suspense>
             : page === "system"
             ? <><Space>
                 <Button onClick={() => setPanel("alerts")}>查看告警</Button>
