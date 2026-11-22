@@ -159,7 +159,7 @@ npm run package --prefix frontend/storefront
 
 | 项目 | 当前结果 | 后续处理 |
 |---|---|---|
-| D2 客户身份 | 签名与身份参数探测已通过本地验证。开发店为 `orfate-dev.myshopify.com`，App Proxy 待配置 | 确认 AWS 测试服务的公网 HTTPS 入口，接通开发店 App Proxy 后核实 `logged_in_customer_id`，随后接入客户建档与资料。见 [V10 核验步骤](infra/aws/README.md#d2-开发店身份核验v10) |
+| D2 客户身份 | 签名与身份参数探测已通过本地验证。开发店为 `orfate-dev.myshopify.com`，App Proxy 待配置 | 本地用测试身份开发建档、完善资料及称呼和自定义 ID 的修改。实际店铺身份接入前在开发店核实签名中的 `logged_in_customer_id`。见 [V10 核验步骤](infra/aws/README.md#d2-开发店身份核验v10) |
 | 管理工具的后续接入 | 现有库接入了编号检索、联系方式和随机码查验接口、待审批、告警与备份 | 待办、工单提及、任务结果与审批结果通知随业务模块接入。作品和客户数据写入上线时共同验证查找格式 |
 
 ## GitHub 与 AWS
