@@ -7,7 +7,7 @@ def test_initial_schema(database):
     with psycopg.connect(database, user="postgres") as connection:
         assert connection.execute(
             "SELECT version_num FROM alembic_version"
-        ).fetchone() == ("0010",)
+        ).fetchone() == ("0011",)
         rows = connection.execute(
             """
             SELECT t.table_name, count(*) FILTER (
@@ -23,7 +23,7 @@ def test_initial_schema(database):
                 'intake_tokens', 'intake_batches', 'intake_files',
                 'shopify_write_batches', 'shopify_outbox', 'shopify_managed_values',
                 'shopify_drift', 'shopify_mirror_inventory', 'shopify_mirror_discounts', 'shopify_sync_runs',
-                'inventory_actions', 'piece_number_counters'
+                'inventory_actions', 'piece_number_counters', 'customer_profile_requests'
               )
             GROUP BY t.table_name
             """

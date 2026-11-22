@@ -155,11 +155,34 @@ npm run package --prefix frontend/storefront
 - 配色沿用店铺预览 v2.6，支持设备设置、浅色和深色。未来的商品及合集模块通过 `orfate:theme` 事件应用服务器返回的五行配色。浏览器仅保留外观偏好，登录后偏好同步随 D6 接入。
 - Orfate 请求封装见 `frontend/storefront/src/api.ts`。业务调用使用 `/apps/orfate/v1/`，写请求携带幂等键。同一次用户操作重试时复用原键。D2 接入实际顾客登录和签名身份。本地预览通过模拟路由展示，开发店的主题上传、编辑器及实际路由联调仍待验收。[顾客登录](https://shopify.dev/docs/storefronts/themes/sign-in)
 
+## D2 客户身份与资料
+
+- 迁移 `0011`。客户身份来自通过现有 App Proxy 校验的 Shopify 客户编号。首次进入资料页自动建立客户，首次保存需填写称呼和自定义 ID。ID 为 3–20 位字母、数字、点或下划线，由数据库保证唯一。首次填写不计入额度，后续两个字段按 UTC 自然年分别最多修改 3 次。相同幂等键在 24 小时内可重放已成功提交的结果，不会重复扣次数。
+- 账号接口默认关闭。用本地测试库跑完迁移，配置 `ORFATE_STOREFRONT_DATABASE_URL`，然后从仓库根目录在 API 终端启动。
+
+```powershell
+$env:ORFATE_SHOPIFY_SHOP_DOMAIN = 'orfate-preview.myshopify.com'
+$env:ORFATE_SHOPIFY_APP_PROXY_SECRET = 'orfate-local-d2-fixture'
+$env:ORFATE_STOREFRONT_ACCOUNTS_ENABLED = 'true'
+python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
+```
+
+在另一个终端启动店铺预览，打开 `http://127.0.0.1:4178/pages/account-details`。预览只连接本机 API，使用固定的模拟客户与以上测试签名密钥。
+
+```powershell
+$env:ORFATE_PREVIEW_API_PORT = '8182'
+$env:ORFATE_PREVIEW_SIGNING_SECRET = 'orfate-local-d2-fixture'
+npm run build --prefix frontend/storefront
+npm run preview:local --prefix frontend/storefront
+```
+
+- 开发店联调先完成 [V10 身份核验](infra/aws/README.md#d2-开发店身份核验v10)。通过后启用账号接口，在 Shopify 创建页面、分配 `account-details` 模板，并在 Header 设置中选中该页面。邮箱、手机号及账户找回待 D31 服务接入。
+
 ## 待处理事项
 
 | 项目 | 当前结果 | 后续处理 |
 |---|---|---|
-| D2 客户身份 | 签名与身份参数探测已通过本地验证。开发店为 `orfate-dev.myshopify.com`，App Proxy 待配置 | 本地用测试身份开发建档、完善资料及称呼和自定义 ID 的修改。实际店铺身份接入前在开发店核实签名中的 `logged_in_customer_id`。见 [V10 核验步骤](infra/aws/README.md#d2-开发店身份核验v10) |
+| D2 客户身份 | 建档、完善资料及称呼和自定义 ID 的修改已接入本地流程 | 配置 `orfate-dev.myshopify.com` 的 App Proxy，在开启店铺账号接口前核实签名中的 `logged_in_customer_id`。见 [V10 核验步骤](infra/aws/README.md#d2-开发店身份核验v10) |
 | 管理工具的后续接入 | 现有库接入了编号检索、联系方式和随机码查验接口、待审批、告警与备份 | 待办、工单提及、任务结果与审批结果通知随业务模块接入。作品和客户数据写入上线时共同验证查找格式 |
 
 ## GitHub 与 AWS

@@ -1,0 +1,6 @@
+{
+  "sections": {
+    "account": {"type": "account-details", "settings": {}}
+  },
+  "order": ["account"]
+}

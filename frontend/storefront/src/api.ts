@@ -3,6 +3,8 @@ const signedKeys = new Set(["logged_in_customer_id", "customer_id", "shop", "sig
 const messages: Record<string, string> = {
   login_required: "Sign in to continue.",
   profile_incomplete: "Complete your account details to continue.",
+  handle_taken: "This custom ID is already in use.",
+  name_change_limit: "You’ve used all three changes for this field this year.",
   validation_failed: "Check the highlighted information and try again.",
   forbidden: "This action isn’t available for your account.",
   not_found: "We couldn’t find that information.",

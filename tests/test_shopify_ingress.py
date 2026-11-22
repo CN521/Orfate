@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
 from uuid import uuid4
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from kombu.exceptions import OperationalError
@@ -131,6 +132,164 @@ def test_identity_probe_is_opt_in_and_requires_a_verified_request(client, monkey
         signed_proxy_query(timestamp=str(int(time.time()) - 301)),
     ):
         assert client.get(probe, params=query).status_code == 403
+
+
+@pytest.fixture
+def profile_account(client, database, monkeypatch):
+    config = conninfo_to_dict(database)
+    url = f"postgresql://role_storefront@127.0.0.1:{config['port']}/{config['dbname']}"
+    monkeypatch.setenv("ORFATE_STOREFRONT_ACCOUNTS_ENABLED", "true")
+    monkeypatch.setenv("ORFATE_STOREFRONT_DATABASE_URL", url)
+
+    def profile_request(customer, values=None, key=None, **query):
+        path = "/proxy/v1/me?" + signed_proxy_query(
+            logged_in_customer_id=customer, **query
+        )
+        if values is None:
+            return client.get(path)
+        return client.patch(
+            path, json=values, headers={"Idempotency-Key": key or uuid4().hex}
+        )
+
+    return profile_request
+
+
+def test_profile_uses_signed_identity_and_onboards_once(
+    profile_account, client, database
+):
+    customer = uuid4().int
+    handle = "ID_" + uuid4().hex[:12]
+    assert client.get("/proxy/v1/me").status_code == 403
+    assert profile_account("", customer_id=str(customer)).status_code == 401
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        readings = list(executor.map(profile_account, [customer, customer]))
+    assert all(
+        r.json()
+        == {
+            "display_name": None,
+            "handle": None,
+            "complete": False,
+            "remaining_changes": {"display_name": 3, "handle": 3},
+        }
+        for r in readings
+    )
+    assert (
+        profile_account(customer, {"display_name": "Jane"}).json()["error"]["code"]
+        == "profile_incomplete"
+    )
+    assert (
+        profile_account(
+            customer, {"display_name": "Jane", "handle": "@bad"}
+        ).status_code
+        == 422
+    )
+    values = {"display_name": " Jane ", "handle": handle}
+    assert (
+        profile_account(
+            customer, values | {"shopify_customer_id": str(customer + 1)}
+        ).status_code
+        == 422
+    )
+    result = profile_account(customer, values, customer_id=str(customer + 1))
+    assert result.json() == {
+        "display_name": "Jane",
+        "handle": handle,
+        "complete": True,
+        "remaining_changes": {"display_name": 3, "handle": 3},
+    }
+    assert result.headers["Cache-Control"] == "no-store"
+    assert (
+        profile_account(customer + 1, customer_id=str(customer)).json()["complete"]
+        is False
+    )
+    duplicate = profile_account(customer + 1, values)
+    assert (
+        duplicate.status_code == 409
+        and duplicate.json()["error"]["code"] == "handle_taken"
+    )
+    with psycopg.connect(database, user="postgres") as connection:
+        assert connection.execute(
+            "SELECT count(*) FROM customers WHERE shopify_customer_id=%s",
+            (str(customer),),
+        ).fetchone() == (1,)
+
+
+def test_profile_limits_are_independent_and_idempotent(profile_account, database):
+    customer = uuid4().int
+    handle = "ID_" + uuid4().hex[:12]
+    assert (
+        profile_account(
+            customer, {"display_name": "Jane", "handle": handle}
+        ).status_code
+        == 200
+    )
+    key = uuid4().hex
+    change = {"display_name": "Jane A"}
+    first = profile_account(customer, change, key=key)
+    assert first.json()["remaining_changes"] == {"display_name": 2, "handle": 3}
+    assert profile_account(customer, change, key=key).json() == first.json()
+    assert (
+        profile_account(customer, {"display_name": "different"}, key=key).json()[
+            "error"
+        ]["code"]
+        == "idempotency_conflict"
+    )
+    assert profile_account(customer, {"display_name": "Jane B"}).status_code == 200
+    assert profile_account(customer, change, key=key).json() == first.json()
+    assert profile_account(customer).json()["display_name"] == "Jane B"
+    assert (
+        profile_account(customer, {"display_name": "Jane C"}).json()[
+            "remaining_changes"
+        ]["display_name"]
+        == 0
+    )
+    blocked = profile_account(
+        customer, {"display_name": "Jane D", "handle": handle + "2"}
+    )
+    assert blocked.json()["error"] == {
+        "code": "name_change_limit",
+        "message": "The name change limit has been reached.",
+        "details": {"field": "display_name"},
+    }
+    assert profile_account(customer).json()["handle"] == handle
+    assert profile_account(customer, {"handle": handle + "2"}).json()[
+        "remaining_changes"
+    ] == {"display_name": 0, "handle": 2}
+    assert (
+        profile_account(customer, {"display_name": "Jane C"}).json()[
+            "remaining_changes"
+        ]["display_name"]
+        == 0
+    )
+    with psycopg.connect(database, user="postgres") as connection:
+        connection.execute(
+            """
+            UPDATE customer_name_changes SET changed_at=changed_at - INTERVAL '1 year'
+            WHERE customer_id=(SELECT id FROM customers WHERE shopify_customer_id=%s)
+        """,
+            (str(customer),),
+        )
+        connection.execute(
+            """
+            UPDATE customer_profile_requests SET expires_at=CURRENT_TIMESTAMP - INTERVAL '1 hour'
+            WHERE customer_id=(SELECT id FROM customers WHERE shopify_customer_id=%s)
+        """,
+            (str(customer),),
+        )
+    assert profile_account(customer, {"display_name": "Jane D"}, key=key).json()[
+        "remaining_changes"
+    ] == {"display_name": 2, "handle": 3}
+
+
+def test_profile_disabled_until_explicitly_enabled(client, monkeypatch):
+    monkeypatch.delenv("ORFATE_STOREFRONT_ACCOUNTS_ENABLED", raising=False)
+    response = client.get(
+        "/proxy/v1/me?" + signed_proxy_query(logged_in_customer_id="123")
+    )
+    assert (
+        response.status_code == 503
+        and response.json()["error"]["code"] == "service_paused"
+    )
 
 
 def headers(delivery_id: str) -> dict:

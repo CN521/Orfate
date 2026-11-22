@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { createHmac } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Liquid } from "liquidjs";
@@ -59,11 +60,12 @@ const templates = {
   "/blogs/journal":"blog", "/blogs/journal/notes-on-stone":"article", "/blogs/journal/gallery":"article.gallery",
   "/blogs/journal/interview":"article.interview", "/cart":"cart", "/pages/about":"page.about",
   "/pages/our-world":"page.our-world", "/pages/how-it-works":"page.how-it-works", "/pages/policy":"page.policy", "/pages/faq":"page.faq",
+  "/pages/account-details":"page.account-details",
 };
 const typeByTemplate = {index:"index","404":"404"};
 
 function settingsFor(sectionType, settings, target) {
-  if (sectionType === "header") return {...settings, shop_menu:{links:shopLinks}, about_menu:{links:aboutLinks}, help_menu:{links:helpLinks}, discover_url:"/pages/how-it-works"};
+  if (sectionType === "header") return {...settings, shop_menu:{links:shopLinks}, about_menu:{links:aboutLinks}, help_menu:{links:helpLinks}, discover_url:"/pages/how-it-works", account_details_url:"/pages/account-details"};
   if (sectionType === "announcement") return {...settings, enabled:true, message:"Explore the Orfate collection", link:"/collections/all"};
   if (sectionType === "page-content" && target === "page.policy") return {...settings, effective_date:"January 10, 2026"};
   if (sectionType === "article" && target === "article.interview") return {...settings, person:"Studio notes", bio:"An illustrative conversation about working with natural materials."};
@@ -121,10 +123,55 @@ export async function renderPage(url) {
   return {status:name === "404" ? 404 : 200,html:await liquid.parseAndRender(layout, context)};
 }
 
+async function previewAccount(req, res) {
+  const port = Number(process.env.ORFATE_PREVIEW_API_PORT);
+  const secret = process.env.ORFATE_PREVIEW_SIGNING_SECRET;
+  res.setHeader("content-type", "application/json");
+  if (!secret || !Number.isInteger(port) || port < 1 || port > 65535) {
+    res.statusCode = 503;
+    res.end(JSON.stringify({error:{code:"service_paused"}}));
+    return;
+  }
+  if (!["GET", "PATCH"].includes(req.method)) {
+    res.statusCode = 405;
+    res.end();
+    return;
+  }
+  const fields = new URLSearchParams({
+    logged_in_customer_id:"10001", path_prefix:"/apps/orfate", shop:"orfate-preview.myshopify.com",
+    timestamp:String(Math.floor(Date.now() / 1000)),
+  });
+  fields.sort();
+  const message = [...fields].map(([key, value]) => `${key}=${value}`).join("");
+  fields.set("signature", createHmac("sha256", secret).update(message).digest("hex"));
+  const headers = {Accept:"application/json"};
+  const key = req.headers["idempotency-key"];
+  if (typeof key === "string") headers["Idempotency-Key"] = key;
+  const options = {method:req.method, headers, redirect:"error"};
+  if (req.method === "PATCH") {
+    headers["Content-Type"] = "application/json";
+    options.body = req;
+    options.duplex = "half";
+  }
+  try {
+    const reply = await fetch(`http://127.0.0.1:${port}/proxy/v1/me?${fields}`, options);
+    res.statusCode = reply.status;
+    res.setHeader("cache-control", "no-store");
+    res.end(await reply.text());
+  } catch {
+    res.statusCode = 503;
+    res.end(JSON.stringify({error:{code:"service_paused"}}));
+  }
+}
+
 export function startPreview(port = Number(process.env.PORT ?? 4178)) {
   return createServer(async (req,res) => {
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
     try {
+      if (url.pathname === "/apps/orfate/v1/me") {
+        await previewAccount(req, res);
+        return;
+      }
       if (url.pathname === "/search/suggest.json") {
         const entries = suggestions(url.searchParams.get("q") ?? "");
         res.setHeader("content-type","application/json; charset=utf-8");

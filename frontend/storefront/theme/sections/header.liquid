@@ -1,4 +1,5 @@
 <header class="store-header" data-site-header>
+  {% assign account_url = section.settings.account_details_url | default: routes.account_url %}
   <div class="nav-row">
     <nav class="nav-left" aria-label="Primary navigation">
       <button class="icon-button" type="button" data-open-dialog="nav-drawer" aria-label="Open menu" aria-haspopup="dialog">{% render 'icon', name: 'menu' %}</button>
@@ -21,7 +22,7 @@
       <a class="icon-button bag-link" href="{{ routes.cart_url }}" aria-label="Shopping bag, {{ cart.item_count }} items">
         {% render 'icon', name: 'bag' %}{% if cart.item_count > 0 %}<span aria-hidden="true">{{ cart.item_count }}</span>{% endif %}
       </a>
-      {% if shop.customer_accounts_enabled %}<a class="icon-button desktop-account" href="{{ routes.account_url }}" aria-label="My account">{% render 'icon', name: 'account' %}</a>{% endif %}
+      {% if shop.customer_accounts_enabled %}<a class="icon-button desktop-account" href="{{ account_url }}" aria-label="My account">{% render 'icon', name: 'account' %}</a>{% endif %}
     </nav>
   </div>
   <dialog id="nav-drawer" class="drawer" aria-labelledby="menu-title">
@@ -35,7 +36,7 @@
         </details>
         {% if section.settings.about_menu.links.size > 0 %}<details><summary>About</summary>{% render 'menu-links', links: section.settings.about_menu.links %}</details>{% endif %}
         {% if section.settings.help_menu.links.size > 0 %}<details><summary>Help</summary>{% render 'menu-links', links: section.settings.help_menu.links %}</details>{% endif %}
-        {% if shop.customer_accounts_enabled %}<a class="drawer-entry account-drawer" href="{{ routes.account_url }}">My account</a>{% endif %}
+        {% if shop.customer_accounts_enabled %}<a class="drawer-entry account-drawer" href="{{ account_url }}">My account</a>{% endif %}
       </nav>
       <div class="appearance">
         <label for="Appearance">Appearance</label>
@@ -50,5 +51,5 @@
   </dialog>
 </header>
 {% schema %}
-{"name":"Header","settings":[{"type":"image_picker","id":"logo","label":"Logo"},{"type":"link_list","id":"shop_menu","label":"Shop menu"},{"type":"link_list","id":"about_menu","label":"About menu"},{"type":"link_list","id":"help_menu","label":"Help menu"},{"type":"url","id":"discover_url","label":"Discovery page"},{"type":"url","id":"wishlist_url","label":"Favorites page"}]}
+{"name":"Header","settings":[{"type":"image_picker","id":"logo","label":"Logo"},{"type":"link_list","id":"shop_menu","label":"Shop menu"},{"type":"link_list","id":"about_menu","label":"About menu"},{"type":"link_list","id":"help_menu","label":"Help menu"},{"type":"url","id":"discover_url","label":"Discovery page"},{"type":"url","id":"wishlist_url","label":"Favorites page"},{"type":"url","id":"account_details_url","label":"Orfate account details page"}]}
 {% endschema %}

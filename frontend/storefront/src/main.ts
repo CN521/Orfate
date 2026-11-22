@@ -62,6 +62,9 @@ if (document.querySelector("[data-carousel],[data-reveal]")) {
 if (document.querySelector("[data-editorial],.shopify-policy__body")) {
   void import("./pages/content").then(module => module.initContent());
 }
+if (document.querySelector("[data-account-details]")) {
+  void import("./pages/account").then(module => module.initAccount());
+}
 if (document.querySelector("[data-page-search]")) {
   void import("./pages/search").then(module => module.initSearch());
 } else {
