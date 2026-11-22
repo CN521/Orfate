@@ -8,10 +8,12 @@ from app.admin.governance_routes import router as governance_router
 from app.admin.library_routes import router as library_router
 from app.admin.procurement_routes import router as procurement_router
 from app.admin.routes import router
+from app.admin.shopify_routes import router as shopify_router
 from app.core.http import create_api
 
 app = create_api()
 app.include_router(router)
+app.include_router(shopify_router)
 app.include_router(composition_router)
 app.include_router(governance_router)
 app.include_router(library_router)

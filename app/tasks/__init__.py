@@ -2,8 +2,10 @@ import logging
 import os
 
 from celery import Celery
+from celery.schedules import crontab
 from celery.signals import after_setup_logger, after_setup_task_logger
 from redis import Redis
+from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
 from app.admin.runtime import configured_service
@@ -12,6 +14,10 @@ from app.admin_system.governance import approval_service
 from app.algorithms.reference import verify_startup
 from app.core.config import celery_broker_url
 from app.core.logging import protect_logging
+from app.shopify.client import MAX_ATTEMPTS, ShopifyError, configured_client
+from app.shopify.mirror import handle_event
+from app.shopify.outbox import alert, flush_one
+from app.shopify.reconcile import reconcile
 from app.shopify.webhooks import TASK_NAME, webhook_inbox
 
 verify_startup()
@@ -24,6 +30,21 @@ app.conf.beat_schedule = {
         "task": "app.tasks.approval_jobs",
         "schedule": 30.0,
         "options": {"expires": 25},
+    },
+    "shopify-writes": {
+        "task": "app.tasks.shopify_writes",
+        "schedule": 5.0,
+        "options": {"expires": 4},
+    },
+    "shopify-hourly": {
+        "task": "app.tasks.shopify_reconcile",
+        "schedule": crontab(minute=12),
+        "args": (False,),
+    },
+    "shopify-daily": {
+        "task": "app.tasks.shopify_reconcile",
+        "schedule": crontab(hour=9, minute=42),
+        "args": (True,),
     },
 }
 
@@ -76,11 +97,65 @@ def approval_jobs():
 
 @app.task(
     name=TASK_NAME,
+    bind=True,
     acks_late=True,
     reject_on_worker_lost=True,
     autoretry_for=(OperationalError,),
     retry_backoff=True,
     max_retries=5,
 )
-def shopify_webhook(delivery_id: str):
-    webhook_inbox(worker=True).process(delivery_id)
+def shopify_webhook(self, delivery_id: str):
+    inbox = webhook_inbox(worker=True)
+    try:
+        inbox.process(delivery_id, handle_event)
+    except ShopifyError as error:
+        if error.retryable and self.request.retries + 1 < MAX_ATTEMPTS:
+            raise self.retry(
+                countdown=max(error.delay, 2**self.request.retries)
+            ) from error
+        with inbox.engine.begin() as connection:
+            connection.execute(
+                text("""
+                UPDATE webhook_events SET status='failed',retry_count=:n,updated_at=now(),version=version+1
+                WHERE event_id=:id AND status NOT IN ('processed','deferred','failed')
+            """),
+                {"id": delivery_id, "n": self.request.retries},
+            )
+            alert(
+                connection,
+                "shopify_webhook_failure",
+                f"Shopify webhook processing stopped ({error.code}).",
+            )
+
+
+def shopify_configured():
+    return os.environ.get("ORFATE_SHOPIFY_SHOP_DOMAIN") and (
+        os.environ.get("ORFATE_SHOPIFY_ADMIN_TOKEN")
+        or os.environ.get("ORFATE_SHOPIFY_CLIENT_ID")
+    )
+
+
+@app.task(name="app.tasks.shopify_writes")
+def shopify_writes():
+    if not shopify_configured():
+        return
+    engine = webhook_inbox(worker=True).engine
+    for _ in range(5):
+        if not flush_one(
+            engine, configured_client(), shop=os.environ["ORFATE_SHOPIFY_SHOP_DOMAIN"]
+        ):
+            break
+
+
+@app.task(name="app.tasks.shopify_reconcile", bind=True, max_retries=4)
+def shopify_reconcile(self, full):
+    if not shopify_configured():
+        return
+    try:
+        reconcile(webhook_inbox(worker=True).engine, configured_client(), full=full)
+    except ShopifyError as error:
+        if error.retryable:
+            raise self.retry(
+                countdown=max(error.delay, 5 * 2**self.request.retries)
+            ) from error
+        raise

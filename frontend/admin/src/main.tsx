@@ -20,6 +20,7 @@ const Governance = lazy(() => import("./Governance").then(({ Governance }) => ({
 const LibraryPanel = lazy(() => import("./Supply").then(({ LibraryPanel }) => ({default: LibraryPanel})));
 const ProcurementPanel = lazy(() => import("./Supply").then(({ ProcurementPanel }) => ({default: ProcurementPanel})));
 const CompositionPanel = lazy(() => import("./Composition").then(({ CompositionPanel }) => ({default: CompositionPanel})));
+const ShopifySync = lazy(() => import("./ShopifySync").then(({ ShopifySync }) => ({default: ShopifySync})));
 
 function Login({ onSuccess, initialError }: { onSuccess: () => void; initialError: string }) {
   const [challenge, setChallenge] = useState<Challenge>();
@@ -282,10 +283,10 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
                 <CompositionPanel key={String(compositionPending)} revision={revision} onAction={openAction} initialPending={compositionPending} />
               </Suspense>
             : page === "system"
-            ? <Space>
+            ? <><Space>
                 <Button onClick={() => setPanel("alerts")}>查看告警</Button>
                 <Button onClick={() => setPanel("backups")}>查看备份</Button>
-              </Space>
+              </Space><Suspense fallback={<Spin />}><ShopifySync onAction={openAction} revision={revision} /></Suspense></>
             : <Empty description="该模块将在对应实施阶段开放。" />}
         </>}
       </Layout.Content>

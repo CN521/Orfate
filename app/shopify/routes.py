@@ -1,4 +1,5 @@
 import hmac
+import json
 import os
 import re
 from typing import Annotated
@@ -15,6 +16,7 @@ from app.shopify.signatures import (
     verify_webhook_digest,
     webhook_header_digest,
 )
+from app.shopify.topics import TOPICS, resource
 from app.shopify.webhooks import TASK_NAME, webhook_inbox
 
 router = APIRouter()
@@ -59,18 +61,34 @@ def _header(request: Request, name: str) -> str:
     return values[0] if len(values) == 1 else ""
 
 
-def accept_webhook(delivery_id: str, topic: str) -> None:
-    webhook_inbox().accept(delivery_id, topic, _publish)
+def accept_webhook(
+    delivery_id: str, topic: str, source_event_id=None, resource_gid=None
+) -> None:
+    webhook_inbox().accept(
+        delivery_id,
+        topic,
+        _publish,
+        source_event_id=source_event_id,
+        resource_gid=resource_gid,
+    )
 
 
 @router.post("/webhooks/shopify")
 async def webhook(request: Request):
     secret = _setting("ORFATE_SHOPIFY_WEBHOOK_SECRET").encode()
     shop = _setting("ORFATE_SHOPIFY_SHOP_DOMAIN").lower()
+    topic = _header(request, "x-shopify-topic")
+    content = bytearray()
+    size = 0
     try:
         expected = webhook_header_digest(_header(request, "x-shopify-hmac-sha256"))
         signature = hmac.new(secret, digestmod="sha256")
         async for chunk in request.stream():
+            size += len(chunk)
+            if size > 2_000_000:
+                raise ApiError("validation_failed")
+            if topic in TOPICS:
+                content.extend(chunk)
             signature.update(chunk)
         verify_webhook_digest(signature.digest(), expected)
     except PermissionError as error:
@@ -79,15 +97,22 @@ async def webhook(request: Request):
         raise ApiError("webhook_signature_invalid")
 
     delivery_id = _header(request, "x-shopify-webhook-id")
-    topic = _header(request, "x-shopify-topic")
+    source_event = _header(request, "x-shopify-event-id") or None
     if (
         not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", delivery_id)
         or not re.fullmatch(r"[a-z][a-z0-9_]*(?:/[a-z][a-z0-9_]*)+", topic)
         or len(topic) > 128
+        or (source_event and not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", source_event))
     ):
         raise ApiError("validation_failed")
     try:
-        await run_in_threadpool(accept_webhook, delivery_id, topic)
+        try:
+            target = resource(topic, json.loads(content)) if topic in TOPICS else None
+        except (ValueError, AttributeError, UnicodeError) as error:
+            raise ApiError("validation_failed") from error
+        await run_in_threadpool(
+            accept_webhook, delivery_id, topic, source_event, target
+        )
     except (QueueError, DatabaseError) as error:
         raise ApiError("service_paused") from error
     return Response(status_code=200)

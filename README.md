@@ -51,7 +51,7 @@ CI 使用临时 PostgreSQL 16 实例执行迁移和权限测试。要运行同�
 
 - `GET /proxy/v1/ping` 验证 App Proxy 签名、店铺域名和 300 秒时间窗。后续店铺接口通过 `proxy_identity` 取得已签名的客户编号，空值代表访客。[Shopify App Proxy 签名示例](https://shopify.dev/docs/apps/build/online-store/app-proxies/authenticate-app-proxies)
 - `POST /webhooks/shopify` 对原始请求字节计算 HMAC，并按 `X-Shopify-Webhook-Id` 去重。投递成功后返回 200。队列不可用时返回 503，保留待投递行供 Shopify 重试。Shopify 将 `X-Shopify-Event-Id` 用于关联同一次商家操作触发的多条投递。[Shopify Webhook 校验与去重](https://shopify.dev/docs/apps/build/webhooks/verify-deliveries)
-- 本阶段 Worker 仅记录投递状态，队列和数据库只保存投递编号及相应元数据，正文只用于验签。订阅与业务处理在阶段 C 接入，届时再用开发店验证客户账户和 Webhook 主题。Shopify App Store 分发要求配置 `customers/data_request`、`customers/redact`、`shop/redact` 三项合规订阅。[Shopify 订阅文档](https://shopify.dev/docs/apps/build/webhooks/subscribe)
+- 签名验证后从正文抽取已支持主题的资源编号。数据库保留投递编号、事件编号、主题、资源编号及处理状态。原始正文在请求结束后丢弃。C1 Worker 按资源编号向 Shopify 查询最新状态。Shopify App Store 分发要求配置 `customers/data_request`、`customers/redact`、`shop/redact` 三项合规订阅。[Shopify 订阅文档](https://shopify.dev/docs/apps/build/webhooks/subscribe)
 - 本地配置项见 `.env.example`。店铺入口和 Worker 分别使用 `role_storefront` 与 `role_worker` 的数据库连接，签名密钥由运行环境注入。测试使用 Shopify 公开示例与 SDK 测试夹具。[Shopify SDK Webhook 测试](https://github.com/Shopify/shopify-app-js/blob/main/packages/apps/shopify-api/lib/webhooks/__tests__/validate.test.ts)
 
 ## B1 算法适配
@@ -97,7 +97,14 @@ CI 使用临时 PostgreSQL 16 实例执行迁移和权限测试。要运行同�
 - 有「产品构成工作台」权限的账号可从待录构成作品进入。选现有作品、逐项编辑部件，或为预设的每个部件位选择兼容配件并复制。按面积或按颗数预填，沿用物料规格或填写尺寸，锁定的手填占比会保留。
 - 所有构成、用料清单与覆盖率由服务器调用封存参考代码计算。设计预检使用版本 1.3.0 的 10,000 人模拟客群，分别显示本命与当期被排除、零符合、看不到和排除主因行。启用产品层截断时同时显示截断前统计。真实客群还没有接入的数据来源，界面仅显示模拟结果。
 - 保存前展示新旧构成。每次保存新增一个构成版本，并记录库引用、部件版本、预设版本、占比依据、截断前构成及用料清单。过期引用需选择作品预览后重算，每批最多 20 件。整批在同一事务保存，可以从「最近操作」撤销，历史构成版本仍保留。
-- 本地验收使用测试作品。Shopify 镜像接入及真实数据联调随阶段 C 推进。B6 沿用迁移 0006。
+- 本地验收使用测试作品。B6 沿用迁移 0006，C1 接入 Shopify 镜像。
+
+## C1 Shopify 适配层
+
+- 迁移 `0007`。Admin GraphQL 固定到 `2026-10`，按查询成本和恢复速率调度请求。可重试错误最多尝试五次。库存增减和盘点分别使用原生幂等键，盘点附上读取时的原数量。[库存增减](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/inventoryAdjustQuantities) [库存盘点](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/inventorySetQuantities) [查询成本](https://shopify.dev/docs/api/usage/limits)
+- Worker 按队列顺序写入。紧急停止期间冻结写入，超过默认 20 件商品的批次进入「系统」待确认。商品、规格和图片进入镜像，原件归档到私有对象存储。SKU 和商品编码通过队列刷入 Shopify。客户关联仅写 `orfate.customer_id`，邮箱和营销同意镜像加密保存。当前商品价格接入使用 USD。
+- 每小时第 12 分钟回查过去两小时的商品和客户，并核对已知规格库存。每天 09:42 UTC 进行全量比对及图片归档。Webhook 与对账共同检测价格、商品状态、发布渠道状态、库存和折扣的越界改动。「系统」可查对账结果、确认熔断批次及记录告警处理原因。对越界创建的支持类型折扣可排队停用，恢复已有折扣的完整规则随促销写入接入。
+- 本地验证使用模拟 Shopify API、临时 PostgreSQL 和 Redis。启用实际订阅及 AWS 参数见 [AWS 部署说明](infra/aws/README.md)。开发店按技术手册卷 4 §6.10 验收后再启用正式店。
 
 ## 待处理事项
 

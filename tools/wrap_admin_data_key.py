@@ -14,7 +14,12 @@ def main():
     parser.add_argument("key_arn")
     parser.add_argument(
         "--purpose",
-        choices=("data:snapshot", "data:supplier_contact", "hash"),
+        choices=(
+            "data:snapshot",
+            "data:supplier_contact",
+            "data:shopify_mirror",
+            "hash",
+        ),
         default="data:snapshot",
     )
     args = parser.parse_args()

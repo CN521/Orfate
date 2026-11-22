@@ -5,6 +5,7 @@ celery[redis]==5.7.0
 colour-science==0.4.7
 cryptography==50.0.2
 fastapi==0.165.0
+httpx==0.28.1
 lunar_python==1.4.8
 numpy==2.5.3
 Pillow==13.0.0

@@ -105,7 +105,7 @@ PRODUCT = """
            m.payload->>'title' AS shopify_title
     FROM products p LEFT JOIN product_compositions pc ON p.composition_id=pc.id AND pc.product_id=p.id
     LEFT JOIN shopify_mirror_products m ON p.shopify_product_id=m.shopify_id
-    WHERE p.deleted_at IS NULL
+    WHERE p.deleted_at IS NULL AND COALESCE(m.payload->>'deleted','false')<>'true'
 """
 
 

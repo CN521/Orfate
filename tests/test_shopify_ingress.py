@@ -1,3 +1,4 @@
+import base64
 import hmac
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -18,6 +19,7 @@ from app.shopify.webhooks import WebhookInbox
 SHOP = "shop-name.myshopify.com"
 PREFIX = "/apps/awesome_reviews"
 WEBHOOK_BODY = b'{"foo": "bar"}'
+PRODUCT_BODY = b'{"id":123}'
 # Public test values from Shopify's developer docs and SDK testConfig().
 PROXY_FIXTURE = b"hush"
 SDK_FIXTURE = b"test_secret_key"
@@ -101,7 +103,9 @@ def headers(delivery_id: str) -> dict:
         "X-Shopify-Webhook-Id": delivery_id,
         "X-Shopify-Topic": "products/create",
         "X-Shopify-Shop-Domain": SHOP,
-        "X-Shopify-Hmac-Sha256": SDK_HMAC,
+        "X-Shopify-Hmac-Sha256": base64.b64encode(
+            hmac.digest(SDK_FIXTURE, PRODUCT_BODY, "sha256")
+        ).decode(),
     }
 
 
@@ -120,7 +124,7 @@ def test_invalid_webhook_never_reaches_inbox(client, monkeypatch):
         client.post(
             path,
             headers={**request_headers, "X-Shopify-Shop-Domain": "other.myshopify.com"},
-            content=WEBHOOK_BODY,
+            content=PRODUCT_BODY,
         ).status_code
         == 401
     )
@@ -128,7 +132,7 @@ def test_invalid_webhook_never_reaches_inbox(client, monkeypatch):
         client.post(
             path,
             headers={**request_headers, "X-Shopify-Webhook-Id": ""},
-            content=WEBHOOK_BODY,
+            content=PRODUCT_BODY,
         ).status_code
         == 422
     )
@@ -176,7 +180,7 @@ def test_webhook_retries_unpublished_delivery_and_worker_is_idempotent(
     monkeypatch.setattr(routes, "_publish", publish)
     path = "/webhooks/shopify"
     request = headers(delivery_id)
-    assert client.post(path, headers=request, content=WEBHOOK_BODY).status_code == 503
+    assert client.post(path, headers=request, content=PRODUCT_BODY).status_code == 503
     with storefront_inbox.engine.connect() as connection:
         event = storefront_inbox.events
         assert (
@@ -186,7 +190,7 @@ def test_webhook_retries_unpublished_delivery_and_worker_is_idempotent(
             == "pending"
         )
     for _ in range(2):
-        response = client.post(path, headers=request, content=WEBHOOK_BODY)
+        response = client.post(path, headers=request, content=PRODUCT_BODY)
         assert response.status_code == 200
         assert response.content == b""
     assert queued == [delivery_id]

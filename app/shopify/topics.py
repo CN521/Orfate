@@ -1,0 +1,39 @@
+from app.shopify.mutations import gid
+
+EMAIL_CONSENT = "customers_email_marketing_consent/update"
+TOPICS = {
+    **{
+        f"products/{verb}": ("Product", "id") for verb in ("create", "update", "delete")
+    },
+    **{
+        f"inventory_levels/{verb}": ("InventoryItem", "inventory_item_id")
+        for verb in ("update", "connect", "disconnect")
+    },
+    **{
+        f"customers/{verb}": ("Customer", "id")
+        for verb in ("create", "update", "delete")
+    },
+    EMAIL_CONSENT: ("Customer", "id"),
+    **{
+        f"discounts/{verb}": ("DiscountNode", "id")
+        for verb in ("create", "update", "delete")
+    },
+}
+
+
+def resource(topic, body):
+    if topic not in TOPICS:
+        return None
+    kind, key = TOPICS[topic]
+    primary = body.get("admin_graphql_api_id") if key == "id" else None
+    if kind == "DiscountNode" and isinstance(primary, str):
+        value = primary.rsplit("/", 1)[-1]
+        return gid(f"gid://shopify/{kind}/{value}", kind)
+    if primary:
+        return gid(primary, kind)
+    identifier = (
+        body.get(key)
+        if topic != EMAIL_CONSENT
+        else body.get("customer_id") or body.get("id")
+    )
+    return gid(f"gid://shopify/{kind}/{identifier}", kind)
