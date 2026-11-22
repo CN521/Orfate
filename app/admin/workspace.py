@@ -133,6 +133,7 @@ def _reversible(row):
                 "shopify.",
                 "catalog.price",
                 "catalog.publication",
+                "inventory.",
             )
         )
         and row["type"]

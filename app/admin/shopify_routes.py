@@ -10,6 +10,7 @@ from app.admin.routes import WRITE, Auth, ConfirmedAction, Staff, action_service
 from app.admin.workspace import allowed
 from app.core.errors import ApiError
 from app.core.service import Actor
+from app.inventory.ledger import movement
 from app.shopify.mutations import SELLABLE_STATUSES, can_disable_discount
 from app.shopify.outbox import advisory, enqueue, set_expected
 
@@ -97,6 +98,30 @@ def accept_observed(unit, row):
     )
     if not current:
         raise ApiError("not_found")
+    if field.startswith("inventory:"):
+        location = field.split(":", 1)[1]
+        if unit.connection.scalar(
+            text("""
+            SELECT EXISTS (SELECT 1 FROM shopify_outbox WHERE status='pending'
+                AND action IN ('inventory_adjust','inventory_set')
+                AND payload->>'target'=:target AND payload->>'location'=:location)
+        """),
+            {"target": target, "location": location},
+        ):
+            raise ApiError(
+                "operation_conflict", {"message": "该规格仍有库存操作待同步。"}
+            )
+        previous = current["available_quantity"]
+        if previous is not None:
+            movement(
+                unit,
+                value - previous,
+                "shopify_accept",
+                row["id"],
+                variant_id=current["id"],
+                location=location,
+                shopify_sync_status="written",
+            )
     if (
         not variant
         and values["published"]

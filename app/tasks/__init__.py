@@ -15,7 +15,7 @@ from app.algorithms.reference import verify_startup
 from app.core.config import celery_broker_url
 from app.core.logging import protect_logging
 from app.shopify.client import MAX_ATTEMPTS, ShopifyError, configured_client
-from app.shopify.mirror import handle_event
+from app.shopify.mirror import handle_event, mirror_inventory
 from app.shopify.outbox import alert, flush_one
 from app.shopify.reconcile import reconcile
 from app.shopify.webhooks import TASK_NAME, webhook_inbox
@@ -142,9 +142,20 @@ def shopify_writes():
     if not shopify_configured():
         return
     engine = webhook_inbox(worker=True).engine
+    client = configured_client()
+    count_service = configured_service(
+        os.environ["ORFATE_WORKER_DATABASE_URL"],
+        frozenset({"variants", "stock_movements"}),
+    )
     for _ in range(5):
         if not flush_one(
-            engine, configured_client(), shop=os.environ["ORFATE_SHOPIFY_SHOP_DOMAIN"]
+            engine,
+            client,
+            shop=os.environ["ORFATE_SHOPIFY_SHOP_DOMAIN"],
+            count_service=count_service,
+            on_count_stale=lambda connection, resource: mirror_inventory(
+                connection, client, resource, attempts=1
+            ),
         ):
             break
 

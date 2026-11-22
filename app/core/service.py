@@ -398,6 +398,7 @@ class ServiceLayer:
                         "shopify.",
                         "catalog.price",
                         "catalog.publication",
+                        "inventory.",
                     )
                 ) or row["type"] in {
                     "undo",

@@ -21,6 +21,7 @@ const LibraryPanel = lazy(() => import("./Supply").then(({ LibraryPanel }) => ({
 const ProcurementPanel = lazy(() => import("./Supply").then(({ ProcurementPanel }) => ({default: ProcurementPanel})));
 const CompositionPanel = lazy(() => import("./Composition").then(({ CompositionPanel }) => ({default: CompositionPanel})));
 const CatalogPanel = lazy(() => import("./Catalog").then(({ CatalogPanel }) => ({default: CatalogPanel})));
+const InventoryPanel = lazy(() => import("./Inventory").then(({ InventoryPanel }) => ({default: InventoryPanel})));
 const ShopifySync = lazy(() => import("./ShopifySync").then(({ ShopifySync }) => ({default: ShopifySync})));
 
 function Login({ onSuccess, initialError }: { onSuccess: () => void; initialError: string }) {
@@ -180,7 +181,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
     if (!action || !reauthentication) return;
     setBusy(true);
     try {
-      const result = await api<{ cache_synced?: boolean; approval_id?: number; status?: string; token?: string }>(action.path, {
+      const result = await api<{ cache_synced?: boolean; approval_id?: number; status?: string; token?: string; sync_status?: string }>(action.path, {
         ...action.fields, reason: reason.trim(), reauthentication,
         ...(action.schedule ? {scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null} : {}),
       });
@@ -193,13 +194,13 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
       if (result.cache_synced === false) {
         void message.warning("紧急停止已生效，Redis 状态同步失败。");
       } else {
-        void message.success(result.status === "executed" && action.path.startsWith("/products/") ? "已排入 Shopify 同步队列。" :
+        void message.success(result.sync_status === "pending" || result.status === "executed" && action.path.startsWith("/products/") ? "已排入 Shopify 同步队列。" :
           result.status === "held" ? "申请已暂停，详情见审批中心。" :
           result.approval_id && result.status !== "executed" || result.status === "pending" ? "已提交审批。" : "操作已完成。");
       }
     } catch (failure) {
       setChallenge(undefined);
-      setActionError(action.path.startsWith("/products/") ? catalogErrorText(failure) : errorText(failure));
+      setActionError(action.path.startsWith("/products/") || action.path.startsWith("/inventory/") ? catalogErrorText(failure) : errorText(failure));
     } finally {
       setBusy(false);
     }
@@ -293,6 +294,8 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
                 onComposition={data.modules.includes("composition") ? (id) => {
                   setCompositionPending(false); setCompositionProduct(id); setPage("composition");
                 } : undefined} /></Suspense>
+            : page === "inventory"
+            ? <Suspense fallback={<Spin />}><InventoryPanel revision={revision} onAction={openAction} /></Suspense>
             : page === "system"
             ? <><Space>
                 <Button onClick={() => setPanel("alerts")}>查看告警</Button>

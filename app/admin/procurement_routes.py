@@ -1,3 +1,4 @@
+import os
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -15,6 +16,7 @@ from app.admin.runtime import action_service as configured_service
 from app.admin_system.governance import current_grants
 from app.core.errors import ApiError
 from app.core.service import Actor
+from app.inventory.stock import available_after, queue_delta, shopify_stock
 
 router = APIRouter(prefix="/admin/v1/procurement")
 MAX_UNITS = Decimal(1000000000)
@@ -393,9 +395,19 @@ def receive_batch(unit, order, line, body):
     variant = active(unit, "variants", line["variant_id"])
     active(unit, "products", variant["product_id"], lock=False)
     quantity = int(body.quantity)
-    available = (variant["available_quantity"] or 0) + quantity
-    if available > 2**31 - 1:
-        raise ApiError("validation_failed")
+    movement = {"variant_id": variant["id"], "shopify_sync_status": "pending"}
+    if variant["inventory_item_id"] and os.environ.get("ORFATE_SHOPIFY_LOCATION_ID"):
+        item, location, remote = shopify_stock(unit.connection, variant)
+        available = available_after(variant, remote["quantity"], quantity)
+        key = f"purchase-{body.receipt_key}"
+        queue_delta(unit, item, location, quantity, key)
+        movement |= {
+            "location": location,
+            "shopify_sync_status": "queued",
+            "shopify_batch_key": key,
+        }
+    else:
+        available = available_after(variant, 0, quantity)
     batch = unit.create(
         tables["product_batches"],
         {
@@ -414,10 +426,7 @@ def receive_batch(unit, order, line, body):
         variant["version"],
         {"available_quantity": available},
     )
-    return {"product_batch_id": batch["id"]}, {
-        "variant_id": variant["id"],
-        "shopify_sync_status": "pending",
-    }
+    return {"product_batch_id": batch["id"]}, movement
 
 
 def prior_receipt(unit, line_id, body):

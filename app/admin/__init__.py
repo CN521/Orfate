@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from app.admin.catalog_routes import router as catalog_router
 from app.admin.composition_routes import router as composition_router
 from app.admin.governance_routes import router as governance_router
+from app.admin.inventory_routes import router as inventory_router
 from app.admin.library_routes import router as library_router
 from app.admin.procurement_routes import router as procurement_router
 from app.admin.routes import router
@@ -20,6 +21,7 @@ app.include_router(governance_router)
 app.include_router(library_router)
 app.include_router(procurement_router)
 app.include_router(catalog_router)
+app.include_router(inventory_router)
 
 
 @app.middleware("http")

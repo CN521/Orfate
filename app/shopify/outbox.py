@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from app.catalog.price_guard import below_floor, cost_limits
 from app.core.emergency import lock_emergency
+from app.inventory.count_settlement import COUNT_KEY_PREFIX, count_request, finish_count
 from app.shopify.client import MAX_ATTEMPTS, ShopifyError
 from app.shopify.mutations import (
     SELLABLE_STATUSES,
@@ -184,7 +185,23 @@ def current_catalog_price(connection, payload):
     return True
 
 
-def flush_one(engine, client, *, shop):
+def record_inventory_quantity(connection, payload, quantity):
+    connection.execute(
+        text("""
+        INSERT INTO shopify_mirror_inventory (shopify_id,payload,fetched_at)
+        VALUES (:item,jsonb_build_object(CAST(:location AS text),CAST(:quantity AS int)),now())
+        ON CONFLICT(shopify_id) DO UPDATE SET payload=shopify_mirror_inventory.payload || excluded.payload,
+          fetched_at=excluded.fetched_at
+    """),
+        {
+            "item": payload["target"],
+            "location": payload["location"],
+            "quantity": quantity,
+        },
+    )
+
+
+def flush_one(engine, client, *, shop, count_service=None, on_count_stale=None):
     with engine.begin() as connection:
         lock_emergency(connection)
         if connection.scalar(
@@ -213,7 +230,12 @@ def flush_one(engine, client, *, shop):
             )
         )
         attempts = row["attempts"] + 1
+        count = None
         try:
+            if action == "inventory_set" and row["batch_key"].startswith(
+                COUNT_KEY_PREFIX
+            ):
+                count = count_request(connection, row, count_service)
             if (
                 action == "variant_price"
                 and "catalog_cost_confirmation" in payload
@@ -236,7 +258,13 @@ def flush_one(engine, client, *, shop):
                 )
                 if not allowed:
                     raise ShopifyError("shopify_publication_gate")
-            value = execute_mutation(client, action, payload, stable_key)
+            if count:
+                # Prepare the local audit before sending the write, then commit it only on success.
+                with connection.begin_nested():
+                    finish_count(connection, row, count, count_service)
+                    value = execute_mutation(client, action, payload, stable_key)
+            else:
+                value = execute_mutation(client, action, payload, stable_key)
         except ShopifyError as error:
             waiting_for_budget = error.code == "shopify_budget"
             if waiting_for_budget:
@@ -245,12 +273,14 @@ def flush_one(engine, client, *, shop):
             connection.execute(
                 text("""
                 UPDATE shopify_outbox SET status=:status,attempts=:attempts,failure=:failure,
-                    not_before=now()+make_interval(secs=>:wait) WHERE id=:id
+                    not_before=now()+make_interval(secs=>:wait),
+                    finished_at=CASE WHEN :retry THEN NULL ELSE now() END WHERE id=:id
             """),
                 {
                     "status": "pending" if retry else "failed",
                     "attempts": attempts,
                     "failure": error.code,
+                    "retry": retry,
                     "wait": max(error.delay, 2 ** (attempts - 1)),
                     "id": row["id"],
                 },
@@ -267,10 +297,20 @@ def flush_one(engine, client, *, shop):
                     "shopify_write_failure",
                     f"Shopify write {row['id']} stopped ({error.code}).",
                 )
+                if error.code == "inventory_count_stale" and on_count_stale:
+                    try:
+                        with connection.begin_nested():
+                            on_count_stale(connection, payload["target"])
+                    except (ShopifyError, KeyError, TypeError):
+                        pass  # The next scheduled reconciliation will refresh the mirror.
             return not retry
+        if action == "inventory_set" and value is None:
+            value = payload["value"]
+        if action in {"inventory_adjust", "inventory_set"} and value is not None:
+            record_inventory_quantity(connection, payload, value)
         connection.execute(
             text("""
-            UPDATE shopify_outbox SET status='written',attempts=:attempts,written_at=now(),
+            UPDATE shopify_outbox SET status='written',attempts=:attempts,written_at=now(),finished_at=now(),
                 failure=NULL,written_value=CAST(:value AS jsonb) WHERE id=:id
         """),
             {"attempts": attempts, "id": row["id"], "value": json.dumps(value)},

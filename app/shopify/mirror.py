@@ -70,10 +70,11 @@ LIST = {
 }
 
 
-def pages(client, query, variables, *keys):
+def pages(client, query, variables, *keys, attempts=None):
     cursor = None
     while True:
-        value = client.execute(query, variables | {"after": cursor})
+        options = {} if attempts is None else {"attempts": attempts}
+        value = client.execute(query, variables | {"after": cursor}, **options)
         for key in keys:
             value = value.get(key) if value is not None else None
         if value is None:
@@ -330,9 +331,16 @@ def mirror_variant(connection, product_id, product_gid, variant, currency):
     )
 
 
-def mirror_inventory(connection, client, resource):
+def mirror_inventory(connection, client, resource, *, attempts=None):
     levels = list(
-        pages(client, INVENTORY, {"id": resource}, "inventoryItem", "inventoryLevels")
+        pages(
+            client,
+            INVENTORY,
+            {"id": resource},
+            "inventoryItem",
+            "inventoryLevels",
+            attempts=attempts,
+        )
     )
     payload = {
         row["location"]["id"]: item["quantity"]
