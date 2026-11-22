@@ -3,6 +3,7 @@ from sqlalchemy import select, text
 from app.admin.field_access import FIELD_GROUPS, SENSITIVE_ACTIONS
 from app.admin.workspace import MODULES
 from app.admin_system.approvals import ApprovalService
+from app.catalog.writes import ACTIONS, apply_catalog_approval
 from app.core.emergency import EmergencyStop
 
 TEMPLATE_CHANGE = "permission_rule.update"
@@ -133,5 +134,6 @@ def approval_service(service, cache):
             FIELD_GRANT: apply_field_grant,
             BIRTH_GRANT: apply_field_grant,
             SENSITIVE_GRANT: apply_field_grant,
+            **dict.fromkeys(ACTIONS, apply_catalog_approval),
         },
     )

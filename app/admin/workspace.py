@@ -126,7 +126,14 @@ def _reversible(row):
         row["status"] == "active"
         and row["has_snapshot"]
         and not row["type"].startswith(
-            ("approval.", "staff.", "permission.", "shopify.")
+            (
+                "approval.",
+                "staff.",
+                "permission.",
+                "shopify.",
+                "catalog.price",
+                "catalog.publication",
+            )
         )
         and row["type"]
         not in {

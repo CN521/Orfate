@@ -3,6 +3,7 @@ from pathlib import Path
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.admin.catalog_routes import router as catalog_router
 from app.admin.composition_routes import router as composition_router
 from app.admin.governance_routes import router as governance_router
 from app.admin.library_routes import router as library_router
@@ -18,6 +19,7 @@ app.include_router(composition_router)
 app.include_router(governance_router)
 app.include_router(library_router)
 app.include_router(procurement_router)
+app.include_router(catalog_router)
 
 
 @app.middleware("http")

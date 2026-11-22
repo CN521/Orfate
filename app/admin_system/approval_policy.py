@@ -79,11 +79,14 @@ def required_approval(
         return Rule(
             request.action, "two_super_admins", cooldown_minutes=locked_cooldown
         )
-    fallback = (
-        Rule(request.action, "role", approver_role="super_admin")
-        if request.action == "emergency_stop.release"
-        else Rule(request.action, "supervisor")
-    )
+    if request.action == "emergency_stop.release" or (
+        request.action == "price.bulk_update" and not request.requester_is_super
+    ):
+        fallback = Rule(request.action, "role", approver_role="super_admin")
+    elif request.action in {"price.update", "product.publish"}:
+        fallback = Rule(request.action, "none")
+    else:
+        fallback = Rule(request.action, "supervisor")
     matched = (
         rule
         for rule in rules

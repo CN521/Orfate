@@ -13,6 +13,7 @@ export type GovernanceAction = {
   schedule?: boolean;
   danger?: boolean;
   preview?: ReactNode;
+  onSuccess?: () => void;
 };
 
 type Account = {

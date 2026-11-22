@@ -36,7 +36,8 @@ class ApprovalService:
         self,
         service: ServiceLayer,
         emergency: EmergencyStop,
-        handlers: dict[str, Callable[[WriteUnit, dict], None]] | None = None,
+        handlers: dict[str, Callable[[WriteUnit, dict], bool | str | None]]
+        | None = None,
     ):
         self.service = service
         self.emergency = emergency
@@ -550,7 +551,10 @@ class ApprovalService:
                 )
             self._apply_rule_update(unit, payload)
         else:
-            if self.handlers[action](unit, row) is False:
+            outcome = self.handlers[action](unit, row)
+            if isinstance(outcome, str):
+                return self._hold(unit, row, outcome)
+            if outcome is False:
                 return self._hold(unit, row, "approval_authority_changed")
         if action == RELEASE or early:
             self._notify(

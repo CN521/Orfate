@@ -1,9 +1,11 @@
 import hashlib
 import json
+from decimal import Decimal
 from uuid import NAMESPACE_URL, uuid5
 
 from sqlalchemy import text
 
+from app.catalog.price_guard import below_floor, cost_limits
 from app.core.emergency import lock_emergency
 from app.shopify.client import MAX_ATTEMPTS, ShopifyError
 from app.shopify.mutations import (
@@ -157,6 +159,31 @@ def set_expected(connection, resource, field, value, *, written=False):
     )
 
 
+def current_catalog_price(connection, payload):
+    row = (
+        connection.execute(
+            text("""
+        SELECT v.id,v.price_minor FROM variants v JOIN products p ON p.id=v.product_id
+        WHERE v.shopify_variant_id=:target AND p.shopify_product_id=:product
+          AND v.deleted_at IS NULL AND p.deleted_at IS NULL FOR SHARE OF v
+    """),
+            payload,
+        )
+        .mappings()
+        .first()
+    )
+    price = Decimal(payload["value"]) * 100
+    if not row or row["price_minor"] != price:
+        return False
+    costs, floor = cost_limits(connection, [row["id"]])
+    highest, incomplete = costs.get(row["id"], (None, True))
+    if below_floor(price, highest, floor) or (
+        incomplete and not payload["catalog_cost_confirmation"]
+    ):
+        raise ShopifyError("shopify_price_cost_changed")
+    return True
+
+
 def flush_one(engine, client, *, shop):
     with engine.begin() as connection:
         lock_emergency(connection)
@@ -187,6 +214,16 @@ def flush_one(engine, client, *, shop):
         )
         attempts = row["attempts"] + 1
         try:
+            if (
+                action == "variant_price"
+                and "catalog_cost_confirmation" in payload
+                and not current_catalog_price(connection, payload)
+            ):
+                connection.execute(
+                    text("UPDATE shopify_outbox SET status='skipped' WHERE id=:id"),
+                    {"id": row["id"]},
+                )
+                return True
             if (
                 action == "product_status" and payload["value"] in SELLABLE_STATUSES
             ) or (action == "publication" and payload["value"]):

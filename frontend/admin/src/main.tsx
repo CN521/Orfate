@@ -11,7 +11,7 @@ import {
 import { Factor } from "./Factor";
 import type { GovernanceAction } from "./Governance";
 import { BatchPreview, Changes, LocalTime } from "./interactions";
-import { errorText, modules, severity } from "./messages";
+import { catalogErrorText, errorText, modules, severity } from "./messages";
 import "antd/dist/reset.css";
 import "./styles.css";
 
@@ -20,6 +20,7 @@ const Governance = lazy(() => import("./Governance").then(({ Governance }) => ({
 const LibraryPanel = lazy(() => import("./Supply").then(({ LibraryPanel }) => ({default: LibraryPanel})));
 const ProcurementPanel = lazy(() => import("./Supply").then(({ ProcurementPanel }) => ({default: ProcurementPanel})));
 const CompositionPanel = lazy(() => import("./Composition").then(({ CompositionPanel }) => ({default: CompositionPanel})));
+const CatalogPanel = lazy(() => import("./Catalog").then(({ CatalogPanel }) => ({default: CatalogPanel})));
 const ShopifySync = lazy(() => import("./ShopifySync").then(({ ShopifySync }) => ({default: ShopifySync})));
 
 function Login({ onSuccess, initialError }: { onSuccess: () => void; initialError: string }) {
@@ -75,6 +76,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
   const [data, setData] = useState<Workspace>();
   const [page, setPage] = useState("home");
   const [compositionPending, setCompositionPending] = useState(false);
+  const [compositionProduct, setCompositionProduct] = useState<number>();
   const [collapsed, setCollapsed] = useState(false);
   const [menu, setMenu] = useState(false);
   const [panel, setPanel] = useState<Panel>();
@@ -183,6 +185,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
         ...(action.schedule ? {scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null} : {}),
       });
       setAction(undefined);
+      action.onSuccess?.();
       if (result.token) setIntakeToken(result.token);
       setOperation(undefined);
       setRevision((value) => value + 1);
@@ -190,18 +193,20 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
       if (result.cache_synced === false) {
         void message.warning("紧急停止已生效，Redis 状态同步失败。");
       } else {
-        void message.success(result.approval_id || result.status === "pending" ? "已提交审批。" : "操作已完成。");
+        void message.success(result.status === "executed" && action.path.startsWith("/products/") ? "已排入 Shopify 同步队列。" :
+          result.status === "held" ? "申请已暂停，详情见审批中心。" :
+          result.approval_id && result.status !== "executed" || result.status === "pending" ? "已提交审批。" : "操作已完成。");
       }
     } catch (failure) {
       setChallenge(undefined);
-      setActionError(errorText(failure));
+      setActionError(action.path.startsWith("/products/") ? catalogErrorText(failure) : errorText(failure));
     } finally {
       setBusy(false);
     }
   }
 
   const navigation = <Menu mode="inline" selectedKeys={[page]} onClick={({ key }) => {
-    if (key === "composition") setCompositionPending(false);
+    if (key === "composition") { setCompositionPending(false); setCompositionProduct(undefined); }
     setPage(key);
     setMenu(false);
   }} items={[
@@ -258,7 +263,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
             {maySeeSystem && <Summary title="告警" value={data.alerts.length} onClick={() => setPanel("alerts")} />}
             {data.modules.includes("library") && <Summary title="低于预警线的库存" value={data.low_stock.length} onClick={() => setPanel("alerts")} />}
             {data.modules.includes("composition") && <Summary title="待录构成的作品" value={data.composition_pending_count}
-              onClick={() => {setCompositionPending(true); setPage("composition");}} />}
+              onClick={() => {setCompositionProduct(undefined); setCompositionPending(true); setPage("composition");}} />}
             {pendingSources.filter(([key]) => data.modules.includes(key)).map(([key, title]) =>
               <Summary key={key} title={title} value="待接入" onClick={() => setPage(key)} />)}
             {maySeeSystem && <Summary title="镜像与备份状态"
@@ -280,8 +285,14 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
               </Suspense>
             : page === "composition"
             ? <Suspense fallback={<Spin />}>
-                <CompositionPanel key={String(compositionPending)} revision={revision} onAction={openAction} initialPending={compositionPending} />
+                <CompositionPanel key={`${compositionPending}:${compositionProduct}`} revision={revision}
+                  onAction={openAction} initialPending={compositionPending} initialProductId={compositionProduct} />
               </Suspense>
+            : page === "products"
+            ? <Suspense fallback={<Spin />}><CatalogPanel revision={revision} onAction={openAction}
+                onComposition={data.modules.includes("composition") ? (id) => {
+                  setCompositionPending(false); setCompositionProduct(id); setPage("composition");
+                } : undefined} /></Suspense>
             : page === "system"
             ? <><Space>
                 <Button onClick={() => setPanel("alerts")}>查看告警</Button>

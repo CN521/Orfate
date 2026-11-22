@@ -1,3 +1,5 @@
+import { ApiError } from "./api";
+
 export const modules: Record<string, string> = {
   procurement: "采购与供应商",
   library: "配件库",
@@ -39,6 +41,7 @@ export const governanceText: Record<string, string> = {
   pending: "待审批", approved: "已批准", cooling_off: "冷静期", scheduled: "预约等待",
   executed: "已执行", held: "已挂起", void: "已作废", cancelled: "已取消",
   target_changed: "对象已变更，须重新提交", overdue: "已逾期，须确认", approval_authority_changed: "审批权限已变更",
+  catalog_conditions_changed: "商品状态或改价条件已变化，须重新预览并提交",
   emergency_stop: "紧急停止中", approve: "批准", cancel: "取消申请", reschedule: "修改预约并重新提交",
   expedite: "加急", confirm: "确认执行挂起事项",
   none: "免审核", supervisor: "上级审核", role: "指定角色审核", two_person: "双人审核", two_super_admins: "两位超级管理员",
@@ -46,8 +49,14 @@ export const governanceText: Record<string, string> = {
   "emergency_stop.release": "解除紧急停止", "approval_rule.update": "修改审批规则", "permission_rule.update": "修改权限模板",
   "grant.field_birth": "授予出生信息权限", "grant.sensitive_action": "授予敏感操作权限",
   "permission.field.grant": "授予字段组权限",
+  "price.update": "改价", "price.bulk_update": "批量改价", "product.publish": "商品上下架",
 };
 
 export function errorText(error: unknown) {
   return error instanceof Error ? errors[error.message] ?? "请求失败，请重试。" : "请求失败，请重试。";
+}
+
+export function catalogErrorText(error: unknown) {
+  if (error instanceof ApiError && typeof error.details?.message === "string") return error.details.message;
+  return errorText(error);
 }

@@ -173,17 +173,33 @@ def confirm_batch(
 def resolve_drift(
     drift_id: int, body: DriftAction, request: Request, auth: Auth, user: Staff
 ):
-    controls(auth, user, write=True)
+    return resolve_shopify_drift(drift_id, body, request, auth, user)
+
+
+def resolve_shopify_drift(drift_id, body, request, auth, user, *, product_id=None):
+    module = "system" if product_id is None else "products"
+    access(auth, user, module, write=True)
     service = action_service(request, auth, user, body)
     with service.transaction(
         Actor("staff", user["id"]), "shopify.resolve_drift", reason=body.reason
     ) as unit:
-        verify_operator(unit, user, "system")
+        verify_operator(unit, user, module)
         resource = unit.connection.scalar(
             text("SELECT resource_gid FROM shopify_drift WHERE id=:id"),
             {"id": drift_id},
         )
         if not resource:
+            raise ApiError("not_found")
+        if product_id is not None and not unit.connection.scalar(
+            text("""
+                SELECT EXISTS (
+                  SELECT 1 FROM products p LEFT JOIN variants v ON v.product_id=p.id AND v.deleted_at IS NULL
+                  WHERE p.id=:id AND p.deleted_at IS NULL
+                    AND :resource IN (p.shopify_product_id,v.shopify_variant_id,v.inventory_item_id)
+                )
+            """),
+            {"id": product_id, "resource": resource},
+        ):
             raise ApiError("not_found")
         advisory(unit.connection, f"shopify-sync:{resource}")
         row = (

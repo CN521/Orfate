@@ -79,15 +79,15 @@ function Precheck({ result }: {result: NonNullable<Calculated["precheck"]>}) {
   </Card>;
 }
 
-export function CompositionPanel({ revision, onAction, initialPending = false }: {
-  revision: number; onAction: (value: GovernanceAction) => void; initialPending?: boolean;
+export function CompositionPanel({ revision, onAction, initialPending = false, initialProductId }: {
+  revision: number; onAction: (value: GovernanceAction) => void; initialPending?: boolean; initialProductId?: number;
 }) {
   const { message } = App.useApp();
   const [tab, setTab] = useState("design");
   const [catalog, setCatalog] = useState<Product[]>([]);
   const [before, setBefore] = useState<number>();
   const [pending, setPending] = useState(initialPending);
-  const [selection, setSelection] = useState<number>();
+  const [selection, setSelection] = useState<number | undefined>(initialProductId);
   const selectedRef = useRef(selection);
   selectedRef.current = selection;
   const [active, setActive] = useState<Detail>();

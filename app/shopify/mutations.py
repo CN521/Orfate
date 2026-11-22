@@ -89,7 +89,12 @@ def money(value):
 
 
 def mutation(action, payload, key):
-    if action not in WRITE_FIELDS or payload.keys() != WRITE_FIELDS[action]:
+    fields = payload.keys()
+    if action == "variant_price" and "catalog_cost_confirmation" in fields:
+        if type(payload["catalog_cost_confirmation"]) is not bool:
+            raise ValueError("Invalid Shopify cost confirmation")
+        fields = fields - {"catalog_cost_confirmation"}
+    if action not in WRITE_FIELDS or fields != WRITE_FIELDS[action]:
         raise ValueError("Invalid Shopify write fields")
     if action == "discount_disable":
         target = gid(payload["target"], "DiscountNode")

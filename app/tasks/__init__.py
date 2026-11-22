@@ -80,6 +80,8 @@ def approval_jobs():
                     "alerts",
                     "approvals",
                     "approval_rules",
+                    "products",
+                    "variants",
                 }
             ),
         )

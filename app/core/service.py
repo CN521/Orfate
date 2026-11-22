@@ -391,7 +391,14 @@ class ServiceLayer:
                 ):
                     raise ValueError("Operation cannot be undone")
                 if row["type"].startswith(
-                    ("approval.", "staff.", "permission.", "shopify.")
+                    (
+                        "approval.",
+                        "staff.",
+                        "permission.",
+                        "shopify.",
+                        "catalog.price",
+                        "catalog.publication",
+                    )
                 ) or row["type"] in {
                     "undo",
                     "emergency_stop",

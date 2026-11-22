@@ -500,6 +500,8 @@
             "Environment": [
               {"Name": "ORFATE_ADMIN_ORIGIN", "Value": {"Fn::Sub": "https://${AdminHost}"}},
               {"Name": "ORFATE_SHOPIFY_LOCATION_ID", "Value": {"Ref": "ShopifyLocationId"}},
+              {"Name": "ORFATE_SHOPIFY_PUBLICATION_ID", "Value": {"Ref": "ShopifyPublicationId"}},
+              {"Name": "ORFATE_SHOPIFY_SHOP_DOMAIN", "Value": {"Ref": "ShopifyShopDomain"}},
               {"Name": "ORFATE_ADMIN_HARDWARE_ROOTS", "Value": {"Ref": "AdminHardwareRoots"}},
               {"Name": "ORFATE_ADMIN_DATA_KEY_ARN", "Value": {"Ref": "AdminDataKeyArn"}},
               {"Name": "FORWARDED_ALLOW_IPS", "Value": {"Ref": "AdminProxyCidrs"}}
