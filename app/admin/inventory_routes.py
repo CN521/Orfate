@@ -61,8 +61,19 @@ MATERIALS = (
 )
 MOVEMENTS = """
     SELECT a.id,a.created_at,a.location,a.quantity_delta,a.reason,a.reference_type,
-           COALESCE(o.status,a.shopify_sync_status) AS sync_status,o.failure
-    FROM admin_inventory_movements a LEFT JOIN shopify_outbox o ON a.shopify_batch_key=o.batch_key
+           COALESCE(o.status,a.shopify_sync_status) AS sync_status,o.failure,op.operation_no
+    FROM admin_inventory_movements a
+    LEFT JOIN variants v ON v.id=a.variant_id
+    LEFT JOIN LATERAL (
+        SELECT status,failure FROM shopify_outbox WHERE batch_key=a.shopify_batch_key
+          AND payload->>'target'=v.inventory_item_id
+        ORDER BY id DESC LIMIT 1
+    ) o ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT operation_no FROM operations WHERE external_impacts @>
+          jsonb_build_array(jsonb_build_object('batch_key',a.shopify_batch_key))
+        ORDER BY id DESC LIMIT 1
+    ) op ON a.shopify_batch_key IS NOT NULL
 """
 
 

@@ -12,7 +12,7 @@ type Product = {id: number; sku: string; product_code: string; title?: string; c
 type Material = {id: number; name: string; component_no: string; unit: string; disabled: boolean;
   production: number; sample: number; reserved: number; available: number; warning_quantity: number | null};
 type Movement = {id: number; created_at: string; location?: string; quantity_delta: number; reason: string;
-  reference_type: string; sync_status?: string; failure?: string};
+  reference_type: string; sync_status?: string; failure?: string; operation_no?: string};
 type FinishedBatch = {id: number; version: number; batch_no: string; quantity: number; stocked_at: string;
   production_cost_minor?: number | null; currency?: string; first_piece?: string; last_piece?: string; piece_count: number};
 type MaterialBatch = {id: number; production: number; sample: number; received_on?: string};
@@ -31,7 +31,8 @@ type Editor =
 
 const locations: Record<string, string> = {production: "生产", sample: "样品"};
 const movementNames: Record<string, string> = {production: "生产入库", material_transfer: "库位调拨", sample_loss: "样品损耗（设计费用）",
-  material_adjust: "配件调整", finished_adjust: "成品调整", purchase_receipt: "采购收货", inventory_count: "盘点", shopify_accept: "采纳 Shopify 库存"};
+  material_adjust: "配件调整", finished_adjust: "成品调整", purchase_receipt: "采购收货", inventory_count: "盘点", shopify_accept: "采纳 Shopify 库存",
+  undo: "撤销冲销"};
 const syncNames: Record<string, string> = {pending: "待同步", written: "已同步", failed: "同步失败", blocked: "批次已暂停"};
 const editorNames: Record<Editor["kind"], string> = {production: "生产入库", count: "盘点可售库存", finished_adjust: "调整成品批次",
   material_adjust: "调整配件批次", transfer: "调拨配件", cost: "录入成品成本"};
@@ -39,18 +40,20 @@ const show = (value: number | null | undefined) => value == null ? "—" : Strin
 const signed = (value: number) => value > 0 ? `+${value}` : String(value);
 const amountMinor = (value: string) => Math.round(Number(value) * 100);
 
-function MovementList({rows}: {rows: Movement[]}) {
+function MovementList({rows, onOperation}: {rows: Movement[]; onOperation?: (operation: string) => void}) {
   return <List dataSource={rows} locale={{emptyText: "暂无库存流水。"}} renderItem={row => <List.Item>
     <List.Item.Meta title={<Space wrap>
       {movementNames[row.reference_type] ?? row.reference_type}
       <Tag color={row.quantity_delta < 0 ? "orange" : "green"}>{signed(row.quantity_delta)}</Tag>
       {row.location && <Tag>{locations[row.location] ?? "成品仓"}</Tag>}
       {row.sync_status && <Tag color={row.failure ? "error" : undefined}>{syncNames[row.sync_status] ?? row.sync_status}</Tag>}
+      {onOperation && row.operation_no && <Button size="small" type="link" onClick={() => onOperation(row.operation_no!)}>查看操作</Button>}
     </Space>} description={<Space wrap><LocalTime date={row.created_at} />{row.reason}</Space>} />
   </List.Item>} />;
 }
 
-export function InventoryPanel({revision, onAction}: {revision: number; onAction: (action: GovernanceAction) => void}) {
+export function InventoryPanel({revision, onAction, onOperation}: {revision: number; onAction: (action: GovernanceAction) => void;
+  onOperation: (operation: string) => void}) {
   const [tab, setTab] = useState<"products" | "materials">("products");
   const [search, setSearch] = useState("");
   const [before, setBefore] = useState<number>();
@@ -257,7 +260,7 @@ export function InventoryPanel({revision, onAction}: {revision: number; onAction
           <List.Item><List.Item.Meta title={<Space>基准 {row.result.expected} → 实盘 {row.result.counted}
             <Tag color={row.failure ? "error" : undefined}>{row.failure === "inventory_count_stale" ? "需重新盘点" : syncNames[row.status] ?? row.status}</Tag>
           </Space>} description={<Space wrap><LocalTime date={row.created_at} />{row.reason}</Space>} /></List.Item>} /></Card>
-        <Card size="small" title="库存流水"><MovementList rows={product.movements} /></Card>
+        <Card size="small" title="库存流水"><MovementList rows={product.movements} onOperation={product.can_write ? onOperation : undefined} /></Card>
       </Space>}
       {material && <Space direction="vertical" className="full-width">
         <Descriptions size="small" column={2} items={[

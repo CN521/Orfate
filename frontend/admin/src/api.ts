@@ -59,6 +59,9 @@ export interface UndoPreview {
   batch_no: string | null;
   changes: FieldChange[];
   external_impacts: unknown[];
+  shopify_reversal: {action: string; target: string; value: string | number | boolean}[];
+  shopify_sync: {status: string; batch_status: string; failure: string | null}[];
+  undo_blocked: string | null;
   conflicts: { table: string; record_id: number }[];
 }
 

@@ -10,12 +10,14 @@ from app.core.emergency import lock_emergency
 from app.inventory.count_settlement import COUNT_KEY_PREFIX, count_request, finish_count
 from app.shopify.client import MAX_ATTEMPTS, ShopifyError
 from app.shopify.mutations import (
+    REVERSIBLE_VALUES,
     SELLABLE_STATUSES,
     execute_mutation,
     identifier,
     money,
     mutation,
 )
+from app.shopify.reversal import normalized, read_value, undo_local_value
 
 DEFAULT_FUSE = 20
 
@@ -232,6 +234,15 @@ def flush_one(engine, client, *, shop, count_service=None, on_count_stale=None):
         attempts = row["attempts"] + 1
         count = None
         try:
+            tracked = action in REVERSIBLE_VALUES and row["batch_key"].startswith(
+                "catalog-approval-"
+            )
+            if (
+                "undo_expected" in payload
+                and undo_local_value(connection, action, payload)
+                != payload["undo_local"]
+            ):
+                raise ShopifyError("shopify_reversal_local_conflict")
             if action == "inventory_set" and row["batch_key"].startswith(
                 COUNT_KEY_PREFIX
             ):
@@ -258,7 +269,31 @@ def flush_one(engine, client, *, shop, count_service=None, on_count_stale=None):
                 )
                 if not allowed:
                     raise ShopifyError("shopify_publication_gate")
-            if count:
+            if tracked or "undo_expected" in payload:
+                current = read_value(client, action, payload)
+                desired = normalized(action, payload["value"])
+                if tracked and row["before_value"] is None:
+                    # Commit the original value before dispatch so retries cannot replace it.
+                    connection.execute(
+                        text("""
+                        UPDATE shopify_outbox SET before_value=CAST(:value AS jsonb) WHERE id=:id
+                    """),
+                        {"value": json.dumps(current), "id": row["id"]},
+                    )
+                    return True
+                expected = payload.get("undo_expected", row["before_value"])
+                if current != expected and current != desired:
+                    raise ShopifyError(
+                        "shopify_reversal_conflict"
+                        if "undo_expected" in payload
+                        else "shopify_prewrite_conflict"
+                    )
+                value = (
+                    desired
+                    if current == desired
+                    else execute_mutation(client, action, payload, stable_key)
+                )
+            elif count:
                 # Prepare the local audit before sending the write, then commit it only on success.
                 with connection.begin_nested():
                     finish_count(connection, row, count, count_service)

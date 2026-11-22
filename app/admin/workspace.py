@@ -5,7 +5,14 @@ from app.admin.search_keys import classify
 from app.admin_system.approval_policy import LOCKED, Request, Rule, can_approve
 from app.admin_system.approvals import FREEZE, PENDING_TTL, UNFREEZE
 from app.core.errors import ApiError
+from app.core.service import undoable_kind
 from app.library.stock import low_stock, spot_check_due
+from app.shopify.reversal import (
+    ReversalConflict,
+    linked_scope,
+    retained_record,
+    source_impacts,
+)
 
 MODULES = (
     "procurement",
@@ -122,30 +129,7 @@ def _approvals(connection, user, granted, now):
 
 
 def _reversible(row):
-    return (
-        row["status"] == "active"
-        and row["has_snapshot"]
-        and not row["type"].startswith(
-            (
-                "approval.",
-                "staff.",
-                "permission.",
-                "shopify.",
-                "catalog.price",
-                "catalog.publication",
-                "inventory.",
-            )
-        )
-        and row["type"]
-        not in {
-            "undo",
-            "emergency_stop",
-            "procurement.receive",
-            "intake.commit",
-            "library.tag",
-            "library.preset",
-        }
-    )
+    return row["status"] == "active" and row["has_snapshot"] and undoable_kind(row)
 
 
 def dashboard(auth, user):
@@ -184,10 +168,18 @@ def dashboard(auth, user):
             FROM ("""
             + OPERATIONS
             + """) AS recent
-            WHERE actor_type='staff' AND actor_id=%s AND created_at>=CURRENT_TIMESTAMP-INTERVAL '30 days'
+            WHERE created_at>=CURRENT_TIMESTAMP-INTERVAL '30 days'
+              AND ((actor_type='staff' AND actor_id=%s) OR (
+                %s AND type IN ('approval.execute','approval.confirm','approval.expedite')
+                AND EXISTS (
+                  SELECT 1 FROM jsonb_array_elements(COALESCE(recent.external_impacts,'[]')) i
+                  JOIN approvals a ON i->>'batch_key'='catalog-approval-' || a.id::text
+                  WHERE i->>'kind'='shopify_catalog_write' AND a.applicant_id=%s
+                )
+              ))
             ORDER BY COALESCE(batch_no, operation_no), created_at DESC
             """,
-            (user["id"],),
+            (user["id"], allowed(user, granted, "products", write=True), user["id"]),
         ).fetchall()
         operations.sort(key=lambda row: row["created_at"], reverse=True)
         return {
@@ -307,14 +299,12 @@ def search(auth, user, term, lookup):
 
 def operation_preview(auth, user, operation_no, service=None):
     with auth.connect() as connection:
-        owner = (user["id"],)
         row = connection.execute(
             OPERATIONS
             + """
-            WHERE operation_no=%s AND actor_type='staff' AND actor_id=%s
-              AND created_at>=CURRENT_TIMESTAMP-INTERVAL '30 days'
+            WHERE operation_no=%s AND created_at>=CURRENT_TIMESTAMP-INTERVAL '30 days'
             """,
-            (operation_no, *owner),
+            (operation_no,),
         ).fetchone()
         if row is None:
             raise ApiError("not_found")
@@ -323,34 +313,84 @@ def operation_preview(auth, user, operation_no, service=None):
             rows = connection.execute(
                 OPERATIONS + " WHERE batch_no=%s", (row["batch_no"],)
             ).fetchall()
-        if any(
-            (item["actor_type"], item["actor_id"]) != ("staff", user["id"])
-            for item in rows
-        ):
-            raise ApiError("forbidden")
+        granted = permissions(connection, user)
+        for item in rows:
+            scope = linked_scope(item)
+            own = (item["actor_type"], item["actor_id"]) == ("staff", user["id"])
+            if not own and not (scope and allowed(user, granted, scope, write=True)):
+                raise ApiError("not_found")
         changes = connection.execute(
             """
-            SELECT table_name, record_id, field_name, old_value, new_value
+            SELECT operation_no, table_name, record_id, field_name, old_value, new_value
             FROM admin_operation_history WHERE operation_no = ANY(%s)
             ORDER BY occurred_at DESC, id DESC LIMIT 200
             """,
             ([item["operation_no"] for item in rows],),
         ).fetchall()
-        reversible = all(_reversible(item) for item in rows)
-        if reversible and any(item["type"].startswith("composition.") for item in rows):
-            reversible = allowed(
-                user, permissions(connection, user), "composition", write=True
+        by_number = {item["operation_no"]: item for item in rows}
+        changes = [
+            change
+            for change in changes
+            if not retained_record(
+                by_number[change.pop("operation_no")], change["table_name"]
             )
+        ]
+        reversible = all(_reversible(item) for item in rows)
+        reversible = reversible and all(
+            not (scope := linked_scope(item))
+            or allowed(user, granted, scope, write=True)
+            for item in rows
+        )
+        if reversible and any(item["type"].startswith("composition.") for item in rows):
+            reversible = allowed(user, granted, "composition", write=True)
         conflicts = []
+        shopify = []
+        blocked = None
+        sync = []
         if service is not None and reversible:
-            conflicts = service.undo_conflicts([item["operation_no"] for item in rows])
+            numbers = [item["operation_no"] for item in rows]
+            conflicts = service.undo_conflicts(numbers)
+            if not conflicts and any(linked_scope(item) for item in rows):
+                try:
+                    shopify = [
+                        {
+                            "action": action,
+                            "target": payload["target"],
+                            "value": payload["value"],
+                        }
+                        for action, payload in service.undo_shopify_plan(numbers)
+                    ]
+                except ReversalConflict as error:
+                    blocked = str(error)
+        keys = [
+            impact["batch_key"]
+            for item in rows
+            for impact in item["external_impacts"] or []
+            if impact.get("kind") == "shopify_reversal"
+        ]
+        if keys:
+            sync = connection.execute(
+                """
+                SELECT b.batch_key,b.status AS batch_status,o.status,o.failure FROM shopify_write_batches b
+                JOIN shopify_outbox o USING(batch_key) WHERE b.batch_key=ANY(%s)
+                ORDER BY o.position
+            """,
+                (keys,),
+            ).fetchall()
         return {
             "batch_no": row["batch_no"],
             "operation_no": row["operation_no"],
-            "reversible": reversible and not conflicts,
+            "reversible": reversible and not conflicts and not blocked,
             "external_impacts": [
-                impact for item in rows for impact in item["external_impacts"] or []
+                impact
+                for item in rows
+                for impact in item["external_impacts"] or []
+                if (not linked_scope(item) or impact not in source_impacts(item))
+                and impact.get("kind") != "shopify_reversal"
             ],
+            "shopify_reversal": shopify,
+            "shopify_sync": sync,
+            "undo_blocked": blocked,
             "changes": changes,
             "conflicts": conflicts,
         }

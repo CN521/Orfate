@@ -31,6 +31,8 @@ UNPUBLISH = """mutation Unpublish($id:ID!,$input:[PublicationInput!]!) {
  publishableUnpublish(id:$id,input:$input) { userErrors {field} }
 }"""
 SELLABLE_STATUSES = {"ACTIVE", "UNLISTED"}
+PRODUCT_STATUSES = SELLABLE_STATUSES | {"ARCHIVED", "DRAFT"}
+REVERSIBLE_VALUES = {"variant_price", "product_status", "publication"}
 DISCOUNT_TYPES = {
     "DiscountAutomaticBasic": ("DiscountAutomaticNode", "discountAutomaticDeactivate"),
     "DiscountAutomaticBxgy": ("DiscountAutomaticNode", "discountAutomaticDeactivate"),
@@ -94,6 +96,18 @@ def mutation(action, payload, key):
         if type(payload["catalog_cost_confirmation"]) is not bool:
             raise ValueError("Invalid Shopify cost confirmation")
         fields = fields - {"catalog_cost_confirmation"}
+    if action in REVERSIBLE_VALUES and "undo_expected" in fields:
+        expected = payload["undo_expected"]
+        if action == "variant_price":
+            money(expected)
+        elif action == "product_status" and expected not in PRODUCT_STATUSES:
+            raise ValueError("Invalid previous product status")
+        elif action == "publication" and type(expected) is not bool:
+            raise ValueError("Invalid previous publication state")
+        local = payload.get("undo_local")
+        if type(local) is not (int if action == "variant_price" else bool):
+            raise ValueError("Invalid local undo guard")
+        fields = fields - {"undo_expected", "undo_local"}
     if action not in WRITE_FIELDS or fields != WRITE_FIELDS[action]:
         raise ValueError("Invalid Shopify write fields")
     if action == "discount_disable":
@@ -157,7 +171,7 @@ def mutation(action, payload, key):
         )
     if action == "product_status":
         status = payload["value"]
-        if status not in SELLABLE_STATUSES | {"ARCHIVED", "DRAFT"}:
+        if status not in PRODUCT_STATUSES:
             raise ValueError("Invalid product status")
         return (
             PRODUCT_UPDATE,

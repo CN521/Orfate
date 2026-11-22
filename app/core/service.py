@@ -13,6 +13,14 @@ from sqlalchemy.engine import Engine
 
 from app.core.crypto import Envelope
 from app.core.logging import audit_value
+from app.shopify.reversal import (
+    linked_scope,
+    plan_reversal,
+    protect_local_values,
+    retained_record,
+    reverse_movements,
+    source_impacts,
+)
 
 AUDIT_TABLES = frozenset({"operations", "change_history"})
 SYSTEM_COLUMNS = frozenset({"id", "created_at", "updated_at", "version"})
@@ -25,6 +33,12 @@ QUANTITY_FIELDS = frozenset(
         "points_delta",
     }
 )
+UNDO_LOCK_ORDER = {
+    "purchase_orders": 0,
+    "purchase_order_lines": 1,
+    "products": 2,
+    "variants": 3,
+}
 
 
 class WriteConflict(Exception):
@@ -38,6 +52,31 @@ class WriteConflict(Exception):
 
 class ReasonRequired(ValueError):
     pass
+
+
+def undoable_kind(row):
+    return linked_scope(row) is not None or (
+        not row["type"].startswith(
+            (
+                "approval.",
+                "staff.",
+                "permission.",
+                "shopify.",
+                "catalog.price",
+                "catalog.publication",
+                "inventory.",
+            )
+        )
+        and row["type"]
+        not in {
+            "undo",
+            "emergency_stop",
+            "procurement.receive",
+            "intake.commit",
+            "library.tag",
+            "library.preset",
+        }
+    )
 
 
 @dataclass(frozen=True)
@@ -325,6 +364,8 @@ class ServiceLayer:
             conflicts = set()
             for row in rows:
                 for change in self._read_snapshot(row):
+                    if retained_record(row, change["table"]):
+                        continue
                     key = (change["table"], change["id"])
                     if key in latest and latest[key] != change.get("before_version"):
                         conflicts.add(key)
@@ -344,6 +385,20 @@ class ServiceLayer:
             for name, record_id in sorted(conflicts)
         ]
 
+    def undo_shopify_plan(self, operation_numbers: list[str]):
+        table = self.tables["operations"]
+        with self.engine.connect() as connection:
+            operations = (
+                connection.execute(
+                    select(table)
+                    .where(table.c.operation_no.in_(operation_numbers))
+                    .order_by(table.c.id)
+                )
+                .mappings()
+                .all()
+            )
+            return plan_reversal(connection, operations, self._read_snapshot)
+
     def undo(
         self,
         actor: Actor,
@@ -352,6 +407,7 @@ class ServiceLayer:
         operation_no: str | None = None,
         batch_no: str | None = None,
         can_edit: Callable[[Actor, str], bool] = lambda _actor, _table: False,
+        authorize_linked: Callable[[WriteUnit, str], None] | None = None,
     ) -> list[dict]:
         if (operation_no is None) == (batch_no is None) or not reason.strip():
             raise ValueError("Select one operation or batch and supply a reason")
@@ -360,6 +416,11 @@ class ServiceLayer:
         operations = self.tables["operations"]
         with self.transaction(actor, "undo", reason=reason) as unit:
             connection = unit.connection
+            if authorize_linked is not None:
+                # Synchronize with the worker before inspecting or locking affected records.
+                from app.core.emergency import lock_emergency
+
+                lock_emergency(connection)
             if batch_no is not None:
                 connection.execute(
                     select(
@@ -390,35 +451,26 @@ class ServiceLayer:
                     or row["created_at"] < unit.now - self.retention
                 ):
                     raise ValueError("Operation cannot be undone")
-                if row["type"].startswith(
-                    (
-                        "approval.",
-                        "staff.",
-                        "permission.",
-                        "shopify.",
-                        "catalog.price",
-                        "catalog.publication",
-                        "inventory.",
-                    )
-                ) or row["type"] in {
-                    "undo",
-                    "emergency_stop",
-                    "staff.freeze",
-                    "procurement.receive",
-                    "intake.commit",
-                    "library.tag",
-                    "library.preset",
-                }:
+                if not undoable_kind(row):
                     raise ValueError(
                         "This operation must be changed through its own workflow"
                     )
+                scope = linked_scope(row)
+                if scope:
+                    if authorize_linked is None:
+                        raise PermissionError(
+                            "Linked undo requires current module edit permission"
+                        )
+                    authorize_linked(unit, scope)
                 own = (row["actor_type"], row["actor_id"]) == (
                     actor.kind,
                     actor.record_id,
                 )
                 for snapshot in self._read_snapshot(row):
                     name = snapshot["table"]
-                    if not own and not can_edit(actor, name):
+                    if retained_record(row, name):
+                        continue
+                    if not scope and not own and not can_edit(actor, name):
                         raise PermissionError("Module edit permission is required")
                     key = (name, snapshot["id"])
                     chains.setdefault(key, []).append(snapshot)
@@ -428,11 +480,18 @@ class ServiceLayer:
                         and snapshot["before"] is None
                     ):
                         derived.add(key)
-                unit.external_impacts.extend(row["external_impacts"] or [])
-            if not chains:
-                raise ValueError("Operation has no reversible records")
-
-            for (name, record_id), changes in sorted(chains.items()):
+                linked = source_impacts(row) if scope else []
+                unit.external_impacts.extend(
+                    impact
+                    for impact in row["external_impacts"] or []
+                    if impact not in linked
+                )
+            restorations = []
+            lock_order = sorted(
+                chains, key=lambda key: (UNDO_LOCK_ORDER.get(key[0], 4), *key)
+            )
+            for name, record_id in lock_order:
+                changes = chains[name, record_id]
                 table = self.tables[name]
                 current = unit.record(table, record_id, lock=True)
                 expected = changes[-1]["after_version"]
@@ -459,9 +518,32 @@ class ServiceLayer:
                     restored = {}
                     for change in reversed(changes):
                         restored.update(_restore_values(table, change["before"]))
+                restorations.append((table, current, restored))
+
+            steps = plan_reversal(connection, rows, self._read_snapshot)
+            if not chains and not steps:
+                raise ValueError("Operation has no reversible records")
+            for table, current, restored in restorations:
                 unit._change(table, current, restored)
 
+            reversal = None
+            if steps:
+                from app.shopify.outbox import enqueue
+
+                key = f"undo-{unit.operation_no}"
+                protect_local_values(connection, steps)
+                state = enqueue(connection, key, steps)
+                reverse_movements(unit, rows, key)
+                reversal = {
+                    "kind": "shopify_reversal",
+                    "batch_key": key,
+                    "status": state,
+                }
+                unit.external_impacts.append(reversal)
             for row in rows:
+                external = row["external_impacts"] or []
+                if reversal and linked_scope(row):
+                    external = [*external, reversal]
                 connection.execute(
                     update(operations)
                     .where(operations.c.id == row["id"])
@@ -469,6 +551,7 @@ class ServiceLayer:
                         status="undone",
                         version=operations.c.version + 1,
                         updated_at=unit.now,
+                        external_impacts=external,
                     )
                 )
                 unit._write_history(

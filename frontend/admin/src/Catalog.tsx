@@ -35,8 +35,9 @@ const cash = (amount?: number | null, currency = "USD") => amount == null ? "—
 const visible = (value: unknown) => value == null ? "—" : typeof value === "boolean" ? (value ? "是" : "否") : String(value);
 const imageUrl = (url?: string) => url?.startsWith("https://cdn.shopify.com/") ? url : undefined;
 
-export function CatalogPanel({revision, onAction, onComposition}: {
+export function CatalogPanel({revision, onAction, onComposition, onOperation}: {
   revision: number; onAction: (action: GovernanceAction) => void; onComposition?: (productId: number) => void;
+  onOperation: (operation: string) => void;
 }) {
   const [catalog, setCatalog] = useState<Catalog>();
   const [productId, setProductId] = useState<number>();
@@ -209,7 +210,8 @@ export function CatalogPanel({revision, onAction, onComposition}: {
           description="销售数据随订单镜像接入，促销随促销模块接入。" /></Card>
         <Card size="small" title="变更历史">
           <List dataSource={product.history} locale={{emptyText: "暂无变更记录。"}} renderItem={row => <List.Item>
-            <List.Item.Meta title={`${fieldNames[row.field_name] ?? row.field_name} · ${row.operation_no}`}
+            <List.Item.Meta title={<Space wrap>{fieldNames[row.field_name] ?? row.field_name}
+              {product.can_write && <Button size="small" type="link" onClick={() => onOperation(row.operation_no)}>查看操作</Button>}</Space>}
               description={<Space wrap><LocalTime date={row.occurred_at} />{visible(row.old_value)} → {visible(row.new_value)}{row.reason}</Space>} />
           </List.Item>} />
         </Card>

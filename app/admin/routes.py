@@ -20,6 +20,7 @@ from app.core.config import celery_broker_url
 from app.core.emergency import EmergencyStop
 from app.core.errors import ApiError
 from app.core.service import Actor, WriteConflict
+from app.shopify.reversal import ReversalConflict
 
 router = APIRouter(prefix="/admin/v1")
 Auth = Annotated[AdminAuth, Depends(get_auth)]
@@ -193,18 +194,26 @@ def undo(
     if not preview["reversible"]:
         raise ApiError("operation_conflict")
     service = action_service(request, auth, user, body)
+    from app.admin.procurement_routes import verify_operator
+
     try:
-        service.undo(
+        impacts = service.undo(
             Actor("staff", user["id"]),
             reason=body.reason,
             operation_no=operation_no if not preview["batch_no"] else None,
             batch_no=preview["batch_no"],
+            authorize_linked=lambda unit, scope: verify_operator(unit, user, scope),
         )
+    except ReversalConflict as error:
+        raise ApiError("operation_conflict", {"message": str(error)}) from error
     except (LookupError, ValueError, WriteConflict) as error:
         raise ApiError("operation_conflict") from error
     except PermissionError as error:
         raise ApiError("forbidden") from error
-    return {"undone": True}
+    reversal = next(
+        (impact for impact in impacts if impact.get("kind") == "shopify_reversal"), None
+    )
+    return {"undone": True, "sync_status": "pending"} if reversal else {"undone": True}
 
 
 @router.post("/alerts/{alert_id}/resolve", dependencies=WRITE)

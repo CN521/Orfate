@@ -23,6 +23,13 @@ const CompositionPanel = lazy(() => import("./Composition").then(({ CompositionP
 const CatalogPanel = lazy(() => import("./Catalog").then(({ CatalogPanel }) => ({default: CatalogPanel})));
 const InventoryPanel = lazy(() => import("./Inventory").then(({ InventoryPanel }) => ({default: InventoryPanel})));
 const PiecesPanel = lazy(() => import("./Pieces").then(({ PiecesPanel }) => ({default: PiecesPanel})));
+const reversalNames: Record<string, string> = {
+  variant_price: "规格价格", product_status: "商品状态", publication: "发布渠道", inventory_adjust: "可售量调整",
+};
+const reversalStatuses: Record<string, string> = {ACTIVE: "有效", DRAFT: "草稿", UNLISTED: "仅直达链接", ARCHIVED: "已归档"};
+const reversalValue = (value: string | number | boolean) => typeof value === "boolean" ?
+  (value ? "已发布" : "未发布") : typeof value === "number" && value > 0 ? `+${value}` :
+    reversalStatuses[String(value)] ?? String(value);
 const ShopifySync = lazy(() => import("./ShopifySync").then(({ ShopifySync }) => ({default: ShopifySync})));
 
 function Login({ onSuccess, initialError }: { onSuccess: () => void; initialError: string }) {
@@ -148,7 +155,11 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
 
   async function preview(number: string) {
     try {
-      setOperation({ number, preview: await api<UndoPreview>(`/operations/${encodeURIComponent(number)}`) });
+      const result = await api<UndoPreview>(`/operations/${encodeURIComponent(number)}`);
+      setOperation({number, preview: {...result,
+        shopify_reversal: result.shopify_reversal ?? [],
+        shopify_sync: result.shopify_sync ?? [],
+      }});
     } catch (failure) {
       handleError(failure);
     }
@@ -201,7 +212,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
       }
     } catch (failure) {
       setChallenge(undefined);
-      setActionError(["/products/", "/inventory/", "/pieces/"].some(prefix => action.path.startsWith(prefix)) ? catalogErrorText(failure) : errorText(failure));
+      setActionError(["/products/", "/inventory/", "/pieces/", "/operations/"].some(prefix => action.path.startsWith(prefix)) ? catalogErrorText(failure) : errorText(failure));
     } finally {
       setBusy(false);
     }
@@ -291,12 +302,12 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
                   onAction={openAction} initialPending={compositionPending} initialProductId={compositionProduct} />
               </Suspense>
             : page === "products"
-            ? <Suspense fallback={<Spin />}><CatalogPanel revision={revision} onAction={openAction}
+            ? <Suspense fallback={<Spin />}><CatalogPanel revision={revision} onAction={openAction} onOperation={preview}
                 onComposition={data.modules.includes("composition") ? (id) => {
                   setCompositionPending(false); setCompositionProduct(id); setPage("composition");
                 } : undefined} /></Suspense>
             : page === "inventory"
-            ? <Suspense fallback={<Spin />}><InventoryPanel revision={revision} onAction={openAction} /></Suspense>
+            ? <Suspense fallback={<Spin />}><InventoryPanel revision={revision} onAction={openAction} onOperation={preview} /></Suspense>
             : page === "pieces"
             ? <Suspense fallback={<Spin />}><PiecesPanel revision={revision} onAction={openAction} /></Suspense>
             : page === "system"
@@ -352,21 +363,39 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
         </List.Item>} />}
     </Drawer>
     <Modal title={operation?.preview.reversible ? "撤销预览" : "操作详情"} open={!!operation}
-      onCancel={() => setOperation(undefined)} footer={operation?.preview.reversible ? [
-        <Button key="undo" danger onClick={() => openAction({
+      onCancel={() => setOperation(undefined)} footer={operation ? [
+        <Button key="refresh" onClick={() => void preview(operation.number)}>刷新</Button>,
+        ...(operation.preview.reversible ? [<Button key="undo" danger onClick={() => openAction({
           title: operation.preview.batch_no ? "确认整批撤销" : "确认撤销",
           path: `/operations/${encodeURIComponent(operation.number)}/undo`, danger: true,
-        })}>继续撤销</Button>,
+          preview: operation.preview.shopify_reversal.length ? "撤销会恢复本地记录，并将 Shopify 反向写入排入队列。" : undefined,
+        })}>继续撤销</Button>] : []),
       ] : null}>
       {operation && <Space direction="vertical" className="full-width">
         {operation.preview.batch_no && <BatchPreview targets={Array.from(new Set(
           operation.preview.changes.map((change) => `${change.table_name} #${change.record_id}`),
         )).map((label) => ({ key: label, label }))}
-          shopify="已完成的外部操作需单独处理。" approval="需要重新验证身份" />}
+          shopify={operation.preview.shopify_reversal.length ? "将排队写入反向变更。" : "详见下方影响清单。"} approval="需要重新验证身份" />}
         {operation.preview.conflicts.length > 0 && <Alert type="error" message="记录已变更，无法撤销。"
           description={operation.preview.conflicts.map((entry) => `${entry.table} #${entry.record_id}`).join("、")} />}
         {operation.preview.external_impacts.length > 0 && <Alert type="warning" message="无法撤回的外部影响"
           description={operation.preview.external_impacts.map((impact) => JSON.stringify(impact)).join("、")} />}
+        {operation.preview.undo_blocked && <Alert type="warning" message={operation.preview.undo_blocked} />}
+        {operation.preview.shopify_reversal.length > 0 && <List header="Shopify 将写入" size="small"
+          dataSource={operation.preview.shopify_reversal} renderItem={step => <List.Item>
+            <Space wrap><Text>{reversalNames[step.action] ?? step.action}</Text><Text type="secondary">{step.target}</Text>
+              <Text strong>{reversalValue(step.value)}</Text></Space>
+          </List.Item>} />}
+        {operation.preview.shopify_sync.length > 0 && (() => {
+          const rows = operation.preview.shopify_sync;
+          const failure = rows.find(row => row.status === "failed" || row.status === "blocked");
+          if (failure) return <Alert type="error" message="Shopify 撤销同步失败"
+            description={failure.failure === "shopify_reversal_conflict" ? "Shopify 当前值已变化，请核对后处理。" :
+              failure.failure === "shopify_reversal_local_conflict" ? "本地已发起新的变更，请核对后处理。" : failure.failure} />;
+          if (rows.every(row => row.status === "written")) return <Alert type="success" message="Shopify 已完成反向写入" />;
+          return <Alert type="info" message={rows.some(row => row.batch_status === "held") ?
+            "Shopify 反向写入等待批次确认" : "Shopify 反向写入正在排队"} />;
+        })()}
         <Changes changes={operation.preview.changes} undo={operation.preview.reversible} />
       </Space>}
     </Modal>
