@@ -10,7 +10,7 @@ from pathlib import Path
 
 VENDOR = Path(__file__).resolve().parents[2] / "vendor"
 ENGINE_VERSION = "1.3.0"
-PRODUCT_VERSION = "1.1.1"
+PRODUCT_VERSION = "1.1.2"
 ENGINE_NAME = f"Orfate_五行需求引擎_参考代码_v{ENGINE_VERSION}"
 PRODUCT_NAME = f"Orfate_产品构成_参考代码_v{PRODUCT_VERSION}"
 COLOR_PARAMS = ("color_params_v1.json", "cam16_regions_v3.json", "kfit_v1.json")

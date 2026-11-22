@@ -140,7 +140,7 @@ def test_public_projection_omits_internal_reading_fields_and_scores():
 def test_color_adapter_reuses_reference_and_converts_only_keys():
     sample = [[20.1, 21.2, 22.3]]
     result = calculate_color(sample, ["red"])
-    assert result["code_version"] == "1.1.1"
+    assert result["code_version"] == "1.1.2"
     assert set(result["composition"]) == set(SIMPLE)
     assert sum(result["composition"].values()) == pytest.approx(100)
     assert result["layers"][0]["color"] == "red"
@@ -151,7 +151,7 @@ def test_color_adapter_reuses_reference_and_converts_only_keys():
 
 
 def test_swatch_spot_check_threshold_is_independent_of_color_calculation():
-    # Colour specification v1.4.2 §VI. A spot check advises without altering the swatch.
+    # Colour specification v1.4.3 §VI. A spot check advises without altering the swatch.
     original = [[20.1, 21.2, 22.3]]
     check = [[40.2, 42.4, 44.6]]
     before = calculate_color(original, ["red"])

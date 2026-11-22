@@ -1,4 +1,4 @@
-"""产品构成（产品构成规范 v1.1.2）
+"""产品构成（产品构成规范 v1.1.3）
 
 四个库：色号库、标签库、配件库、预设库；产品 = 部件（配件＋占比＋计入＋维度比例＋颜色截断）
 ＋ 方向定义（可选）＋ 产品层截断（可选）。全部为线性加权平均，不做相生相克。
@@ -251,7 +251,7 @@ def bill_of_materials(product, material_map=None):
     """用料清单：[{component, material, quantity}]，同一配件、同一物料合并数量，按首次出现的顺序。
     "不计入"的部件（include = False）也在清单里——它不参与构成计算，但实物上仍然用到。
     未填 material 或 quantity 的部件照样列出（值为 None），并在 issues 中提示。
-    本期不计算成本（产品构成规范 v1.1.2 第十三节）：进价、用料清单、成品批次的生产成本只记录，不在本代码内。"""
+    本期不计算成本（产品构成规范 v1.1.3 第十三节）：进价、用料清单、成品批次的生产成本只记录，不在本代码内。"""
     items, idx, issues = [], {}, []
     for i, p in enumerate(product["parts"]):
         if p.get("component") is None:

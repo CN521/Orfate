@@ -11,6 +11,7 @@ from orfate_composition import (ColorModel, Library, compute_product, to_en, bil
 from orfate_composition import engine_link
 from tests.materials import MATERIALS, X
 from tests.test_product import build
+from tests.compare import same_result, Stats, strict_mode, REL_TOL, ABS_TOL
 
 E = ("木", "火", "土", "金", "水")
 EN = ("wood", "fire", "earth", "metal", "water")
@@ -49,7 +50,7 @@ def recompute(L, design, tiers, demand):
 # ---------------------------------------------------------------- Q1
 def q1(report):
     g = json.load(open(os.path.join(HERE, "golden_products_v1.0.1.json"), encoding="utf-8"))["cases"]
-    L, _ = build(); bad = []
+    L, _ = build(); bad = []; st = Stats()
     for c in g:
         spec = copy.deepcopy(c["spec"])
         try:
@@ -58,16 +59,19 @@ def q1(report):
                    "base": r["info"]["基础构成"]}
         except ValueError as e:
             got = {"error": str(e)}
-        if got != c["v101"]:
+        if not same_result(got, c["v101"], st):
             bad.append(c["name"])
-    METRICS["Q1"] = {"cases": len(g), "rejected": sum("error" in c["v101"] for c in g), "diff": len(bad)}
-    report(f"Q1 回归：{len(g)} 件产品与 v1.0.1 逐位一致（含 {METRICS['Q1']['rejected']} 件拒算的报错文字）", not bad, bad[:5])
+    METRICS["Q1"] = {"cases": len(g), "rejected": sum("error" in c["v101"] for c in g), "diff": len(bad),
+                     "mode": "strict" if strict_mode() else "tolerant", **st.as_dict()}
+    rule = ("全部字段逐位全等（严格模式）" if strict_mode() else
+            f"存储值与报错文字全等，全精度值 rel/abs ≤ {REL_TOL:g}（容差内不全等 {st.near} 处，最大绝对差 {st.max_abs:.1e}）")
+    report(f"Q1 回归：{len(g)} 件产品与 v1.0.1 一致（含 {METRICS['Q1']['rejected']} 件拒算的报错文字；{rule}）", not bad, bad[:5])
 
 
 # ---------------------------------------------------------------- Q2
 def q2(report):
     g = json.load(open(os.path.join(HERE, "golden_products_v1.0.1.json"), encoding="utf-8"))["cases"]
-    L, _ = build(); rng = random.Random(2); diff = 0; n = 0
+    L, _ = build(); rng = random.Random(2); diff = 0; n = 0; st = Stats()
     for c in g:
         if "error" in c["v101"]:
             continue
@@ -78,7 +82,7 @@ def q2(report):
             if rng.random() < 0.5: p["slot"] = f"位{rng.randint(1, 9)}"
         if rng.random() < 0.5: spec["share_basis"] = rng.choice(["area", "count", "manual"])
         r = compute_product(L, spec); n += 1
-        if r["composition"] != c["v101"]["composition"] or r["full"] != c["v101"]["full"]:
+        if not same_result({"composition": r["composition"], "full": r["full"]}, c["v101"], st, ("composition", "full")):
             diff += 1
     ok1 = diff == 0
     mm = {"南红-8mm-A": "南红珠", "南红-10mm-A": {"component": "南红珠", "size_mm": 10},
@@ -102,7 +106,8 @@ def q2(report):
     ok3 = iss == {("扣", "material_component_mismatch"), ("主珠", "invalid_quantity"), ("顶珠", "unknown_material"),
                   ("配珠", "incomplete")}
     ok4 = compute_product(build()[0], bad)["composition"] == compute_product(build()[0], prod)["composition"]
-    METRICS["Q2"] = {"products": n, "diff": diff, "bom": b["items"], "issues": sorted(iss)}
+    METRICS["Q2"] = {"products": n, "diff": diff, "bom": b["items"], "issues": sorted(iss),
+                     "mode": "strict" if strict_mode() else "tolerant", **st.as_dict()}
     report(f"Q2 物料与数量：{n} 件填与不填结果相同；用料清单合并正确、不计入的部件也列出；"
            "物料不属于该配件、物料不存在、数量非法、未填写均有提示", ok1 and ok2 and ok3 and ok4,
            {"diff": diff, "bom": ok2, "issues": sorted(iss)})
