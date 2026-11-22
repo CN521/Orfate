@@ -1,3 +1,30 @@
+from pathlib import Path
+
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.admin.routes import router
 from app.core.http import create_api
 
 app = create_api()
+app.include_router(router)
+
+
+@app.middleware("http")
+async def protect_admin_responses(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/admin/v1/"):
+        response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+dist = Path(__file__).resolve().parents[2] / "frontend" / "admin" / "dist"
+if dist.is_dir():
+    app.mount("/assets", StaticFiles(directory=dist / "assets"))
+
+    @app.get("/")
+    def workspace_index():
+        return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})

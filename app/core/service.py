@@ -313,6 +313,37 @@ class ServiceLayer:
             )
         )
 
+    def undo_conflicts(self, operation_numbers: list[str]) -> list[dict]:
+        operations = self.tables["operations"]
+        with self.engine.connect() as connection:
+            rows = connection.execute(
+                select(operations)
+                .where(operations.c.operation_no.in_(operation_numbers))
+                .order_by(operations.c.id)
+            ).mappings()
+            latest = {}
+            conflicts = set()
+            for row in rows:
+                for change in self._read_snapshot(row):
+                    key = (change["table"], change["id"])
+                    if key in latest and latest[key] != change.get("before_version"):
+                        conflicts.add(key)
+                    latest[key] = change["after_version"]
+            for (name, record_id), expected in latest.items():
+                if name not in self.tables:
+                    conflicts.add((name, record_id))
+                    continue
+                table = self.tables[name]
+                current = connection.scalar(
+                    select(table.c.version).where(table.c.id == record_id)
+                )
+                if current != expected:
+                    conflicts.add((name, record_id))
+        return [
+            {"table": name, "record_id": record_id}
+            for name, record_id in sorted(conflicts)
+        ]
+
     def undo(
         self,
         actor: Actor,

@@ -7,7 +7,7 @@ def test_initial_schema(database):
     with psycopg.connect(database, user="postgres") as connection:
         assert connection.execute(
             "SELECT version_num FROM alembic_version"
-        ).fetchone() == ("0002",)
+        ).fetchone() == ("0003",)
         rows = connection.execute(
             """
             SELECT t.table_name, count(*) FILTER (
@@ -16,6 +16,11 @@ def test_initial_schema(database):
             FROM information_schema.tables t
             JOIN information_schema.columns c USING (table_schema, table_name)
             WHERE t.table_schema = 'public' AND t.table_name <> 'alembic_version'
+              AND t.table_type = 'BASE TABLE'
+              AND t.table_name NOT IN (
+                'admin_credentials', 'admin_passkeys', 'admin_devices',
+                'admin_sessions', 'admin_challenges'
+              )
             GROUP BY t.table_name
             """
         ).fetchall()
@@ -49,6 +54,7 @@ def test_roles_are_least_privilege(database):
             "SELECT production_cost_minor FROM product_batches",
             "SELECT name FROM suppliers",
             "SELECT id FROM staff",
+            "SELECT password_hash FROM admin_credentials",
             "SELECT id FROM change_history",
             "SELECT id FROM access_log",
             "SELECT value FROM settings",

@@ -1,0 +1,368 @@
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Alert, App, Badge, Button, Card, ConfigProvider, Drawer, Empty, Form, Input,
+  Layout, List, Menu, Modal, Select, Space, Spin, Tag, Typography,
+} from "antd";
+import zhCN from "antd/locale/zh_CN";
+import {
+  ApiError, api, type Challenge, type SearchResult, type UndoPreview, type User, type Workspace,
+} from "./api";
+import { Factor } from "./Factor";
+import { BatchPreview, Changes, LocalTime } from "./interactions";
+import { errorText, modules, severity } from "./messages";
+import "antd/dist/reset.css";
+import "./styles.css";
+
+const { Title, Text } = Typography;
+
+function Login({ onSuccess, initialError }: { onSuccess: () => void; initialError: string }) {
+  const [challenge, setChallenge] = useState<Challenge>();
+  const [error, setError] = useState(initialError);
+  const [busy, setBusy] = useState(false);
+
+  async function login(values: object) {
+    setBusy(true);
+    setError("");
+    try {
+      setChallenge(await api<Challenge>("/auth/login", values));
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <main className="login">
+    <Card className="login-card">
+      <Text className="wordmark">Orfate</Text>
+      <Title level={2}>{challenge ? "两步验证" : "管理工具登录"}</Title>
+      {error && <Alert type="error" showIcon message={error} className="form-alert" />}
+      {challenge
+        ? <Factor challenge={challenge} onSuccess={onSuccess} onBack={() => setChallenge(undefined)} />
+        : <Form layout="vertical" requiredMark={false} onFinish={login} initialValues={{ preferred: "totp" }}>
+          <Form.Item label="账号" name="account" rules={[{ required: true }]}>
+            <Input autoComplete="username" autoFocus maxLength={254} />
+          </Form.Item>
+          <Form.Item label="密码" name="password" rules={[{ required: true }]}>
+            <Input.Password autoComplete="current-password" maxLength={1024} />
+          </Form.Item>
+          <Form.Item label="首次登录验证方式" name="preferred" extra="超级管理员使用通行密钥。">
+            <Select options={[{ value: "totp", label: "验证器应用" }, { value: "webauthn", label: "通行密钥" }]} />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" loading={busy} block>继续</Button>
+        </Form>}
+    </Card>
+  </main>;
+}
+
+type Panel = "alerts" | "approvals" | "operations" | "search" | "backups";
+type Action = { title: string; path: string; danger?: boolean };
+
+const pendingSources = [
+  ["composition", "待录构成的作品"],
+  ["orders", "待发货子订单"],
+  ["custom_orders", "定制工单待办"],
+  ["aftersales", "售后待审核"],
+  ["inventory", "低于预警线的库存"],
+];
+
+function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void }) {
+  const { message } = App.useApp();
+  const [data, setData] = useState<Workspace>();
+  const [page, setPage] = useState("home");
+  const [collapsed, setCollapsed] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [panel, setPanel] = useState<Panel>();
+  const [matches, setMatches] = useState<SearchResult[]>([]);
+  const [term, setTerm] = useState("");
+  const [operation, setOperation] = useState<{ number: string; preview: UndoPreview }>();
+  const [action, setAction] = useState<Action>();
+  const [reason, setReason] = useState("");
+  const [challenge, setChallenge] = useState<Challenge>();
+  const [busy, setBusy] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState("");
+  const [actionError, setActionError] = useState("");
+
+  function handleError(failure: unknown) {
+    if (failure instanceof ApiError && failure.code === "login_required") {
+      onLogout();
+    } else {
+      void message.error(errorText(failure));
+    }
+  }
+
+  async function load(passive = false) {
+    try {
+      setData(await api<Workspace>(passive ? "/workspace?passive=true" : "/workspace"));
+      setWorkspaceError("");
+    } catch (failure) {
+      setWorkspaceError(errorText(failure));
+      if (failure instanceof ApiError && failure.code === "login_required") onLogout();
+    }
+  }
+
+  useEffect(() => {
+    void load();
+    const refresh = () => {
+      if (document.visibilityState === "visible") void load(true);
+    };
+    const timer = window.setInterval(refresh, 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+
+  async function logout() {
+    try {
+      await api("/auth/logout", {});
+      onLogout();
+    } catch (failure) {
+      handleError(failure);
+    }
+  }
+
+  async function search(query: string) {
+    if (!query.trim()) return;
+    try {
+      setMatches(await api<SearchResult[]>("/search", { term: query.trim() }));
+      setTerm("");
+      setPanel("search");
+    } catch (failure) {
+      handleError(failure);
+    }
+  }
+
+  async function preview(number: string) {
+    try {
+      setOperation({ number, preview: await api<UndoPreview>(`/operations/${encodeURIComponent(number)}`) });
+    } catch (failure) {
+      handleError(failure);
+    }
+  }
+
+  function openAction(next: Action) {
+    setReason("");
+    setChallenge(undefined);
+    setActionError("");
+    setAction(next);
+  }
+
+  async function beginAction() {
+    if (!reason.trim()) {
+      setActionError("请填写原因。");
+      return;
+    }
+    setBusy(true);
+    setActionError("");
+    try {
+      setChallenge(await api<Challenge>("/auth/reauth", {}));
+    } catch (failure) {
+      setActionError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyAction(reauthentication?: string) {
+    if (!action || !reauthentication) return;
+    setBusy(true);
+    try {
+      const result = await api<{ cache_synced?: boolean }>(action.path, { reason: reason.trim(), reauthentication });
+      setAction(undefined);
+      setOperation(undefined);
+      await load();
+      if (result.cache_synced === false) {
+        void message.warning("紧急停止已生效，Redis 状态同步失败。");
+      } else {
+        void message.success("操作已完成。");
+      }
+    } catch (failure) {
+      setChallenge(undefined);
+      setActionError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const navigation = <Menu mode="inline" selectedKeys={[page]} onClick={({ key }) => {
+    setPage(key);
+    setMenu(false);
+  }} items={[
+    { key: "home", label: "首页" },
+    ...(data?.modules ?? []).map((key) => ({ key, label: modules[key] })),
+  ]} />;
+  const panelTitles: Record<Panel, string> = {
+    alerts: "通知中心", approvals: "待我审批", operations: "最近操作", search: "搜索结果", backups: "镜像与备份状态",
+  };
+  const maySeeSystem = data?.modules.includes("system");
+
+  return <Layout className="workspace">
+    <Layout.Header className="workspace-header">
+      <Button className="mobile-menu" onClick={() => setMenu(true)}>菜单</Button>
+      <Button className="desktop-menu" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>
+        {collapsed ? "展开导航" : "折叠导航"}
+      </Button>
+      <Text className="wordmark">Orfate</Text>
+      <Input.Search
+        className="search" placeholder="输入订单号、作品编号或 SKU" aria-label="全局搜索"
+        value={term} maxLength={120} onChange={(event) => setTerm(event.target.value)} onSearch={(query) => void search(query)}
+      />
+      {maySeeSystem && <Badge count={data?.alerts.length} offset={[-6, 0]}>
+        <Button aria-label="通知中心" onClick={() => setPanel("alerts")}><span aria-hidden>♢</span> 通知</Button>
+      </Badge>}
+      <Button onClick={() => setPanel("operations")}>最近操作</Button>
+      <Badge count={data?.approvals.length} offset={[-6, 0]}>
+        <Button onClick={() => setPanel("approvals")}>待我审批</Button>
+      </Badge>
+      {data?.can_stop && <Button danger type="primary" disabled={data.stopped}
+        onClick={() => openAction({ title: "确认一键紧急停止", path: "/emergency-stop", danger: true })}>
+        一键紧急停止
+      </Button>}
+      <Text ellipsis className="account">{user.account}</Text>
+      <Button type="text" onClick={() => void logout()}>退出</Button>
+    </Layout.Header>
+    {data?.stopped && <Alert banner showIcon type="error" message="紧急停止中：促销、自动化、向 Shopify 写入均已暂停" />}
+    <Layout>
+      {!collapsed && <Layout.Sider width={220} theme="light" className="workspace-sider">{navigation}</Layout.Sider>}
+      <Drawer title="管理模块" placement="left" open={menu} onClose={() => setMenu(false)} width={265}>
+        {navigation}
+      </Drawer>
+      <Layout.Content className="workspace-content">
+        {workspaceError && <Alert showIcon type="error" message={workspaceError}
+          action={<Button size="small" onClick={() => void load()}>重新加载</Button>} />}
+        {!data && !workspaceError && <Spin />}
+        {data && page === "home" && <>
+          <Title level={2}>今天要处理的事</Title>
+          <div className="cards">
+            <Summary title="待我审批" value={data.approvals.length} onClick={() => setPanel("approvals")} />
+            {maySeeSystem && <Summary title="告警" value={data.alerts.length} onClick={() => setPanel("alerts")} />}
+            {pendingSources.filter(([key]) => data.modules.includes(key)).map(([key, title]) =>
+              <Summary key={key} title={title} value="待接入" onClick={() => setPage(key)} />)}
+            {maySeeSystem && <Summary title="镜像与备份状态"
+              value={Object.keys(data.backups).length ? "查看状态" : "暂无备份记录"} onClick={() => setPanel("backups")} />}
+          </div>
+        </>}
+        {data && page !== "home" && data.modules.includes(page) && <>
+          <Title level={2}>{modules[page]}</Title>
+          {page === "system"
+            ? <Space>
+                <Button onClick={() => setPanel("alerts")}>查看告警</Button>
+                <Button onClick={() => setPanel("backups")}>查看备份</Button>
+              </Space>
+            : <Empty description="该模块将在对应实施阶段开放。" />}
+        </>}
+      </Layout.Content>
+    </Layout>
+    <Drawer title={panel && panelTitles[panel]} open={!!panel} onClose={() => setPanel(undefined)} width={520} rootClassName="responsive-drawer">
+      {panel === "alerts" && <List dataSource={data?.alerts ?? []} locale={{ emptyText: "没有待处理告警。" }}
+        renderItem={(alert) => <List.Item actions={data?.can_resolve_alert ? [
+          <Button key="resolve" type="link" onClick={() => openAction({ title: "处理告警", path: `/alerts/${alert.id}/resolve` })}>标为已处理</Button>,
+        ] : undefined}>
+          <List.Item.Meta title={<Space><Tag color={alert.severity === "urgent" ? "error" : alert.severity === "important" ? "warning" : "default"}>
+            {severity[alert.severity] ?? alert.severity}
+          </Tag>{alert.content}</Space>} description={<LocalTime date={alert.created_at} />} />
+        </List.Item>} />}
+      {panel === "approvals" && <List dataSource={data?.approvals ?? []} locale={{ emptyText: "没有待你审批的申请。" }}
+        renderItem={(approval) => <List.Item>
+          <List.Item.Meta title={`#${approval.id} · ${approval.operation_key}`} description={<LocalTime date={approval.created_at} />} />
+        </List.Item>} />}
+      {panel === "operations" && <List dataSource={data?.operations ?? []} locale={{ emptyText: "过去 30 天没有操作记录。" }}
+        renderItem={(item) => <List.Item actions={[
+          <Button key="preview" type="link" onClick={() => void preview(item.operation_no)}>{item.reversible ? "撤销预览" : "查看"}</Button>,
+        ]}>
+          <List.Item.Meta title={item.type}
+            description={<Space><LocalTime date={item.created_at} />{item.batch_no && <Tag>批次</Tag>}</Space>} />
+        </List.Item>} />}
+      {panel === "search" && <List dataSource={matches} locale={{ emptyText: "没有找到可查看的记录，请核对编号。" }}
+        renderItem={(match) => <List.Item><List.Item.Meta
+          title={"valid" in match ? (match.valid ? "随机码有效" : "随机码无效") : match.reference}
+          description={modules[match.module]} /></List.Item>} />}
+      {panel === "backups" && <List dataSource={Object.entries(data?.backups ?? {})}
+        locale={{ emptyText: "尚未收到备份任务状态。" }}
+        renderItem={([key, record]) => <List.Item>
+          <List.Item.Meta title={key === "backup_status" ? "数据库备份" : "媒体镜像"}
+            description={<Space wrap>
+              <Tag color={record.status === "ok" ? "success" : "error"}>{record.status === "ok" ? "成功" : "失败"}</Tag>
+              {record.last_success_at && <LocalTime date={record.last_success_at} />}
+              {record.bytes != null && <span>{record.bytes.toLocaleString()} 字节</span>}
+              {record.objects != null && <span>{record.objects} 个对象</span>}
+            </Space>} />
+        </List.Item>} />}
+    </Drawer>
+    <Modal title={operation?.preview.reversible ? "撤销预览" : "操作详情"} open={!!operation}
+      onCancel={() => setOperation(undefined)} footer={operation?.preview.reversible ? [
+        <Button key="undo" danger onClick={() => openAction({
+          title: operation.preview.batch_no ? "确认整批撤销" : "确认撤销",
+          path: `/operations/${encodeURIComponent(operation.number)}/undo`, danger: true,
+        })}>继续撤销</Button>,
+      ] : null}>
+      {operation && <Space direction="vertical" className="full-width">
+        {operation.preview.batch_no && <BatchPreview targets={Array.from(new Set(
+          operation.preview.changes.map((change) => `${change.table_name} #${change.record_id}`),
+        )).map((label) => ({ key: label, label }))}
+          shopify="已完成的外部操作需单独处理。" approval="需要重新验证身份" />}
+        {operation.preview.conflicts.length > 0 && <Alert type="error" message="记录已变更，无法撤销。"
+          description={operation.preview.conflicts.map((entry) => `${entry.table} #${entry.record_id}`).join("、")} />}
+        {operation.preview.external_impacts.length > 0 && <Alert type="warning" message="无法撤回的外部影响"
+          description={operation.preview.external_impacts.map((impact) => JSON.stringify(impact)).join("、")} />}
+        <Changes changes={operation.preview.changes} undo={operation.preview.reversible} />
+      </Space>}
+    </Modal>
+    <Modal title={action?.title} open={!!action} onCancel={() => setAction(undefined)} destroyOnHidden
+      closable={!busy} maskClosable={!busy} keyboard={!busy}
+      footer={challenge ? null : <Button type="primary" danger={action?.danger} loading={busy}
+        onClick={() => void beginAction()}>确认并验证身份</Button>}>
+      {actionError && <Alert type="error" showIcon message={actionError} className="form-alert" />}
+      {action?.path === "/emergency-stop" && <Alert type="warning" showIcon className="form-alert"
+        message="促销、自动化和向 Shopify 写入将暂停。" />}
+      {challenge
+        ? <Factor challenge={challenge} onSuccess={(receipt) => void applyAction(receipt)} onBack={() => setChallenge(undefined)} />
+        : <Form layout="vertical"><Form.Item label="原因" required>
+          <Input.TextArea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} rows={3} />
+        </Form.Item></Form>}
+    </Modal>
+  </Layout>;
+}
+
+function Summary({ title, value, onClick }: { title: string; value: number | string; onClick: () => void }) {
+  return <Button className="summary-card" onClick={onClick}>
+    <Text>{title}</Text>
+    <Text className={typeof value === "number" ? "summary-count" : "summary-status"}>{value}</Text>
+  </Button>;
+}
+
+function Admin() {
+  const [user, setUser] = useState<User>();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  async function session() {
+    try {
+      setUser(await api<User>("/auth/session"));
+      setError("");
+    } catch (failure) {
+      if (!(failure instanceof ApiError && failure.code === "login_required")) setError(errorText(failure));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void session(); }, []);
+  if (loading) return <main className="login"><Spin /></main>;
+  return user
+    ? <WorkspacePage user={user} onLogout={() => setUser(undefined)} />
+    : <Login initialError={error} onSuccess={() => void session()} />;
+}
+
+createRoot(document.getElementById("root")!).render(
+  <ConfigProvider locale={zhCN} theme={{ token: {
+    colorPrimary: "#2C2925", colorSuccess: "#4A6741", colorWarning: "#8B7355",
+    colorError: "#8B3A2A", colorInfo: "#1F2B35", borderRadius: 2, fontSize: 14,
+    fontFamily: 'system-ui, "Microsoft YaHei", sans-serif',
+  }, components: { Layout: { headerBg: "#fff", bodyBg: "#faf9f7", siderBg: "#fff" } } }}>
+    <App><Admin /></App>
+  </ConfigProvider>,
+);

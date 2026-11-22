@@ -30,6 +30,9 @@
 - PostgreSQL 的连接参数应指定 `sslmode=verify-full` 和 `sslrootcert=/etc/ssl/certs/orfate-rds.pem`。应用和备份镜像都包含 AWS 公开 CA 包。生产报告通过 `ReportingDbHost` 指向私有只读副本，使用 `role_readonly`。Redis 凭据按本环境注入，使用 TLS URI。配置或轮换凭据后重新启动使用该密钥的任务。[AWS RDS CA 包来源](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html) [ElastiCache TLS](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/in-transit-encryption.html)
 - 公网访问仅通过 `/proxy/v1/*` 和 `/webhooks/shopify`。`/healthz` 由容器和负载均衡器探测。店铺外部探测通过 Shopify 店铺的 App Proxy 公网地址访问 `/apps/orfate/v1/ping`。按环境绑定开发店或正式店，待相应业务阶段接入时再开启实际订阅。
 - 管理和录入使用内部 ALB 上不同的私有域名。Worker 和 beat 无入站端口，beat 更新配置同一时刻最多运行一个实例。[ECS Fargate 服务配置](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-ecs-service.html)
+- 管理任务分别传入 `AdminHost`、`AdminProxyCidrs`、`AdminSecretArn` 和应用主密钥 `AdminDataKeyArn`。代理参数只包含内部 ALB 所在专用子网的 CIDR，并保留 ALB 的追加模式。陌生地点告警使用来源 IPv4 /24 或 IPv6 /64 网段的带密钥摘要。专用网络可能让不同设备经同一出口访问，设备告警独立判断。[ALB 转发请求头](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/x-forwarded-headers.html)
+- 管理方以有授权的部署身份运行 `python -m tools.wrap_admin_data_key <KMS ARN>`。将命令输出的 JSON 字符串写入管理环境密钥项的 `ORFATE_ADMIN_SNAPSHOT_KEYS`。同一命令加 `--purpose hash` 生成独立的查找密钥，结果写入 `ORFATE_ADMIN_LOOKUP_KEY`。轮换快照数据密钥时追加新条目，更新 `active` 并保留历史密钥编号。管理运行身份只解包两类密钥，部署身份负责生成。其余管理配置包括 `ORFATE_ADMIN_DATABASE_URL`、`ORFATE_ADMIN_MFA_KEY` 和 `ORFATE_CELERY_BROKER_URL`。
+- 管理工具需要在测试环境用真实通行密钥、私有 ALB、KMS、Redis 和通知链路验收。登录安全告警目前写入管理工具，由超级管理员查看。
 
 ## 备份与告警
 
