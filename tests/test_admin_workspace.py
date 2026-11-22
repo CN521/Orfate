@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import os
+import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -18,7 +19,9 @@ from test_core_mechanisms import KeyRing, TestMaster
 
 from app.admin import app
 from app.admin.auth import SESSION_COOKIE, AdminAuth, AuthConfig, _totp, get_auth
+from app.admin.field_access import FIELD_GROUPS, project_fields
 from app.admin.search_keys import LookupKeys, classify
+from app.admin_system.governance import approval_service
 from app.core.crypto import Envelope, WrappedKey
 from app.core.emergency import STOP_CACHE_KEY
 from app.core.service import Actor, ServiceLayer
@@ -419,3 +422,223 @@ def test_sensitive_search_requires_field_access_and_hides_raw_values(
     assert client.post("/admin/v1/search", json={"term": piece_code}).json() == [
         {"module": "pieces", "kind": "piece_code", "valid": False}
     ]
+
+
+def test_field_groups_are_dropped_without_permissions_and_birth_remains_masked():
+    values = {name: "private" for group in FIELD_GROUPS.values() for name in group}
+    values.update({"id": 2, "email_enc": b"dummy"})
+    assert project_fields(values, fields=values, granted=set()) == {"id": 2}
+    for permission, fields in FIELD_GROUPS.items():
+        if permission == "field.birth":
+            continue
+        assert set(
+            project_fields(values, fields=values, granted={permission})
+        ) == fields | {"id"}
+    assert project_fields(
+        values,
+        fields=values,
+        granted={"field.birth"},
+        masked_birth={"birth_date": "****-03-01"},
+    ) == {"id": 2, "birth_date": "****-03-01"}
+
+
+def test_governance_two_person_rule_and_freeze_lifecycle(local_admin, monkeypatch):
+    port = os.environ.get("ORFATE_TEST_REDIS_PORT")
+    if not port:
+        pytest.skip("Approval integration requires PostgreSQL and Redis")
+    auth, times, client = local_admin
+    names = {"actions_placeholder"}
+    names = {
+        "staff",
+        "settings",
+        "alerts",
+        "approvals",
+        "approval_rules",
+        "staff_permissions",
+        "permission_templates",
+    }
+    master = TestMaster()
+    cipher = Envelope(master, KeyRing(master))
+    admin_engine = create_engine(
+        "postgresql+psycopg://", connect_args=conninfo_to_dict(auth.config.database_url)
+    )
+    worker_engine = create_engine(
+        "postgresql+psycopg://",
+        connect_args=conninfo_to_dict(auth.config.database_url, user="role_worker"),
+    )
+    service = ServiceLayer.from_database(admin_engine, cipher, names)
+    service.clock = auth.clock
+    worker = ServiceLayer.from_database(worker_engine, cipher, names)
+    worker.clock = auth.clock
+    monkeypatch.setattr(app.state, "admin_service", service, raising=False)
+    broker = f"redis://127.0.0.1:{int(port)}/14"
+    monkeypatch.setenv("ORFATE_CELERY_BROKER_URL", broker)
+    owner, _ = employee(auth, "super_admin")
+    reviewer, _ = employee(auth, "super_admin")
+    subject, _ = employee(auth, "super_admin")
+    clerk, _ = employee(auth, "employee")
+
+    def signed_in(staff_id, hardware=False):
+        raw, ticket = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        with auth.connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO admin_sessions (
+                    token_hash, staff_id, staff_version, authenticated_at, last_seen_at,
+                    reauth_hash, reauth_until, reauth_hardware
+                )
+                SELECT %s,id,version,%s,%s,%s,%s,%s FROM staff WHERE id=%s
+            """,
+                (
+                    hashlib.sha256(raw.encode()).digest(),
+                    times[0],
+                    times[0],
+                    hashlib.sha256(ticket.encode()).digest(),
+                    times[0] + timedelta(minutes=3),
+                    hardware,
+                    staff_id,
+                ),
+            )
+        client.cookies.clear()
+        client.cookies.set(SESSION_COOKIE, raw)
+        return raw, {
+            "reason": "Synthetic local approval test",
+            "reauthentication": ticket,
+        }
+
+    prefix = "/admin/v1/governance"
+    try:
+        _, _body = signed_in(clerk)
+        assert client.get(prefix + "/audit").status_code == 403
+        assert client.get(prefix + "/accounts").status_code == 403
+        assert client.get(prefix + "/approvals?scope=all").status_code == 403
+        _, body = signed_in(owner)
+        assert client.get(prefix + "/templates").status_code == 200
+        scheduled = times[0] + timedelta(minutes=12)
+        proposal = client.post(
+            prefix + "/approvals",
+            json=body
+            | {
+                "action": "approval_rule.update",
+                "scheduled_at": scheduled.isoformat(),
+                "rule": {"action": "test.governance", "mode": "two_person"},
+            },
+        )
+        assert proposal.status_code == 200, proposal.json()
+        approval_id = proposal.json()["id"]
+        _, body = signed_in(owner)
+        assert (
+            client.post(
+                f"{prefix}/approvals/{approval_id}/approve", json=body
+            ).status_code
+            == 403
+        )
+        _, body = signed_in(reviewer)
+        review = client.get(prefix + "/approvals?scope=review").json()
+        assert any(
+            row["id"] == approval_id and row["actions"] == ["approve"] for row in review
+        )
+        approved = client.post(f"{prefix}/approvals/{approval_id}/approve", json=body)
+        assert approved.status_code == 200, approved.json()
+        _, body = signed_in(subject)
+        reject = client.post(f"{prefix}/approvals/{approval_id}/expedite", json=body)
+        assert reject.json()["error"]["code"] == "hardware_required"
+        with Redis.from_url(broker) as redis:
+            runner = approval_service(worker, redis)
+            runner.run_jobs()
+            times[0] += timedelta(minutes=10)
+            runner.run_jobs()
+            with auth.connect() as connection:
+                assert (
+                    connection.execute(
+                        "SELECT id FROM approval_rules WHERE operation_key='test.governance'"
+                    ).fetchone()
+                    is None
+                )
+            times[0] = scheduled
+            runner.run_jobs()
+        assert any(
+            rule["operation_key"] == "test.governance"
+            for rule in client.get(prefix + "/rules").json()["rules"]
+        )
+
+        _, body = signed_in(owner)
+        template = next(
+            item
+            for item in client.get(prefix + "/templates").json()
+            if item["name"] == "采购"
+        )
+        created = client.post(
+            prefix + "/accounts",
+            json=body
+            | {
+                "account": "b3-" + uuid4().hex,
+                "level": "employee",
+                "department": "Procurement",
+                "supervisor_id": owner,
+                "template_id": template["id"],
+            },
+        )
+        assert created.status_code == 200, created.json()
+        new_staff = created.json()["id"]
+        path = f"{prefix}/accounts/{new_staff}/permissions"
+        assert {
+            item["permission_key"] for item in client.get(path).json()["grants"]
+        } == {
+            "module.procurement:read",
+            "module.inventory:read",
+        }
+        _, body = signed_in(owner)
+        assert client.post(
+            path, json=body | {"key": "module.procurement:read", "revoke": True}
+        ).json()["changed"]
+        assert {
+            item["permission_key"] for item in client.get(path).json()["grants"]
+        } == {"module.inventory:read"}
+        _, body = signed_in(owner)
+        grant = client.post(path, json=body | {"key": "field.birth"})
+        assert grant.status_code == 200, grant.json()
+        _, body = signed_in(reviewer)
+        assert (
+            client.post(
+                f"{prefix}/approvals/{grant.json()['approval_id']}/approve", json=body
+            ).status_code
+            == 200
+        )
+        assert {
+            item["permission_key"] for item in client.get(path).json()["grants"]
+        } == {"module.inventory:read"}
+        times[0] += timedelta(minutes=10)
+        with Redis.from_url(broker) as redis:
+            approval_service(worker, redis).run_jobs()
+        assert {
+            item["permission_key"] for item in client.get(path).json()["grants"]
+        } == {
+            "module.inventory:read",
+            "field.birth",
+        }
+
+        subject_cookie, _ = signed_in(subject)
+        _, body = signed_in(owner)
+        freeze = client.post(
+            prefix + "/approvals",
+            json=body | {"action": "staff.freeze", "target_id": subject},
+        )
+        assert freeze.status_code == 200, freeze.json()
+        freeze_id = freeze.json()["id"]
+        _, body = signed_in(subject)
+        assert (
+            client.post(
+                f"{prefix}/approvals/{freeze_id}/approve", json=body
+            ).status_code
+            == 403
+        )
+        _, body = signed_in(reviewer)
+        frozen = client.post(f"{prefix}/approvals/{freeze_id}/approve", json=body)
+        assert frozen.json()["status"] == "executed", frozen.json()
+        client.cookies.clear()
+        client.cookies.set(SESSION_COOKIE, subject_cookie)
+        assert client.get("/admin/v1/auth/session").status_code == 401
+    finally:
+        admin_engine.dispose()
+        worker_engine.dispose()

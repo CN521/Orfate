@@ -3,7 +3,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from datetime import timedelta
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, text
 
 from app.admin_system.approval_policy import (
     LOCKED,
@@ -294,9 +294,11 @@ class ApprovalService:
                 request,
                 reviewer_id=actor.record_id,
                 reviewer_is_super=self._is_super(reviewer),
-                reviewer_roles=roles or set(),
+                reviewer_roles=roles or {reviewer["level"]},
                 is_supervisor=applicant["supervisor_id"] == actor.record_id,
-                can_edit_module=module_edit,
+                can_edit_module=module_edit(unit, reviewer, row)
+                if callable(module_edit)
+                else module_edit,
             ):
                 raise PermissionError("Reviewer is not eligible")
             if row["operation_key"] in LOCKED and not self._is_super(applicant):
@@ -340,6 +342,13 @@ class ApprovalService:
                 "frozen_reason": row["reason"] if frozen else None,
             },
         )
+        if frozen:
+            for statement in (
+                "DELETE FROM admin_sessions WHERE staff_id=:staff",
+                "DELETE FROM admin_challenges WHERE staff_id=:staff",
+                "DELETE FROM admin_devices WHERE staff_id=:staff",
+            ):
+                unit.connection.execute(text(statement), {"staff": account["id"]})
         self._notify(
             unit, row["id"], "account_frozen" if frozen else "account_unfrozen"
         )
@@ -349,6 +358,7 @@ class ApprovalService:
         if not reason.strip():
             raise ValueError("A cancellation reason is required")
         with self.service.transaction(actor, "approval.cancel", reason=reason) as unit:
+            lock_emergency(unit.connection)
             row = self._row(unit, approval_id)
             employee = self._employee(unit, actor)
             if row["status"] not in (*WAITING, "held"):
@@ -385,6 +395,7 @@ class ApprovalService:
         with self.service.transaction(
             actor, "approval.reschedule", reason=reason
         ) as unit:
+            lock_emergency(unit.connection)
             row = self._row(unit, approval_id)
             if row["applicant_id"] != actor.record_id or row["status"] not in (
                 "pending",
@@ -525,6 +536,10 @@ class ApprovalService:
             self.emergency._write(unit, False)
         elif action == RULE_UPDATE:
             payload = row["details"]["payload"]
+            if payload.get(
+                "locked_cooldown_minutes", self._cooldown(unit)
+            ) < self._cooldown(unit):
+                return self._hold(unit, row, "target_changed")
             if payload.get("rule", {}).get("id") is not None and (
                 row["target_type"],
                 row["target_id"],
@@ -535,7 +550,8 @@ class ApprovalService:
                 )
             self._apply_rule_update(unit, payload)
         else:
-            self.handlers[action](unit, row)
+            if self.handlers[action](unit, row) is False:
+                return self._hold(unit, row, "approval_authority_changed")
         if action == RELEASE or early:
             self._notify(
                 unit, row["id"], "expedited" if early else "emergency_released"

@@ -33,6 +33,8 @@
 - 管理任务分别传入 `AdminHost`、`AdminProxyCidrs`、`AdminSecretArn` 和应用主密钥 `AdminDataKeyArn`。代理参数只包含内部 ALB 所在专用子网的 CIDR，并保留 ALB 的追加模式。陌生地点告警使用来源 IPv4 /24 或 IPv6 /64 网段的带密钥摘要。专用网络可能让不同设备经同一出口访问，设备告警独立判断。[ALB 转发请求头](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/x-forwarded-headers.html)
 - 管理方以有授权的部署身份运行 `python -m tools.wrap_admin_data_key <KMS ARN>`。将命令输出的 JSON 字符串写入管理环境密钥项的 `ORFATE_ADMIN_SNAPSHOT_KEYS`。同一命令加 `--purpose hash` 生成独立的查找密钥，结果写入 `ORFATE_ADMIN_LOOKUP_KEY`。轮换快照数据密钥时追加新条目，更新 `active` 并保留历史密钥编号。管理运行身份只解包两类密钥，部署身份负责生成。其余管理配置包括 `ORFATE_ADMIN_DATABASE_URL`、`ORFATE_ADMIN_MFA_KEY` 和 `ORFATE_CELERY_BROKER_URL`。
 - 管理工具需要在测试环境用真实通行密钥、私有 ALB、KMS、Redis 和通知链路验收。登录安全告警目前写入管理工具，由超级管理员查看。
+- B3 的 Worker 密钥项加上与管理服务相同的 `ORFATE_ADMIN_SNAPSHOT_KEYS`，数据库身份仍为 `role_worker`。Worker IAM 任务角色只解包快照数据密钥。迁移到 `0004` 后检查 Beat 发出的 `app.tasks.approval_jobs` 和 Worker 的到期执行、提醒及过期作废。
+- 用 `AdminHardwareRoots` 提供批准的硬件安全密钥证明根证书，值为 PEM 字符串的 JSON 数组。加急只接受通过根证书校验的单设备 WebAuthn 凭据。已有普通通行密钥可登录，新登记受信硬件的操作由账号管理方在测试环境核实。专用网络设备吊销由专用网络服务接入。
 
 ## 备份与告警
 

@@ -134,14 +134,14 @@ def search(auth: Auth, user: Staff, body: SearchInput, request: Request):
     return workspace.search(auth, user, body.term.strip(), keys)
 
 
-def action_service(request, auth, user, body):
+def action_service(request, auth, user, body, *, hardware=False):
     if not body.reason.strip():
         raise ApiError("reason_required")
     service = configured_action_service(request, auth)
     if service is None:
         raise ApiError("service_paused")
-    if not auth.consume_reauth(user, body.reauthentication):
-        raise ApiError("reauthentication_required")
+    if not auth.consume_reauth(user, body.reauthentication, hardware=hardware):
+        raise ApiError("hardware_required" if hardware else "reauthentication_required")
     return service
 
 

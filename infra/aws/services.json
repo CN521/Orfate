@@ -38,6 +38,11 @@
       "Type": "String",
       "Description": "Comma-separated CIDRs of the private ALB subnets trusted by Uvicorn"
     },
+    "AdminHardwareRoots": {
+      "Type": "String",
+      "Default": "[]",
+      "Description": "JSON array of approved PEM attestation roots used for hardware-only expedited approval"
+    },
     "AdminSecretArn": {
       "Type": "String",
       "Description": "A JSON Secrets Manager secret dedicated to Admin runtime configuration"
@@ -476,6 +481,7 @@
             ],
             "Environment": [
               {"Name": "ORFATE_ADMIN_ORIGIN", "Value": {"Fn::Sub": "https://${AdminHost}"}},
+              {"Name": "ORFATE_ADMIN_HARDWARE_ROOTS", "Value": {"Ref": "AdminHardwareRoots"}},
               {"Name": "ORFATE_ADMIN_DATA_KEY_ARN", "Value": {"Ref": "AdminDataKeyArn"}},
               {"Name": "FORWARDED_ALLOW_IPS", "Value": {"Ref": "AdminProxyCidrs"}}
             ],
@@ -915,6 +921,33 @@
         ]
       }
     },
+    "WorkerRuntimeRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [{
+            "Effect": "Allow",
+            "Action": "sts:AssumeRole",
+            "Principal": {"Service": "ecs-tasks.amazonaws.com"}
+          }]
+        },
+        "Policies": [{
+          "PolicyName": "UnwrapApprovalSnapshotKeys",
+          "PolicyDocument": {
+            "Version": "2012-10-17",
+            "Statement": [{
+              "Effect": "Allow",
+              "Action": "kms:Decrypt",
+              "Resource": {"Ref": "AdminDataKeyArn"},
+              "Condition": {
+                "StringLike": {"kms:EncryptionContext:orfate": "[\"data:snapshot\",\"*\"]"}
+              }
+            }]
+          }
+        }]
+      }
+    },
     "WorkerTask": {
       "Type": "AWS::ECS::TaskDefinition",
       "Properties": {
@@ -933,6 +966,7 @@
             "Arn"
           ]
         },
+        "TaskRoleArn": {"Fn::GetAtt": ["WorkerRuntimeRole", "Arn"]},
         "ContainerDefinitions": [
           {
             "Name": "orfate",
@@ -949,6 +983,9 @@
               "worker",
               "--loglevel=INFO",
               "--concurrency=2"
+            ],
+            "Environment": [
+              {"Name": "ORFATE_ADMIN_DATA_KEY_ARN", "Value": {"Ref": "AdminDataKeyArn"}}
             ],
             "LinuxParameters": {
               "InitProcessEnabled": true
@@ -971,6 +1008,10 @@
                 "ValueFrom": {
                   "Fn::Sub": "${WorkerSecretArn}:ORFATE_WORKER_DATABASE_URL::"
                 }
+              },
+              {
+                "Name": "ORFATE_ADMIN_SNAPSHOT_KEYS",
+                "ValueFrom": {"Fn::Sub": "${WorkerSecretArn}:ORFATE_ADMIN_SNAPSHOT_KEYS::"}
               },
               {
                 "Name": "ORFATE_CELERY_BROKER_URL",

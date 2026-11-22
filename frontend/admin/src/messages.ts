@@ -28,8 +28,24 @@ export const errors: Record<string, string> = {
   operation_conflict: "记录状态或版本已改变，请刷新后重新查看。",
   reason_required: "请填写原因。",
   reauthentication_required: "请重新进行两步验证。",
+  hardware_required: "加急须使用已登记并通过设备认证的硬件安全密钥。",
   service_paused: "当前服务暂不可用。",
   not_found: "未找到这条记录。",
+};
+
+export const governanceText: Record<string, string> = {
+  accounts: "账号", organization: "组织", templates: "权限模板", rules: "审批规则",
+  approvals: "审批中心", audit: "操作日志", review: "待我审批", mine: "我发起的", all: "全部记录",
+  pending: "待审批", approved: "已批准", cooling_off: "冷静期", scheduled: "预约等待",
+  executed: "已执行", held: "已挂起", void: "已作废", cancelled: "已取消",
+  target_changed: "对象已变更，须重新提交", overdue: "已逾期，须确认", approval_authority_changed: "审批权限已变更",
+  emergency_stop: "紧急停止中", approve: "批准", cancel: "取消申请", reschedule: "修改预约并重新提交",
+  expedite: "加急", confirm: "确认执行挂起事项",
+  none: "免审核", supervisor: "上级审核", role: "指定角色审核", two_person: "双人审核", two_super_admins: "两位超级管理员",
+  "staff.freeze": "冻结超级管理员", "staff.unfreeze": "解冻超级管理员",
+  "emergency_stop.release": "解除紧急停止", "approval_rule.update": "修改审批规则", "permission_rule.update": "修改权限模板",
+  "grant.field_birth": "授予出生信息权限", "grant.sensitive_action": "授予敏感操作权限",
+  "permission.field.grant": "授予字段组权限",
 };
 
 export function errorText(error: unknown) {

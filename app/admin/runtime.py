@@ -81,7 +81,7 @@ def configured_lookup():
 
 
 @cache
-def configured_service(database_url):
+def configured_service(database_url, names=None):
     if not os.environ.get("ORFATE_ADMIN_DATA_KEY_ARN"):
         return None
     try:
@@ -91,11 +91,16 @@ def configured_service(database_url):
         raise ApiError("service_paused") from error
     engine = create_engine(
         "postgresql+psycopg://",
-        connect_args=conninfo_to_dict(database_url, connect_timeout=5),
+        connect_args=conninfo_to_dict(
+            "postgresql://" + database_url.removeprefix("postgresql+psycopg://")
+            if database_url.startswith("postgresql+psycopg://")
+            else database_url,
+            connect_timeout=5,
+        ),
         pool_pre_ping=True,
     )
     try:
-        names = {
+        names = names or {
             name
             for name in inspect(engine).get_table_names()
             if not name.startswith("admin_") and name != "alembic_version"

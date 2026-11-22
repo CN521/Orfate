@@ -35,7 +35,12 @@ class Rule:
             raise ValueError("Invalid approval mode or cooldown")
         if self.mode == "role" and not self.approver_role:
             raise ValueError("A reviewer role is required")
-        if set(self.when) - {"min_count", "min_change_pct", "departments"}:
+        if set(self.when) - {
+            "min_count",
+            "min_change_pct",
+            "above_change_pct",
+            "departments",
+        }:
             raise ValueError("Unknown approval condition")
 
 
@@ -54,6 +59,10 @@ def _matches(rule: Rule, request: Request) -> bool:
     return (
         request.count >= conditions.get("min_count", 0)
         and abs(request.change_pct) >= conditions.get("min_change_pct", 0)
+        and (
+            "above_change_pct" not in conditions
+            or abs(request.change_pct) > conditions["above_change_pct"]
+        )
         and (
             "departments" not in conditions
             or request.department in conditions["departments"]

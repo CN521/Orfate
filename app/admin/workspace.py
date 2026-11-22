@@ -124,7 +124,7 @@ def _reversible(row):
     return (
         row["status"] == "active"
         and row["has_snapshot"]
-        and not row["type"].startswith("approval.")
+        and not row["type"].startswith(("approval.", "staff.", "permission."))
         and row["type"] not in {"undo", "emergency_stop", "staff.freeze"}
     )
 
@@ -173,6 +173,10 @@ def dashboard(auth, user):
         operations.sort(key=lambda row: row["created_at"], reverse=True)
         return {
             "modules": modules,
+            "can_manage_accounts": user["level"] == "super_admin"
+            or bool(granted & {"system.accounts:read", "system.accounts:write"}),
+            "can_edit_accounts": user["level"] == "super_admin"
+            or "system.accounts:write" in granted,
             "can_stop": can_stop(user, granted),
             "can_resolve_alert": allowed(user, granted, "system", write=True),
             "stopped": bool(settings.pop("emergency_stop", False)),

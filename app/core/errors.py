@@ -42,6 +42,7 @@ ERRORS = {
     "internal_error": (500, "An unexpected error occurred."),
     "reason_required": (422, "A reason is required."),
     "reauthentication_required": (403, "Verify your identity again."),
+    "hardware_required": (403, "An attested hardware security key is required."),
     "operation_conflict": (409, "The operation can no longer be undone."),
     "app_proxy_signature_invalid": (403, "The proxy signature could not be verified."),
     "app_proxy_timestamp_expired": (

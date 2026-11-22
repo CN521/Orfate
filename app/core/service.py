@@ -389,7 +389,9 @@ class ServiceLayer:
                     or row["created_at"] < unit.now - self.retention
                 ):
                     raise ValueError("Operation cannot be undone")
-                if row["type"].startswith("approval.") or row["type"] in {
+                if row["type"].startswith(
+                    ("approval.", "staff.", "permission.")
+                ) or row["type"] in {
                     "undo",
                     "emergency_stop",
                     "staff.freeze",

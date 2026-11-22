@@ -7,7 +7,7 @@ def test_initial_schema(database):
     with psycopg.connect(database, user="postgres") as connection:
         assert connection.execute(
             "SELECT version_num FROM alembic_version"
-        ).fetchone() == ("0003",)
+        ).fetchone() == ("0004",)
         rows = connection.execute(
             """
             SELECT t.table_name, count(*) FILTER (
@@ -24,7 +24,7 @@ def test_initial_schema(database):
             GROUP BY t.table_name
             """
         ).fetchall()
-        assert len(rows) == 78
+        assert len(rows) == 79
         assert all(total == 4 for _, total in rows)
         assert connection.execute(
             """

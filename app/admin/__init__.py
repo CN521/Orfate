@@ -3,11 +3,13 @@ from pathlib import Path
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.admin.governance_routes import router as governance_router
 from app.admin.routes import router
 from app.core.http import create_api
 
 app = create_api()
 app.include_router(router)
+app.include_router(governance_router)
 
 
 @app.middleware("http")

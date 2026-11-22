@@ -31,6 +31,8 @@ export interface Operation {
 
 export interface Workspace {
   modules: string[];
+  can_manage_accounts: boolean;
+  can_edit_accounts: boolean;
   can_stop: boolean;
   can_resolve_alert: boolean;
   stopped: boolean;

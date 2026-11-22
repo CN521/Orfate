@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Alert, App, Badge, Button, Card, ConfigProvider, Drawer, Empty, Form, Input,
@@ -9,12 +9,14 @@ import {
   ApiError, api, type Challenge, type SearchResult, type UndoPreview, type User, type Workspace,
 } from "./api";
 import { Factor } from "./Factor";
+import type { GovernanceAction } from "./Governance";
 import { BatchPreview, Changes, LocalTime } from "./interactions";
 import { errorText, modules, severity } from "./messages";
 import "antd/dist/reset.css";
 import "./styles.css";
 
 const { Title, Text } = Typography;
+const Governance = lazy(() => import("./Governance").then(({ Governance }) => ({ default: Governance })));
 
 function Login({ onSuccess, initialError }: { onSuccess: () => void; initialError: string }) {
   const [challenge, setChallenge] = useState<Challenge>();
@@ -56,8 +58,7 @@ function Login({ onSuccess, initialError }: { onSuccess: () => void; initialErro
   </main>;
 }
 
-type Panel = "alerts" | "approvals" | "operations" | "search" | "backups";
-type Action = { title: string; path: string; danger?: boolean };
+type Panel = "alerts" | "operations" | "search" | "backups";
 
 const pendingSources = [
   ["composition", "待录构成的作品"],
@@ -77,7 +78,9 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
   const [matches, setMatches] = useState<SearchResult[]>([]);
   const [term, setTerm] = useState("");
   const [operation, setOperation] = useState<{ number: string; preview: UndoPreview }>();
-  const [action, setAction] = useState<Action>();
+  const [action, setAction] = useState<GovernanceAction>();
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [revision, setRevision] = useState(0);
   const [reason, setReason] = useState("");
   const [challenge, setChallenge] = useState<Challenge>();
   const [busy, setBusy] = useState(false);
@@ -143,8 +146,9 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
     }
   }
 
-  function openAction(next: Action) {
+  function openAction(next: GovernanceAction) {
     setReason("");
+    setScheduledAt("");
     setChallenge(undefined);
     setActionError("");
     setAction(next);
@@ -170,14 +174,18 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
     if (!action || !reauthentication) return;
     setBusy(true);
     try {
-      const result = await api<{ cache_synced?: boolean }>(action.path, { reason: reason.trim(), reauthentication });
+      const result = await api<{ cache_synced?: boolean; approval_id?: number; status?: string }>(action.path, {
+        ...action.fields, reason: reason.trim(), reauthentication,
+        ...(action.schedule ? {scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null} : {}),
+      });
       setAction(undefined);
       setOperation(undefined);
+      setRevision((value) => value + 1);
       await load();
       if (result.cache_synced === false) {
         void message.warning("紧急停止已生效，Redis 状态同步失败。");
       } else {
-        void message.success("操作已完成。");
+        void message.success(result.approval_id || result.status === "pending" ? "已提交审批。" : "操作已完成。");
       }
     } catch (failure) {
       setChallenge(undefined);
@@ -193,9 +201,11 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
   }} items={[
     { key: "home", label: "首页" },
     ...(data?.modules ?? []).map((key) => ({ key, label: modules[key] })),
+    ...(data?.can_manage_accounts ? [{key: "governance", label: "账号与权限"}] : []),
+    {key: "approvals", label: "审批中心"},
   ]} />;
   const panelTitles: Record<Panel, string> = {
-    alerts: "通知中心", approvals: "待我审批", operations: "最近操作", search: "搜索结果", backups: "镜像与备份状态",
+    alerts: "通知中心", operations: "最近操作", search: "搜索结果", backups: "镜像与备份状态",
   };
   const maySeeSystem = data?.modules.includes("system");
 
@@ -215,7 +225,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
       </Badge>}
       <Button onClick={() => setPanel("operations")}>最近操作</Button>
       <Badge count={data?.approvals.length} offset={[-6, 0]}>
-        <Button onClick={() => setPanel("approvals")}>待我审批</Button>
+        <Button onClick={() => setPage("approvals")}>待我审批</Button>
       </Badge>
       {data?.can_stop && <Button danger type="primary" disabled={data.stopped}
         onClick={() => openAction({ title: "确认一键紧急停止", path: "/emergency-stop", danger: true })}>
@@ -237,7 +247,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
         {data && page === "home" && <>
           <Title level={2}>今天要处理的事</Title>
           <div className="cards">
-            <Summary title="待我审批" value={data.approvals.length} onClick={() => setPanel("approvals")} />
+            <Summary title="待我审批" value={data.approvals.length} onClick={() => setPage("approvals")} />
             {maySeeSystem && <Summary title="告警" value={data.alerts.length} onClick={() => setPanel("alerts")} />}
             {pendingSources.filter(([key]) => data.modules.includes(key)).map(([key, title]) =>
               <Summary key={key} title={title} value="待接入" onClick={() => setPage(key)} />)}
@@ -245,6 +255,11 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
               value={Object.keys(data.backups).length ? "查看状态" : "暂无备份记录"} onClick={() => setPanel("backups")} />}
           </div>
         </>}
+        {data && (page === "approvals" || (page === "governance" && data.can_manage_accounts)) &&
+          <Suspense fallback={<Spin />}>
+            <Governance key={page} user={user} accountAccess={data.can_manage_accounts} accountWrite={data.can_edit_accounts}
+              revision={revision} onAction={openAction} initial={page === "approvals" ? "approvals" : "accounts"} />
+          </Suspense>}
         {data && page !== "home" && data.modules.includes(page) && <>
           <Title level={2}>{modules[page]}</Title>
           {page === "system"
@@ -264,10 +279,6 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
           <List.Item.Meta title={<Space><Tag color={alert.severity === "urgent" ? "error" : alert.severity === "important" ? "warning" : "default"}>
             {severity[alert.severity] ?? alert.severity}
           </Tag>{alert.content}</Space>} description={<LocalTime date={alert.created_at} />} />
-        </List.Item>} />}
-      {panel === "approvals" && <List dataSource={data?.approvals ?? []} locale={{ emptyText: "没有待你审批的申请。" }}
-        renderItem={(approval) => <List.Item>
-          <List.Item.Meta title={`#${approval.id} · ${approval.operation_key}`} description={<LocalTime date={approval.created_at} />} />
         </List.Item>} />}
       {panel === "operations" && <List dataSource={data?.operations ?? []} locale={{ emptyText: "过去 30 天没有操作记录。" }}
         renderItem={(item) => <List.Item actions={[
@@ -320,7 +331,11 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
         message="促销、自动化和向 Shopify 写入将暂停。" />}
       {challenge
         ? <Factor challenge={challenge} onSuccess={(receipt) => void applyAction(receipt)} onBack={() => setChallenge(undefined)} />
-        : <Form layout="vertical"><Form.Item label="原因" required>
+        : <Form layout="vertical">
+          {action?.schedule && <Form.Item label="预约生效（本地时间）" extra="留空时在规则规定的冷静期结束后执行。">
+            <Input type="datetime-local" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} />
+          </Form.Item>}
+          <Form.Item label="原因" required>
           <Input.TextArea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} rows={3} />
         </Form.Item></Form>}
     </Modal>

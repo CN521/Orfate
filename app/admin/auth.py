@@ -22,10 +22,13 @@ from webauthn import (
     verify_authentication_response,
     verify_registration_response,
 )
-from webauthn.helpers import base64url_to_bytes
+from webauthn.helpers import base64url_to_bytes, parse_cbor
 from webauthn.helpers.exceptions import WebAuthnException
 from webauthn.helpers.structs import (
+    AttestationConveyancePreference,
+    AttestationFormat,
     AuthenticatorSelectionCriteria,
+    CredentialDeviceType,
     PublicKeyCredentialDescriptor,
     UserVerificationRequirement,
 )
@@ -47,6 +50,7 @@ class AuthConfig:
     database_url: str = field(repr=False)
     origin: str
     mfa_key: bytes = field(repr=False)
+    hardware_roots: tuple[bytes, ...] = field(default=(), repr=False)
 
     def __post_init__(self):
         url = urlsplit(self.origin)
@@ -189,6 +193,9 @@ class AdminAuth:
                     rp_name="Orfate",
                     user_id=staff_id.to_bytes(8, "big"),
                     user_name=user["account"],
+                    attestation=AttestationConveyancePreference.DIRECT
+                    if user["level"] == "super_admin" and self.config.hardware_roots
+                    else AttestationConveyancePreference.NONE,
                     authenticator_selection=AuthenticatorSelectionCriteria(
                         user_verification=UserVerificationRequirement.REQUIRED
                     ),
@@ -342,33 +349,50 @@ class AdminAuth:
         try:
             if row["method"] == "register_webauthn":
                 if self._passkeys(connection, row["staff_id"]):
-                    return False
+                    return None
+                roots = self.config.hardware_roots
                 result = verify_registration_response(credential=proof, **checks)
-                return (
-                    connection.execute(
-                        """
-                    INSERT INTO admin_passkeys (credential_id, staff_id, public_key, sign_count)
-                    VALUES (%s, %s, %s, %s) ON CONFLICT (credential_id) DO NOTHING
+                hardware = False
+                if (
+                    roots
+                    and result.fmt == AttestationFormat.PACKED
+                    and result.credential_device_type
+                    == CredentialDeviceType.SINGLE_DEVICE
+                ):
+                    statement = parse_cbor(result.attestation_object)["attStmt"]
+                    if statement.get("x5c"):
+                        verify_registration_response(
+                            credential=proof,
+                            **checks,
+                            pem_root_certs_bytes_by_fmt={
+                                AttestationFormat.PACKED: list(roots)
+                            },
+                        )
+                        hardware = True
+                inserted = connection.execute(
+                    """
+                    INSERT INTO admin_passkeys (credential_id, staff_id, public_key, sign_count, attested_hardware)
+                    VALUES (%s, %s, %s, %s, %s) ON CONFLICT (credential_id) DO NOTHING
                     """,
-                        (
-                            result.credential_id,
-                            row["staff_id"],
-                            result.credential_public_key,
-                            result.sign_count,
-                        ),
-                    ).rowcount
-                    == 1
-                )
+                    (
+                        result.credential_id,
+                        row["staff_id"],
+                        result.credential_public_key,
+                        result.sign_count,
+                        hardware,
+                    ),
+                ).rowcount
+                return hardware if inserted == 1 else None
             credential_id = base64url_to_bytes(proof["id"])
             key = connection.execute(
                 """
-                SELECT public_key, sign_count FROM admin_passkeys
+                SELECT public_key, sign_count, attested_hardware FROM admin_passkeys
                 WHERE credential_id = %s AND staff_id = %s FOR UPDATE
                 """,
                 (credential_id, row["staff_id"]),
             ).fetchone()
             if key is None:
-                return False
+                return None
             result = verify_authentication_response(
                 credential=proof,
                 credential_public_key=key["public_key"],
@@ -376,12 +400,15 @@ class AdminAuth:
                 **checks,
             )
         except (WebAuthnException, ValueError, KeyError, TypeError):
-            return False
+            return None
         connection.execute(
             "UPDATE admin_passkeys SET sign_count = %s WHERE credential_id = %s",
             (result.new_sign_count, credential_id),
         )
-        return True
+        return (
+            key["attested_hardware"]
+            and result.credential_device_type == CredentialDeviceType.SINGLE_DEVICE
+        )
 
     def _remember_device(self, connection, staff_id, device, address, now):
         if not device or len(device) != 43:
@@ -451,6 +478,7 @@ class AdminAuth:
             ).fetchone()
             if row is None or (row["locked_until"] and row["locked_until"] > now):
                 return None
+            hardware = False
             if row["method"].endswith("totp"):
                 verified = row["level"] != "super_admin" and self._verify_totp(
                     connection, row, proof, now
@@ -462,7 +490,9 @@ class AdminAuth:
             ):
                 verified = False
             else:
-                verified = self._verify_passkey(connection, row, proof)
+                hardware_proof = self._verify_passkey(connection, row, proof)
+                verified = hardware_proof is not None
+                hardware = hardware_proof is True
             if not verified:
                 if self._failed(connection, row["staff_id"], now) >= 5:
                     connection.execute(
@@ -480,8 +510,8 @@ class AdminAuth:
             raw = secrets.token_urlsafe(32)
             if row["session_hash"] is not None:
                 connection.execute(
-                    "UPDATE admin_sessions SET reauth_hash=%s, reauth_until=%s WHERE token_hash=%s",
-                    (_hash(raw), now + REAUTH_TTL, row["session_hash"]),
+                    "UPDATE admin_sessions SET reauth_hash=%s, reauth_until=%s, reauth_hardware=%s WHERE token_hash=%s",
+                    (_hash(raw), now + REAUTH_TTL, hardware, row["session_hash"]),
                 )
                 return {"reauthentication": raw}
             remembered = self._remember_device(
@@ -496,7 +526,7 @@ class AdminAuth:
             )
             return {"session": raw, "device": remembered}
 
-    def consume_reauth(self, session, raw):
+    def consume_reauth(self, session, raw, *, hardware=False):
         if len(raw) != 43:
             return False
         now = self.clock()
@@ -504,11 +534,12 @@ class AdminAuth:
             return (
                 connection.execute(
                     """
-                UPDATE admin_sessions a SET reauth_hash=NULL, reauth_until=NULL
+                UPDATE admin_sessions a SET reauth_hash=NULL, reauth_until=NULL, reauth_hardware=false
                 FROM staff s
                 WHERE a.token_hash=%s AND a.reauth_hash=%s AND a.reauth_until>%s
                   AND a.staff_id=s.id AND a.staff_version=s.version AND s.status='active'
                   AND s.deleted_at IS NULL AND a.authenticated_at>%s AND a.last_seen_at>%s
+                  AND (NOT %s OR a.reauth_hardware)
                 """,
                     (
                         session["token_hash"],
@@ -516,6 +547,7 @@ class AdminAuth:
                         now,
                         now - ABSOLUTE_SESSION,
                         now - IDLE_SESSION,
+                        hardware,
                     ),
                 ).rowcount
                 == 1
@@ -532,11 +564,17 @@ class AdminAuth:
 @cache
 def get_auth() -> AdminAuth:
     try:
+        roots = json.loads(os.environ.get("ORFATE_ADMIN_HARDWARE_ROOTS", "[]"))
+        if not isinstance(roots, list) or any(
+            not isinstance(root, str) for root in roots
+        ):
+            raise ValueError("Invalid hardware attestation roots")
         return AdminAuth(
             AuthConfig(
                 os.environ["ORFATE_ADMIN_DATABASE_URL"],
                 os.environ["ORFATE_ADMIN_ORIGIN"],
                 base64.b64decode(os.environ["ORFATE_ADMIN_MFA_KEY"], validate=True),
+                tuple(root.encode("ascii") for root in roots),
             )
         )
     except (KeyError, ValueError) as error:
