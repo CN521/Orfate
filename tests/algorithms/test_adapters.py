@@ -150,6 +150,22 @@ def test_color_adapter_reuses_reference_and_converts_only_keys():
         calculate_color([[float("inf"), 21.2, 22.3]], ["red"])
 
 
+def test_swatch_spot_check_threshold_is_independent_of_color_calculation():
+    # Colour specification v1.4.2 §VI. A spot check advises without altering the swatch.
+    original = [[20.1, 21.2, 22.3]]
+    check = [[40.2, 42.4, 44.6]]
+    before = calculate_color(original, ["red"])
+
+    default = spot_check(original, check)
+    assert default["threshold"] == 5
+    assert default["suggest_new_swatch"]
+
+    at_threshold = spot_check(original, check, threshold=default["max_delta_e"])
+    assert at_threshold["delta_e"] == default["delta_e"]
+    assert not at_threshold["suggest_new_swatch"]
+    assert calculate_color(original, ["red"]) == before
+
+
 def test_pool_replaces_timed_out_worker():
     pool = AlgorithmPool(timeout=0.25)
     try:
