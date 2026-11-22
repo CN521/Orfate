@@ -1,0 +1,16 @@
+<section class="container-page section-space"><div class="container-text">
+  <h1 class="t-h1">{{ page.title | default: 'Frequently asked questions' | escape }}</h1>
+  {% if page.content != blank %}<div class="prose" data-editorial>{{ page.content }}</div>{% endif %}
+  <div class="faq-groups">
+    {% for block in section.blocks %}
+      {% if block.type == 'category' %}<h2 class="t-h2" {{ block.shopify_attributes }}>{{ block.settings.heading | escape }}</h2>
+      {% elsif block.settings.question != blank %}<details class="faq-item" {{ block.shopify_attributes }}>
+        <summary>{{ block.settings.question | escape }}</summary><div class="prose" data-editorial>{{ block.settings.answer }}</div>
+      </details>{% endif %}
+    {% endfor %}
+  </div>
+</div></section>
+{% schema %}
+{"name":"FAQ","blocks":[{"type":"category","name":"Category heading","settings":[{"type":"text","id":"heading","label":"Heading","default":"Ordering"}]},
+{"type":"question","name":"Question and answer","settings":[{"type":"text","id":"question","label":"Question"},{"type":"richtext","id":"answer","label":"Answer"}]}]}
+{% endschema %}

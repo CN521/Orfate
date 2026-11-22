@@ -1,0 +1,165 @@
+import { createServer } from "node:http";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { Liquid } from "liquidjs";
+
+const root = new URL("../theme/", import.meta.url);
+const read = name => readFileSync(new URL(name, root), "utf8");
+const data = name => JSON.parse(read(name));
+const liquid = new Liquid({
+  root: fileURLToPath(new URL("snippets/", root)),
+  extname: ".liquid",
+  lenientIf: true,
+  jsTruthy: true,
+});
+const escape = value => String(value).replace(/[&"'<>]/g, match => ({"&":"&amp;",'"':"&quot;","'":"&#39;","<":"&lt;",">":"&gt;"}[match]));
+liquid.registerFilter("asset_url", name => `/assets/${name}`);
+liquid.registerFilter("stylesheet_tag", url => `<link rel="stylesheet" href="${escape(url)}">`);
+liquid.registerFilter("preload_tag", (url, ...attrs) => {
+  const options = Object.fromEntries(attrs.filter(Array.isArray));
+  return `<link rel="preload" href="${escape(url)}" as="${escape(options.as)}" type="${escape(options.type)}" crossorigin="${escape(options.crossorigin)}">`;
+});
+liquid.registerFilter("image_url", image => image?.url ?? image);
+liquid.registerFilter("image_tag", (url, ...attrs) => {
+  const options = Object.fromEntries(attrs.filter(Array.isArray));
+  const tags = ["class", "loading", "fetchpriority", "width"].filter(key => options[key])
+    .map(key => `${key}="${escape(options[key])}"`);
+  return `<img src="${escape(url)}" width="1600" height="900" alt="${escape(options.alt ?? "")}" ${tags.filter(tag => !tag.startsWith("width=")).join(" ")}>`;
+});
+liquid.registerFilter("money", cents => `$${(Number(cents) / 100).toFixed(2)}`);
+
+const link = (title, url, links = []) => ({title, url, links});
+const shopLinks = [link("All pieces", "/collections/all"), link("Jewelry", "/collections/all"), link("Accessories · Coming soon", "#")];
+const aboutLinks = [link("About Orfate", "/pages/about"), link("How it works", "/pages/how-it-works"), link("Journal", "/blogs/journal")];
+const helpLinks = [link("Frequently asked questions", "/pages/faq"), link("Store policy", "/pages/policy")];
+const routes = {
+  root_url: "/", all_products_collection_url: "/collections/all", search_url: "/search",
+  predictive_search_url: "/search/suggest", cart_url: "/cart", account_url: "/account",
+  storefront_login_url: "/customer_authentication/login?return_to=%2F",
+};
+const picture = {url:"/preview/hero.webp"};
+const hasPicture = existsSync(new URL("../preview/hero.webp", import.meta.url));
+const piece = {title:"Stone Study",url:"/products/stone-study",price:8800,available:true,
+  description:"<p>A sample listing for the theme preview.</p>",object_type:"product",
+  ...(hasPicture ? {featured_image:picture} : {})};
+const story = {title:"Notes on stone",url:"/blogs/journal/notes-on-stone",published_at:"2026-01-10",
+  excerpt_or_content:"A closer look at the surfaces, shapes and colors of natural stone.",object_type:"article",
+  content:'<p style="color:red;font:200 4rem serif"><font color="red">Natural stone carries its own variation.</font></p><h2>Texture and light</h2><p>Light changes the way a polished surface reads.</p>',
+  ...(hasPicture ? {image:picture} : {}), metafields:{orfate:{subtitle:{value:"Texture, light and quiet color"},elements:{value:["Earth","Metal"]}}}};
+const faq = {title:"Frequently asked questions",url:"/pages/faq",object_type:"page",content:""};
+const allPages = {
+  "/pages/about":{title:"About Orfate",content:"<p>Orfate explores jewelry through the traditional language of the five elements.</p>"},
+  "/pages/our-world":{title:"Our world",content:"<p>Explore the materials and ideas behind Orfate.</p>"},
+  "/pages/how-it-works":{title:"How it works",content:"<p>Wood, fire, earth, metal and water provide a vocabulary for color and material.</p>"},
+  "/pages/policy":{title:"Store policy",content:"<h2>Preview</h2><p>This page illustrates the policy template.</p>"},
+  "/pages/faq":faq,
+};
+const templates = {
+  "/":"index", "/search":"search", "/collections/all":"collection", "/products/stone-study":"product",
+  "/blogs/journal":"blog", "/blogs/journal/notes-on-stone":"article", "/blogs/journal/gallery":"article.gallery",
+  "/blogs/journal/interview":"article.interview", "/cart":"cart", "/pages/about":"page.about",
+  "/pages/our-world":"page.our-world", "/pages/how-it-works":"page.how-it-works", "/pages/policy":"page.policy", "/pages/faq":"page.faq",
+};
+const typeByTemplate = {index:"index","404":"404"};
+
+function settingsFor(sectionType, settings, target) {
+  if (sectionType === "header") return {...settings, shop_menu:{links:shopLinks}, about_menu:{links:aboutLinks}, help_menu:{links:helpLinks}, discover_url:"/pages/how-it-works"};
+  if (sectionType === "announcement") return {...settings, enabled:true, message:"Explore the Orfate collection", link:"/collections/all"};
+  if (sectionType === "page-content" && target === "page.policy") return {...settings, effective_date:"January 10, 2026"};
+  if (sectionType === "article" && target === "article.interview") return {...settings, person:"Studio notes", bio:"An illustrative conversation about working with natural materials."};
+  return settings;
+}
+
+async function renderSections(config, context, templateName) {
+  const result = [];
+  for (const [position,id] of config.order.entries()) {
+    const schema = config.sections[id];
+    if (schema.disabled) continue;
+    const blocks = (schema.block_order ?? []).map(key => ({id:key,...schema.blocks[key], shopify_attributes:""}));
+    if (schema.type === "hero") {
+      if (hasPicture && blocks[0]) blocks[0].settings = {...blocks[0].settings,image:picture};
+      blocks.push({id:"preview2",type:"slide",settings:{heading:"Notes on stone",text:"Explore texture, light and quiet color in the journal.",label:"Read the journal",link:story.url,...(hasPicture ? {image:picture} : {})}});
+    }
+    if (schema.type === "faq") blocks.push(
+      {id:"shipping",type:"category",settings:{heading:"Shipping"}},
+      {id:"question",type:"question",settings:{question:"Where can I find shipping information?",answer:"<p>See the store’s shipping policy for delivery information.</p>"}},
+    );
+    if (schema.type === "article" && templateName === "article.gallery" && hasPicture) {
+      blocks.push({id:"gallery",type:"photo",settings:{image:picture,caption:"Editorial preview image"}});
+    }
+    if (schema.type === "article" && templateName === "article.interview") {
+      blocks.push({id:"interview",type:"qa",settings:{question:"What guides the choice of material?",answer:"<p>Color, texture and the way the piece feels in the hand.</p>"}});
+    }
+    const text = read(`sections/${schema.type}.liquid`)
+      .replace(/\{%\s*schema\s*%\}[\s\S]*?\{%\s*endschema\s*%\}/g, "")
+      .replace(/\{%\s*(?:paginate\s+[^%]+|endpaginate)\s*%\}/g, "");
+    result.push(await liquid.parseAndRender(text, {...context,
+      section:{id,index:position + 1,settings:settingsFor(schema.type,schema.settings ?? {},templateName),blocks}}));
+  }
+  return result.join("\n");
+}
+
+const suggestions = q => [piece,story,faq].filter(item => item.title.toLowerCase().includes(q.toLowerCase()));
+export async function renderPage(url) {
+  const name = templates[url.pathname] ?? "404";
+  const q = url.searchParams.get("q") ?? "";
+  const matches = suggestions(q);
+  const page = allPages[url.pathname] ?? {};
+  const context = {
+    routes, page, product:piece, collection:{title:"All pieces",products:[piece]},
+    article:story, blog:{title:"Journal",articles:[story]},
+    shop:{name:"Orfate",customer_accounts_enabled:true,policies:[{url:"/pages/policy",title:"Store policy"}]},
+    pages:{"how-it-works":{url:"/pages/how-it-works"},faq},
+    request:{locale:{iso_code:"en"},page_type:typeByTemplate[name] ?? name.split(".")[0]},
+    template:{suffix:name.split(".")[1]}, search:{performed:url.searchParams.has("q"),terms:q,results:matches,results_count:matches.length},
+    cart:{item_count:0,items:[]}, canonical_url:url.href, page_title:page.title ?? (name === "index" ? "Orfate" : name.split(".")[0]),
+    page_description:"Local storefront theme preview", content_for_header:"",
+  };
+  context.content_for_layout = await renderSections(data(`templates/${name}.json`), context, name);
+  const layout = read("layout/theme.liquid").replace(/\{% sections '([a-z-]+)' %\}/g, (_, group) => `{{ ${group.replaceAll("-","_")} }}`);
+  for (const group of ["header-group","footer-group"]) context[group.replaceAll("-","_")] = await renderSections(data(`sections/${group}.json`), context, name);
+  return {status:name === "404" ? 404 : 200,html:await liquid.parseAndRender(layout, context)};
+}
+
+export function startPreview(port = Number(process.env.PORT ?? 4178)) {
+  return createServer(async (req,res) => {
+    const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
+    try {
+      if (url.pathname === "/search/suggest.json") {
+        const entries = suggestions(url.searchParams.get("q") ?? "");
+        res.setHeader("content-type","application/json; charset=utf-8");
+        res.end(JSON.stringify({resources:{results:{
+          products:entries.filter(item => item.object_type === "product"),
+          articles:entries.filter(item => item.object_type === "article"),
+          pages:entries.filter(item => item.object_type === "page"),
+        }}}));
+        return;
+      }
+      if (url.pathname === "/apps/orfate/v1/ping") {
+        res.setHeader("content-type","application/json");
+        res.end(JSON.stringify({status:"ok"}));
+        return;
+      }
+      const asset = /^\/assets\/([a-zA-Z0-9_.-]+\.(?:js|css|woff2))$/.exec(url.pathname)?.[1];
+      const isPhoto = url.pathname === "/preview/hero.webp";
+      if (asset || isPhoto) {
+        const location = asset ? new URL(`assets/${asset}`,root) : new URL("../preview/hero.webp",import.meta.url);
+        if (!existsSync(location)) {res.statusCode = 404;res.end();return;}
+        const types = {css:"text/css",js:"text/javascript",woff2:"font/woff2",webp:"image/webp"};
+        res.setHeader("content-type",types[url.pathname.split(".").at(-1)]);
+        res.end(readFileSync(location));
+        return;
+      }
+      const {status,html} = await renderPage(url);
+      res.statusCode = status;
+      res.setHeader("content-type","text/html; charset=utf-8");
+      res.end(html);
+    } catch (error) {
+      console.error(error);
+      res.statusCode = 500;
+      res.end("Preview rendering failed.");
+    }
+  }).listen(port,"127.0.0.1",() => console.log(`Local preview http://127.0.0.1:${port}/`));
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) startPreview();

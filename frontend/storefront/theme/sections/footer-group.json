@@ -1,0 +1,1 @@
+{"type":"footer","name":"Footer","sections":{"footer":{"type":"footer","blocks":{"brand":{"type":"column","settings":{"heading":"Brand"}},"shop":{"type":"column","settings":{"heading":"Shop"}},"learn":{"type":"column","settings":{"heading":"Learn"}},"service":{"type":"column","settings":{"heading":"Service"}}},"block_order":["brand","shop","learn","service"]}},"order":["footer"]}

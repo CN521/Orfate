@@ -1,0 +1,7 @@
+<form class="search-form" action="{{ search_url | escape }}" method="get" role="search" data-search data-suggest-url="{{ suggest_url | escape }}">
+  <label class="sr" for="{{ input_id }}">Search the store</label>
+  <input type="search" id="{{ input_id }}" name="q" placeholder="Search the store" autocapitalize="off" autocomplete="off" value="{{ terms | escape }}" aria-controls="{{ input_id }}-suggestions">
+  <button type="submit" class="icon-button" aria-label="Submit search">{% render 'icon', name: 'search' %}</button>
+  <div class="suggestions" id="{{ input_id }}-suggestions" data-suggestions hidden></div>
+  <span class="sr" role="status" data-search-status></span>
+</form>

@@ -1,0 +1,25 @@
+<footer class="store-footer">
+  <div class="container-page">
+    <div class="footer-grid">
+      {% for block in section.blocks %}
+        <div {{ block.shopify_attributes }}>
+          <h2>{{ block.settings.heading | escape }}</h2>
+          {% if block.settings.menu.links.size > 0 %}{% render 'menu-links', links: block.settings.menu.links %}
+          {% elsif block.settings.heading == 'Brand' %}<a href="{{ routes.root_url }}">{{ shop.name | escape }}</a>
+          {% elsif block.settings.heading == 'Shop' %}<a href="{{ routes.all_products_collection_url }}">All pieces</a>
+          {% elsif block.settings.heading == 'Learn' and pages['how-it-works'] != blank %}<a href="{{ pages['how-it-works'].url }}">How it works</a>
+          {% elsif block.settings.heading == 'Service' and pages.faq != blank %}<a href="{{ pages.faq.url }}">Frequently asked questions</a>{% endif %}
+        </div>
+      {% endfor %}
+    </div>
+    <div class="footer-bottom">
+      <p>© {{ 'now' | date: '%Y' }} {{ shop.name | escape }}</p>
+      {% if shop.policies != empty %}<nav aria-label="Store policies"><ul>
+        {% for policy in shop.policies %}{% if policy != blank %}<li><a href="{{ policy.url }}">{{ policy.title | escape }}</a></li>{% endif %}{% endfor %}
+      </ul></nav>{% endif %}
+    </div>
+  </div>
+</footer>
+{% schema %}
+{"name":"Footer","max_blocks":4,"blocks":[{"type":"column","name":"Link column","settings":[{"type":"text","id":"heading","label":"Heading","default":"Brand"},{"type":"link_list","id":"menu","label":"Menu"}]}]}
+{% endschema %}

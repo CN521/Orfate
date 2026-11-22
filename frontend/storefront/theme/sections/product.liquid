@@ -1,0 +1,11 @@
+<article class="container-page section-space editorial-split">
+  {% if product.featured_image != blank %}
+    <div class="product-image">{{ product.featured_image | image_url: width: 1440 | image_tag: loading: 'eager', widths: '480,750,1080,1440', sizes: '(max-width: 1024px) 100vw, 50vw' }}</div>
+  {% endif %}
+  <div><h1 class="t-h1">{{ product.title | escape }}</h1>
+    <p>{{ product.price | money }}{% unless product.available %} · Sold out{% endunless %}</p>
+    <div class="prose" data-editorial>{{ product.description }}</div>
+    {% for block in section.blocks %}{% render block %}{% endfor %}
+  </div>
+</article>
+{% schema %}{"name":"Product","blocks":[{"type":"@app"}]}{% endschema %}

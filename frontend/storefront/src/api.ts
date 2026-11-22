@@ -1,0 +1,91 @@
+const PROXY = "/apps/orfate/v1";
+const signedKeys = new Set(["logged_in_customer_id", "customer_id", "shop", "signature", "timestamp", "path_prefix"]);
+const messages: Record<string, string> = {
+  login_required: "Sign in to continue.",
+  profile_incomplete: "Complete your account details to continue.",
+  validation_failed: "Check the highlighted information and try again.",
+  forbidden: "This action isn’t available for your account.",
+  not_found: "We couldn’t find that information.",
+  rate_limited: "Please wait a moment before trying again.",
+  service_paused: "This feature is temporarily unavailable.",
+  idempotency_conflict: "This request has already been used. Review the details and try again.",
+  network_error: "Your connection was interrupted. Check your connection and try again.",
+  internal_error: "Something went wrong. Please try again in a moment.",
+};
+
+export class StorefrontError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly details: Record<string, unknown>;
+
+  constructor(code: string, status: number, details: Record<string, unknown> = {}) {
+    super(messages[code] ?? messages.internal_error);
+    this.code = code;
+    this.status = status;
+    this.details = details;
+  }
+}
+
+export function proxyUrl(path: string) {
+  const [pathname, query = ""] = path.split("?", 2);
+  if (!pathname || !/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_.%~-]+)*$/.test(pathname) ||
+      /(?:^|\/)\.{1,2}(?:\/|$)|%2e|%2f|%5c|%3f|%23|%25/i.test(pathname) || path.includes("#")) {
+    throw new TypeError("Invalid Orfate endpoint");
+  }
+  if ([...new URLSearchParams(query).keys()].some(key => signedKeys.has(key.toLowerCase()))) {
+    throw new TypeError("Identity comes from Shopify");
+  }
+  return PROXY + path;
+}
+
+export function loginReturnUrl(configured: string, current: URL) {
+  const login = new URL(configured || "/account/login", current.origin);
+  if (login.origin !== current.origin || login.username || login.password) return null;
+  login.hash = "";
+  login.searchParams.set("return_to", current.pathname + current.search);
+  return login.href;
+}
+
+type APIOptions = {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  signal?: AbortSignal;
+  idempotencyKey?: string;
+  redirectOnLogin?: boolean;
+};
+
+export const newRequestKey = () => crypto.randomUUID();
+
+export async function request<T>(path: string, options: APIOptions = {}): Promise<T> {
+  const {method = "GET", body, signal, idempotencyKey, redirectOnLogin = true} = options;
+  const url = proxyUrl(path);
+  const headers = new Headers({Accept: "application/json"});
+  if (method !== "GET") headers.set("Idempotency-Key", idempotencyKey ?? newRequestKey());
+  if (body !== undefined) {
+    if (method === "GET") throw new TypeError("GET cannot contain a body");
+    headers.set("Content-Type", "application/json");
+  }
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+      signal, credentials: "same-origin", redirect: "error", cache: "no-store",
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new StorefrontError("network_error", 0);
+  }
+  if (response.status === 204) return undefined as T;
+  const data = await response.json().catch(() => null);
+  if (response.ok && data !== null) return data as T;
+  const code = response.status >= 500
+    ? response.status === 503 && data?.error?.code === "service_paused" ? "service_paused" : "internal_error"
+    : typeof data?.error?.code === "string" ? data.error.code
+      : response.status === 401 ? "login_required" : response.status === 429 ? "rate_limited" : "internal_error";
+  if (code === "login_required" && redirectOnLogin && typeof window !== "undefined") {
+    const target = loginReturnUrl(document.body.dataset.loginUrl ?? "", new URL(window.location.href));
+    if (target) window.location.assign(target);
+  }
+  const details = data?.error?.details;
+  throw new StorefrontError(code, response.status, details && typeof details === "object" && !Array.isArray(details) ? details : {});
+}

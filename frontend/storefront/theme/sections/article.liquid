@@ -1,0 +1,56 @@
+<article class="editorial-article">
+  {% if article.image != blank %}
+    <div class="article-cover">{{ article.image | image_url: width: 1920 | image_tag: loading: 'eager', widths: '480,750,1200,1600,1920', sizes: '100vw' }}</div>
+  {% endif %}
+  <header class="container-page article-header"><div class="container-text">
+    <h1 class="t-h1">{{ article.title | escape }}</h1>
+    {% if article.metafields.orfate.subtitle.value != blank %}<p class="article-subtitle">{{ article.metafields.orfate.subtitle.value | escape }}</p>{% endif %}
+    <time datetime="{{ article.published_at | date: '%Y-%m-%d' }}">{{ article.published_at | date: '%B %d, %Y' }}</time>
+    {% if article.metafields.orfate.elements.value != blank %}
+      <ul class="element-tags">{% for element in article.metafields.orfate.elements.value %}
+        {% assign element_key = element | downcase %}
+        {% if element_key == 'wood' or element_key == 'fire' or element_key == 'earth' or element_key == 'metal' or element_key == 'water' %}
+          <li><span class="element-dot {{ element_key }}" aria-hidden="true"></span>{{ element | capitalize | escape }}</li>
+        {% endif %}
+      {% endfor %}</ul>
+    {% endif %}
+  </div></header>
+  {% if template.suffix == 'interview' and section.settings.person != blank %}
+    <div class="container-page"><aside class="container-text interview-person">
+      {% if section.settings.portrait != blank %}{{ section.settings.portrait | image_url: width: 320 | image_tag: loading: 'lazy', widths: '120,240,320', sizes: '120px' }}{% endif %}
+      <div><h2 class="t-h3">{{ section.settings.person | escape }}</h2><p>{{ section.settings.bio | escape }}</p></div>
+    </aside></div>
+  {% endif %}
+  <div class="container-page"><div class="container-text prose{% if template.suffix == 'gallery' %} gallery-prose{% endif %}" data-editorial>{{ article.content }}</div></div>
+  {% if template.suffix == 'gallery' %}
+    <div class="container-page article-gallery">
+      {% for block in section.blocks %}
+        {% if block.type == 'photo' and block.settings.image != blank %}
+          <figure {{ block.shopify_attributes }}>
+            {{ block.settings.image | image_url: width: 1600 | image_tag: loading: 'lazy', widths: '480,750,1200,1600', sizes: '(max-width: 640px) 100vw, 850px' }}
+            {% if block.settings.caption != blank %}<figcaption>{{ block.settings.caption | escape }}</figcaption>{% endif %}
+          </figure>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% elsif template.suffix == 'interview' %}
+    <div class="container-page"><div class="container-text prose">
+      {% for block in section.blocks %}
+        {% if block.type == 'qa' %}<section class="interview-qa" {{ block.shopify_attributes }}>
+          <h2>{{ block.settings.question | escape }}</h2><div data-editorial>{{ block.settings.answer }}</div>
+        </section>{% elsif block.type == 'quote' %}<blockquote class="t-h2" {{ block.shopify_attributes }}>{{ block.settings.quote | escape }}</blockquote>{% endif %}
+      {% endfor %}
+    </div></div>
+  {% endif %}
+  {% assign related = article.metafields.orfate.related_products.value | default: section.settings.products %}
+  {% if related != blank %}<section class="container-page section-space"><h2 class="t-h2">Related pieces</h2>{% render 'product-row', products: related %}</section>{% endif %}
+</article>
+{% schema %}
+{"name":"Article","settings":[
+{"type":"product_list","id":"products","label":"Related products","limit":10},{"type":"image_picker","id":"portrait","label":"Interview portrait"},
+{"type":"text","id":"person","label":"Interview subject"},{"type":"text","id":"bio","label":"Short biography"}],
+"blocks":[
+{"type":"photo","name":"Gallery image","settings":[{"type":"image_picker","id":"image","label":"Image"},{"type":"text","id":"caption","label":"Caption"}]},
+{"type":"qa","name":"Interview question","settings":[{"type":"text","id":"question","label":"Question"},{"type":"richtext","id":"answer","label":"Answer"}]},
+{"type":"quote","name":"Pull quote","settings":[{"type":"textarea","id":"quote","label":"Quote"}]}]}
+{% endschema %}

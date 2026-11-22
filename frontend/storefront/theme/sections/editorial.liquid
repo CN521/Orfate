@@ -1,0 +1,51 @@
+{% for block in section.blocks %}
+  {% case block.type %}
+    {% when 'intro' %}
+      <section class="section-space container-page text-center" data-reveal {{ block.shopify_attributes }}>
+        <div class="container-text"><h2 class="t-h1">{{ block.settings.heading | escape }}</h2><div class="prose" data-editorial>{{ block.settings.text }}</div></div>
+      </section>
+    {% when 'split' %}
+      <section class="section-space container-page editorial-split{% if block.settings.image_right %} image-right{% endif %}" data-reveal {{ block.shopify_attributes }}>
+        {% if block.settings.image != blank %}{{ block.settings.image | image_url: width: 1440 | image_tag: loading: 'lazy', widths: '480,720,960,1440', sizes: '(max-width: 1024px) 100vw, 50vw' }}{% endif %}
+        <div><h2 class="t-h2">{{ block.settings.heading | escape }}</h2><div class="prose" data-editorial>{{ block.settings.text }}</div>
+          {% if block.settings.link != blank and block.settings.label != blank %}<a class="text-link" href="{{ block.settings.link }}">{{ block.settings.label | escape }}</a>{% endif %}</div>
+      </section>
+    {% when 'image' %}
+      {% if block.settings.image != blank %}
+        <figure class="full-image" data-reveal {{ block.shopify_attributes }}>
+          {{ block.settings.image | image_url: width: 2200 | image_tag: loading: 'lazy', widths: '480,750,1200,1600,2200', sizes: '100vw' }}
+          {% if block.settings.caption != blank %}<figcaption class="container-page">{{ block.settings.caption | escape }}</figcaption>{% endif %}
+        </figure>
+      {% endif %}
+    {% when 'quote' %}
+      <figure class="section-space container-page text-center" data-reveal {{ block.shopify_attributes }}>
+        <div class="container-text"><blockquote class="t-h2">{{ block.settings.quote | escape }}</blockquote>
+        {% if block.settings.credit != blank %}<figcaption>{{ block.settings.credit | escape }}</figcaption>{% endif %}</div>
+      </figure>
+    {% when 'products' %}
+      {% assign selected = block.settings.products | default: block.settings.collection.products %}
+      {% if selected != blank %}<section class="section-space container-page" data-reveal {{ block.shopify_attributes }}>
+        <h2 class="t-h2">{{ block.settings.heading | escape }}</h2>{% render 'product-row', products: selected %}
+      </section>{% endif %}
+    {% when 'articles' %}
+      {% if block.settings.blog.articles.size > 0 %}<section class="section-space container-page" data-reveal {{ block.shopify_attributes }}>
+        <h2 class="t-h2">{{ block.settings.heading | escape }}</h2>{% render 'article-row', articles: block.settings.blog.articles %}
+      </section>{% endif %}
+    {% when 'action' %}
+      {% if block.settings.link != blank %}<section class="section-space action-strip text-center" data-reveal {{ block.shopify_attributes }}>
+        <div class="container-page"><h2 class="t-h2">{{ block.settings.heading | escape }}</h2>
+        <a class="btn btn-inverse" href="{{ block.settings.link }}">{{ block.settings.label | escape }}</a></div>
+      </section>{% endif %}
+  {% endcase %}
+{% endfor %}
+{% schema %}
+{"name":"Brand content","blocks":[
+  {"type":"intro","name":"Title and introduction","settings":[{"type":"text","id":"heading","label":"Heading","default":"About Orfate"},{"type":"richtext","id":"text","label":"Introduction"}]},
+  {"type":"split","name":"Image with text","settings":[{"type":"image_picker","id":"image","label":"Image"},{"type":"checkbox","id":"image_right","label":"Image on right","default":false},{"type":"text","id":"heading","label":"Heading"},{"type":"richtext","id":"text","label":"Text"},{"type":"text","id":"label","label":"Link label"},{"type":"url","id":"link","label":"Link"}]},
+  {"type":"image","name":"Full-width image","settings":[{"type":"image_picker","id":"image","label":"Image"},{"type":"text","id":"caption","label":"Caption"}]},
+  {"type":"quote","name":"Quotation","settings":[{"type":"textarea","id":"quote","label":"Quote"},{"type":"text","id":"credit","label":"Attribution"}]},
+  {"type":"products","name":"Product row","settings":[{"type":"text","id":"heading","label":"Heading","default":"Featured pieces"},{"type":"product_list","id":"products","label":"Selected products","limit":10},{"type":"collection","id":"collection","label":"Collection fallback"}]},
+  {"type":"articles","name":"Article row","settings":[{"type":"text","id":"heading","label":"Heading","default":"Journal"},{"type":"blog","id":"blog","label":"Blog"}]},
+  {"type":"action","name":"Action strip","settings":[{"type":"text","id":"heading","label":"Heading"},{"type":"text","id":"label","label":"Link label","default":"Explore"},{"type":"url","id":"link","label":"Link"}]}
+],"presets":[{"name":"Brand content","blocks":[{"type":"intro"}]}]}
+{% endschema %}

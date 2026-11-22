@@ -1,0 +1,10 @@
+{% if section.settings.enabled and section.settings.message != blank %}
+  <div class="announcement">
+    {% if section.settings.link != blank %}<a href="{{ section.settings.link }}">{% endif %}
+    {{ section.settings.message | escape }}
+    {% if section.settings.link != blank %}</a>{% endif %}
+  </div>
+{% endif %}
+{% schema %}
+{"name":"Announcement","settings":[{"id":"enabled","type":"checkbox","label":"Show announcement","default":false},{"id":"message","type":"text","label":"Announcement text"},{"id":"link","type":"url","label":"Announcement link"}],"presets":[{"name":"Announcement"}],"enabled_on":{"groups":["header"]}}
+{% endschema %}

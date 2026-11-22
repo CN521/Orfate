@@ -8,4 +8,12 @@ __pycache__/
 !.env.example
 frontend/admin/node_modules/
 frontend/admin/dist/
+frontend/storefront/node_modules/
+frontend/storefront/dist/
+frontend/storefront/test-results/
+frontend/storefront/theme/assets/orfate.js
+frontend/storefront/theme/assets/page-*.js
+frontend/storefront/theme/assets/*.woff2
+frontend/storefront/theme/assets/*-OFL.txt
+frontend/storefront/preview/hero.webp
 intake/workspace/

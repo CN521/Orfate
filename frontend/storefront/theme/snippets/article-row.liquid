@@ -1,0 +1,11 @@
+<div class="article-grid">
+  {% for item in articles limit: 6 %}
+    <article>
+      <a href="{{ item.url }}">
+        {% if item.image != blank %}{{ item.image | image_url: width: 960 | image_tag: loading: 'lazy', widths: '320,480,720,960', sizes: '(max-width: 640px) 100vw, 33vw', alt: '', class: 'article-thumb' }}{% endif %}
+        <h3 class="t-h3">{{ item.title | escape }}</h3>
+      </a>
+      <p>{{ item.excerpt_or_content | strip_html | truncatewords: 22 | escape }}</p>
+    </article>
+  {% endfor %}
+</div>

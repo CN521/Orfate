@@ -1,0 +1,40 @@
+{
+  "sections": {
+    "hero": {
+      "type": "hero",
+      "blocks": {
+        "intro": {
+          "type": "slide",
+          "settings": {
+            "heading": "Made to be worn",
+            "text": "Discover jewelry through the language of the five elements.",
+            "label": "Explore pieces",
+            "link": "/collections/all"
+          }
+        }
+      },
+      "block_order": [
+        "intro"
+      ]
+    },
+    "story": {
+      "type": "editorial",
+      "blocks": {
+        "introduction": {
+          "type": "intro",
+          "settings": {
+            "heading": "A closer look at the five elements",
+            "text": "<p>Wood, fire, earth, metal and water offer a way to explore the colors and materials you\u2019re drawn to.</p>"
+          }
+        }
+      },
+      "block_order": [
+        "introduction"
+      ]
+    }
+  },
+  "order": [
+    "hero",
+    "story"
+  ]
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "name": "theme_info",
+    "theme_name": "Orfate",
+    "theme_author": "Orfate",
+    "theme_version": "0.1.0",
+    "theme_documentation_url": "https://shopify.dev/docs/storefronts/themes/architecture",
+    "theme_support_url": "https://help.shopify.com/"
+  }
+]

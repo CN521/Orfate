@@ -1,0 +1,9 @@
+import { defineConfig } from "@playwright/test";
+
+const baseURL = "http://127.0.0.1:4180";
+export default defineConfig({
+  testDir: "./tests",
+  testMatch: "**/*.spec.ts",
+  use: {baseURL, channel: "chrome"},
+  webServer: {command: "npm run preview:local", url: baseURL, env: {PORT: "4180"}},
+});

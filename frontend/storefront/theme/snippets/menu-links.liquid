@@ -1,0 +1,23 @@
+<ul class="menu-links">
+  {% for link in links %}
+    <li>
+      {% if link.links.size > 0 %}
+        <details{% if link.child_active %} open{% endif %}>
+          <summary>{{ link.title | escape }}</summary>
+          <ul>
+            {% for child in link.links %}
+              <li>
+                {% if child.url == '#' %}<span>{{ child.title | escape }}</span>
+                {% else %}<a href="{{ child.url }}"{% if child.current %} aria-current="page"{% endif %}>{{ child.title | escape }}</a>{% endif %}
+                {% if child.links.size > 0 %}
+                  <ul>{% for item in child.links %}<li>{% if item.url == '#' %}<span>{{ item.title | escape }}</span>{% else %}<a href="{{ item.url }}">{{ item.title | escape }}</a>{% endif %}</li>{% endfor %}</ul>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        </details>
+      {% elsif link.url == '#' %}<span>{{ link.title | escape }}</span>
+      {% else %}<a href="{{ link.url }}"{% if link.current %} aria-current="page"{% endif %}>{{ link.title | escape }}</a>{% endif %}
+    </li>
+  {% endfor %}
+</ul>

@@ -1,0 +1,11 @@
+<section class="container-page section-space">
+  <h1 class="t-h1">{{ collection.title | escape }}</h1>
+  {% if collection.description != blank %}<div class="prose" data-editorial>{{ collection.description }}</div>{% endif %}
+  {% paginate collection.products by 24 %}
+    {% if collection.products.size > 0 %}<div class="product-grid">
+      {% for item in collection.products %}{% render 'product-card', card_product: item %}{% endfor %}
+    </div>{% else %}<p>No pieces are listed in this collection yet.</p>{% endif %}
+    {% render 'pagination', paginate: paginate %}
+  {% endpaginate %}
+</section>
+{% schema %}{"name":"Collection"}{% endschema %}

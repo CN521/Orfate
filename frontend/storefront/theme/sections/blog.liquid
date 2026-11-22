@@ -1,0 +1,8 @@
+<section class="container-page section-space">
+  <h1 class="t-h1">{{ blog.title | escape }}</h1>
+  {% paginate blog.articles by 6 %}
+    {% render 'article-row', articles: blog.articles %}
+    {% render 'pagination', paginate: paginate %}
+  {% endpaginate %}
+</section>
+{% schema %}{"name":"Journal"}{% endschema %}

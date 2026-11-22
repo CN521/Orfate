@@ -1,0 +1,74 @@
+import { initAppearance, setThemeElement } from "./appearance";
+
+const bound = new WeakSet<HTMLElement>();
+
+function setupNavigation() {
+  document.querySelectorAll<HTMLElement>("[data-open-dialog]").forEach(trigger => {
+    if (bound.has(trigger)) return;
+    bound.add(trigger);
+    trigger.addEventListener("click", () => {
+      const dialog = document.getElementById(trigger.dataset.openDialog ?? "");
+      if (!(dialog instanceof HTMLDialogElement)) return;
+      dialog.showModal();
+      dialog.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+      dialog.addEventListener("close", () => trigger.focus(), {once: true});
+    });
+  });
+  document.querySelectorAll<HTMLDialogElement>("dialog.drawer").forEach(dialog => {
+    if (bound.has(dialog)) return;
+    bound.add(dialog);
+    dialog.addEventListener("click", event => {
+      if (event.target !== dialog) return;
+      const edge = dialog.getBoundingClientRect();
+      if (event.clientX < edge.left || event.clientX > edge.right ||
+          event.clientY < edge.top || event.clientY > edge.bottom) dialog.close();
+    });
+  });
+  document.querySelectorAll<HTMLDetailsElement>("[data-hover-menu]").forEach(menu => {
+    if (bound.has(menu)) return;
+    bound.add(menu);
+    let timer: number | undefined;
+    menu.addEventListener("pointerenter", event => {
+      if (event.pointerType === "mouse") { window.clearTimeout(timer); menu.open = true; }
+    });
+    menu.addEventListener("pointerleave", event => {
+      if (event.pointerType === "mouse") timer = window.setTimeout(() => {
+        if (!menu.contains(document.activeElement)) menu.open = false;
+      }, 160);
+    });
+    menu.addEventListener("keydown", event => {
+      if (event.key === "Escape" && menu.open) {
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      }
+    });
+    menu.addEventListener("focusout", event => {
+      if (!(event.relatedTarget instanceof Node) || !menu.contains(event.relatedTarget)) menu.open = false;
+    });
+  });
+}
+
+initAppearance();
+setupNavigation();
+document.addEventListener("shopify:section:load", setupNavigation);
+// Future reading and listing modules can pass the server-provided dominant element.
+window.addEventListener("orfate:theme", event => {
+  if (event instanceof CustomEvent) setThemeElement(event.detail);
+});
+
+if (document.querySelector("[data-carousel],[data-reveal]")) {
+  void import("./pages/editorial").then(module => module.initEditorial());
+}
+if (document.querySelector("[data-editorial],.shopify-policy__body")) {
+  void import("./pages/content").then(module => module.initContent());
+}
+if (document.querySelector("[data-page-search]")) {
+  void import("./pages/search").then(module => module.initSearch());
+} else {
+  const loadSearch = (event: FocusEvent) => {
+    if (!(event.target instanceof HTMLElement) || !event.target.closest("[data-search]")) return;
+    document.removeEventListener("focusin", loadSearch);
+    void import("./pages/search").then(module => module.initSearch(event.target));
+  };
+  document.addEventListener("focusin", loadSearch);
+}

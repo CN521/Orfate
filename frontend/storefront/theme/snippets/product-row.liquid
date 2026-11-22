@@ -1,0 +1,5 @@
+{% if products != blank %}
+  <div class="product-grid">
+    {% for item in products limit: 10 %}{% render 'product-card', card_product: item %}{% endfor %}
+  </div>
+{% endif %}

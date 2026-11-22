@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="{{ request.locale.iso_code | escape }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>{{ page_title | escape }}{% unless page_title contains shop.name %} · {{ shop.name | escape }}{% endunless %}</title>
+    {% if page_description != blank %}<meta name="description" content="{{ page_description | escape }}">{% endif %}
+    <link rel="canonical" href="{{ canonical_url }}">
+    {{ 'cormorant-garamond.woff2' | asset_url | preload_tag: as: 'font', type: 'font/woff2', crossorigin: 'anonymous' }}
+    {{ 'dm-sans.woff2' | asset_url | preload_tag: as: 'font', type: 'font/woff2', crossorigin: 'anonymous' }}
+    {{ 'orfate.css' | asset_url | stylesheet_tag }}
+    {{ content_for_header }}
+  </head>
+  <body data-page="{{ request.page_type | escape }}" data-login-url="{{ routes.storefront_login_url | default: routes.account_login_url | escape }}"
+        data-theme-scope="{% if request.page_type == 'product' or request.page_type == 'collection' %}context{% else %}public{% endif %}">
+    <a class="skip-link" href="#MainContent">Skip to content</a>
+    <div class="site-chrome">{% sections 'header-group' %}</div>
+    <main id="MainContent" tabindex="-1">
+      {{ content_for_layout }}
+    </main>
+    {% sections 'footer-group' %}
+    <script type="module" src="{{ 'orfate.js' | asset_url }}"></script>
+  </body>
+</html>

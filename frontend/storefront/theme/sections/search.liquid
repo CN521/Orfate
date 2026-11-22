@@ -1,0 +1,22 @@
+<section class="container-page section-space" data-page-search>
+  <div class="container-text"><h1 class="t-h1">Search</h1>{% render 'search-form', input_id: 'ResultsSearch', search_url: routes.search_url, suggest_url: routes.predictive_search_url, terms: search.terms %}</div>
+  {% if search.performed %}
+    {% if search.results_count == 0 %}<p class="container-text search-note">No results. Try a different search.</p>
+    {% else %}
+      <p class="container-text search-note">{{ search.results_count }} results for “{{ search.terms | escape }}”</p>
+      {% paginate search.results by 24 %}
+        <div class="product-grid search-grid">
+          {% for item in search.results %}
+            {% if item.object_type == 'product' %}{% render 'product-card', card_product: item %}
+            {% else %}<article class="search-result">
+              <p>{{ item.object_type | capitalize }}</p><h2 class="t-h3"><a href="{{ item.url }}">{{ item.title | escape }}</a></h2>
+              <p>{{ item.excerpt_or_content | default: item.content | strip_html | truncatewords: 22 | escape }}</p>
+            </article>{% endif %}
+          {% endfor %}
+        </div>
+        {% render 'pagination', paginate: paginate %}
+      {% endpaginate %}
+    {% endif %}
+  {% endif %}
+</section>
+{% schema %}{"name":"Search"}{% endschema %}
