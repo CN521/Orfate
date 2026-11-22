@@ -383,6 +383,7 @@ class ServiceLayer:
                 raise LookupError("Operation not found")
 
             chains: dict[tuple[str, int], list[dict]] = {}
+            derived: set[tuple[str, int]] = set()
             for row in rows:
                 if (
                     row["status"] != "active"
@@ -411,7 +412,14 @@ class ServiceLayer:
                     name = snapshot["table"]
                     if not own and not can_edit(actor, name):
                         raise PermissionError("Module edit permission is required")
-                    chains.setdefault((name, snapshot["id"]), []).append(snapshot)
+                    key = (name, snapshot["id"])
+                    chains.setdefault(key, []).append(snapshot)
+                    if (
+                        row["type"] in {"composition.save", "composition.recalculate"}
+                        and name == "product_compositions"
+                        and snapshot["before"] is None
+                    ):
+                        derived.add(key)
                 unit.external_impacts.extend(row["external_impacts"] or [])
             if not chains:
                 raise ValueError("Operation has no reversible records")
@@ -433,6 +441,9 @@ class ServiceLayer:
                             later.get("before_version"),
                         )
                 if changes[0]["before"] is None:
+                    if (name, record_id) in derived and len(changes) == 1:
+                        # Restore the product pointer while preserving the immutable revision.
+                        continue
                     if "deleted_at" not in table.c or actor.record_id is None:
                         raise ValueError("Inserted record cannot be archived")
                     restored = {"deleted_at": unit.now, "deleted_by": actor.record_id}

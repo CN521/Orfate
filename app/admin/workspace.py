@@ -182,6 +182,12 @@ def dashboard(auth, user):
         operations.sort(key=lambda row: row["created_at"], reverse=True)
         return {
             "modules": modules,
+            "composition_pending_count": connection.execute("""
+                SELECT count(*) AS pending FROM products
+                WHERE deleted_at IS NULL AND NOT attributeless AND composition_id IS NULL
+            """).fetchone()["pending"]
+            if "composition" in modules
+            else 0,
             "can_issue_intake": user["level"] == "super_admin"
             or "intake.submit" in granted,
             "low_stock": low_stock(connection) if "library" in modules else [],
@@ -321,6 +327,10 @@ def operation_preview(auth, user, operation_no, service=None):
             ([item["operation_no"] for item in rows],),
         ).fetchall()
         reversible = all(_reversible(item) for item in rows)
+        if reversible and any(item["type"].startswith("composition.") for item in rows):
+            reversible = allowed(
+                user, permissions(connection, user), "composition", write=True
+            )
         conflicts = []
         if service is not None and reversible:
             conflicts = service.undo_conflicts([item["operation_no"] for item in rows])

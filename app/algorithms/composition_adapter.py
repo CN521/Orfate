@@ -74,6 +74,11 @@ def read_library(database: Engine) -> LibrarySnapshot:
     ):
         connection.execute(text("SET TRANSACTION READ ONLY"))
         rows = library_rows(connection)
+    database_id = (database.url.host, database.url.port, database.url.database)
+    return library_snapshot(rows, database_id)
+
+
+def library_snapshot(rows, database_id):
     revisions = {
         name: [
             (
@@ -86,9 +91,44 @@ def read_library(database: Engine) -> LibrarySnapshot:
         ]
         for name, group in rows.items()
     }
-    database_id = (database.url.host, database.url.port, database.url.database)
     version = hashlib.sha256(json.dumps((database_id, revisions)).encode()).hexdigest()
     return LibrarySnapshot(version, rows)
+
+
+def product_library(
+    snapshot: LibrarySnapshot, component_numbers, material_numbers=()
+) -> LibrarySnapshot:
+    """Keep only the dependencies of the selected components."""
+    components = [
+        row
+        for row in snapshot.rows["components"]
+        if row["component_no"] in component_numbers
+    ]
+    dependencies = {"swatches": set(), "tags": set()}
+    for row in components:
+        for dimension, entries in row["dimension_refs"].items():
+            kind = "swatches" if _dimension(dimension) == "颜色" else "tags"
+            dependencies[kind].update(str(ref) for ref, _ in entries)
+    rows = snapshot.rows | {
+        "components": components,
+        "swatches": [
+            row
+            for row in snapshot.rows["swatches"]
+            if row["swatch_no"] in dependencies["swatches"]
+        ],
+        "tags": [
+            row
+            for row in snapshot.rows["tags"]
+            if str(row["id"]) in dependencies["tags"]
+        ],
+        "presets": [],
+        "materials": [
+            row
+            for row in snapshot.rows["materials"]
+            if row["component_no"] in component_numbers or row["id"] in material_numbers
+        ],
+    }
+    return library_snapshot(rows, snapshot.version)
 
 
 def library_rows(connection):

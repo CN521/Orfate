@@ -19,6 +19,7 @@ const { Title, Text } = Typography;
 const Governance = lazy(() => import("./Governance").then(({ Governance }) => ({ default: Governance })));
 const LibraryPanel = lazy(() => import("./Supply").then(({ LibraryPanel }) => ({default: LibraryPanel})));
 const ProcurementPanel = lazy(() => import("./Supply").then(({ ProcurementPanel }) => ({default: ProcurementPanel})));
+const CompositionPanel = lazy(() => import("./Composition").then(({ CompositionPanel }) => ({default: CompositionPanel})));
 
 function Login({ onSuccess, initialError }: { onSuccess: () => void; initialError: string }) {
   const [challenge, setChallenge] = useState<Challenge>();
@@ -63,7 +64,6 @@ function Login({ onSuccess, initialError }: { onSuccess: () => void; initialErro
 type Panel = "alerts" | "operations" | "search" | "backups";
 
 const pendingSources = [
-  ["composition", "待录构成的作品"],
   ["orders", "待发货子订单"],
   ["custom_orders", "定制工单待办"],
   ["aftersales", "售后待审核"],
@@ -73,6 +73,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
   const { message } = App.useApp();
   const [data, setData] = useState<Workspace>();
   const [page, setPage] = useState("home");
+  const [compositionPending, setCompositionPending] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [menu, setMenu] = useState(false);
   const [panel, setPanel] = useState<Panel>();
@@ -199,6 +200,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
   }
 
   const navigation = <Menu mode="inline" selectedKeys={[page]} onClick={({ key }) => {
+    if (key === "composition") setCompositionPending(false);
     setPage(key);
     setMenu(false);
   }} items={[
@@ -254,6 +256,8 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
             <Summary title="待我审批" value={data.approvals.length} onClick={() => setPage("approvals")} />
             {maySeeSystem && <Summary title="告警" value={data.alerts.length} onClick={() => setPanel("alerts")} />}
             {data.modules.includes("library") && <Summary title="低于预警线的库存" value={data.low_stock.length} onClick={() => setPanel("alerts")} />}
+            {data.modules.includes("composition") && <Summary title="待录构成的作品" value={data.composition_pending_count}
+              onClick={() => {setCompositionPending(true); setPage("composition");}} />}
             {pendingSources.filter(([key]) => data.modules.includes(key)).map(([key, title]) =>
               <Summary key={key} title={title} value="待接入" onClick={() => setPage(key)} />)}
             {maySeeSystem && <Summary title="镜像与备份状态"
@@ -272,6 +276,10 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
                 {page === "library"
                   ? <LibraryPanel revision={revision} onAction={openAction} />
                   : <ProcurementPanel revision={revision} onAction={openAction} />}
+              </Suspense>
+            : page === "composition"
+            ? <Suspense fallback={<Spin />}>
+                <CompositionPanel key={String(compositionPending)} revision={revision} onAction={openAction} initialPending={compositionPending} />
               </Suspense>
             : page === "system"
             ? <Space>

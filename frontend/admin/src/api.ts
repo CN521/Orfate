@@ -35,6 +35,7 @@ export interface Workspace {
   spot_check_due: {id: number; component: string; material_id: number}[];
   can_manage_accounts: boolean;
   can_edit_accounts: boolean;
+  composition_pending_count: number;
   can_issue_intake: boolean;
   can_stop: boolean;
   can_resolve_alert: boolean;
@@ -67,7 +68,7 @@ export type SearchResult = {
 } & ({ reference: string } | { valid: boolean });
 
 export class ApiError extends Error {
-  constructor(readonly code: string) {
+  constructor(readonly code: string, readonly details?: Record<string, unknown>) {
     super(code);
   }
 }
@@ -80,6 +81,6 @@ export async function api<T>(path: string, body?: object) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const result = await response.json();
-  if (!response.ok) throw new ApiError(result.error?.code ?? "internal_error");
+  if (!response.ok) throw new ApiError(result.error?.code ?? "internal_error", result.error?.details);
   return result as T;
 }
