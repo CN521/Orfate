@@ -17,6 +17,10 @@ SENSITIVE_TEXT = re.compile(
     re.IGNORECASE,
 )
 REDACTED = "[redacted]"
+INVENTORY_BATCH_KEY = re.compile(
+    r"inv-(?:production|adjust|count)-"
+    r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+)
 SAFE_EVENTS = frozenset(
     {
         "api.unhandled_error",
@@ -97,6 +101,10 @@ def audit_value(value, field_name: str = ""):
         return {key: audit_value(item, key) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
         return [audit_value(item, field_name) for item in value]
-    if isinstance(value, str) and SENSITIVE_TEXT.search(value):
-        return REDACTED
+    if isinstance(value, str):
+        # These structured references link saved operations to the inventory outbox.
+        if field_name == "batch_key" and INVENTORY_BATCH_KEY.fullmatch(value):
+            return value
+        if SENSITIVE_TEXT.search(value):
+            return REDACTED
     return value

@@ -464,12 +464,12 @@ def test_production_undo_returns_material_and_blocks_if_a_piece_has_photos(rever
             (material,),
         )
 
-    def produce():
+    def produce(request_key=None):
         requested = {"variant_id": variant, "quantity": 2}
         plan = client.post(
             "/admin/v1/inventory/production/preview", json=requested
         ).json()
-        key = str(uuid4())
+        key = request_key or str(uuid4())
         result = mutate(
             "/inventory/production",
             requested
@@ -484,7 +484,7 @@ def test_production_undo_returns_material_and_blocks_if_a_piece_has_photos(rever
         assert flush()
         return f"/operations/{log(f'inv-production-{key}')}", result.json()
 
-    route, batch = produce()
+    route, batch = produce("de3dea31-1b37-4340-9944-9f180ef4b517")
     assert shop.quantity == 7
     done = mutate(route + "/undo", {})
     assert done.status_code == 200, done.json()
