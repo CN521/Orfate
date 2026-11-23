@@ -307,6 +307,10 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 
 运行 `python -m tools.preflight` 核对配置、主题变量、商品与作品号段、权限及入口、凭证、备份、恢复和订单留存。迁移 `0024` 为 `role_readonly` 提供专用查询。测试与生产环境按本环境和候选提交附上证据，待核验和差异会返回非零退出码。见 [只读检查与证据准备](tools/preflight/README.md)。
 
+## F2 待核实事项清单
+
+见 [外部事实与上线核实记录](acceptance/F2-verification.md)。其中 V11a 的 Shopify 应用创建入口与卷 4 §6.1 不符，手册修订由项目负责人决定。
+
 ## 待处理事项
 
 | 项目 | 当前结果 | 后续处理 |

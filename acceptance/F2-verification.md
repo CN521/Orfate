@@ -1,0 +1,72 @@
+# F2 待核实事项清单
+
+核对日期为 2026-11-24（香港时间），代码依据为 `b2bd367`。清单沿用[交接包 V1–V12][decision-list] 的编号，合并各卷重复条目，并补入其余实质核实项。
+
+“已核实”只适用于该行写明的公开事实或本地测试。“部分核实”仍需补项目证据。“待确认”需相应负责人签署。核实人为本次资料与本地核对者，验收角色为下一次签署的责任岗位。关闭条目时记录实际核实人、日期和已脱敏的证据位置。首期适用的开放项是上线关口，D32 随首期单地址范围延后。涉及手册差异的 **V11a** 提请负责人决定是否修订。交接包原文见 [卷 0 §10.3][vol0]、[卷 4 §16.2][vol4] 和 [阶段 F §3][phase-f]。
+
+用户已提供开发店域名 `orfate-dev.myshopify.com`，尚未配置 App Proxy。AWS 的目标国家为美国，此前测试区域为 `us-east-1`，测试网络栈已删除。以下核对以公开资料和本地仓库为依据。现有容器、AWS 模板和本地模拟均属于开发证据。[项目进度记录](../README.md#待处理事项) · [AWS 联调步骤](../infra/aws/README.md)
+
+## Shopify 和订单
+
+| 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
+|---|---|---|---|---|
+| V1a · Functions 与套餐 | **已核实（公开能力）**。自定义应用中的 Functions 要求 Shopify Plus。通过 Shopify App Store 分发且带 Functions 的公开应用可在各套餐使用，具体 Function 仍可能有 Plus 限制。 | 涉及 Functions 的功能启用前，由 Shopify 负责人记录目标店套餐、分发方式和具体 Function 的限制。 | Codex · 2026-11-24 | [Shopify Functions](https://shopify.dev/docs/apps/build/functions) |
+| V1b · 亲友门槛、自动加赠品、一口价 | **部分核实**。Cart/Checkout Validation 可用于结账约束。Shopify 原生 Buy X Get Y 由顾客先把合格商品及赠品加入购物袋，自动折扣本身负责定价。自动加赠涉及独立的增行流程，价格规则和套餐限制需分别验证。 | 商业规则负责人明确“为亲友购买”的计数、选定赠品资格及一口价口径。Shopify 技术负责人为进入首期的规则验证绕过店铺购物袋、变更人数、撤销和库存边界。 | Codex · 2026-11-24 | [结账校验](https://shopify.dev/docs/api/functions/latest/cart-and-checkout-validation) · [买赠规则](https://help.shopify.com/en/manual/discounts/discount-types/buy-x-get-y) · [购物袋增行](https://shopify.dev/docs/api/storefront/latest/mutations/cartLinesAdd) · [Discount Function](https://shopify.dev/docs/api/functions/latest/discount) |
+| V2a · Shopify 套餐和报表 | **已核实（公开能力）**。Basic 当前支持全部报表和自定义报表探索。套餐差异仍涉及员工账号及第三方承运商实时报价等。 | 店铺负责人核对实际套餐、报表权限，并跑一份销售与退款报表用于验收。 | Codex · 2026-11-24 | [Basic 功能](https://help.shopify.com/en/manual/intro-to-shopify/pricing-plans/plans-features/basic-shopify-plan) · [套餐比较](https://help.shopify.com/en/manual/intro-to-shopify/pricing-plans/plans-features/choosing-a-plan) |
+| V2b · 逐单支付手续费 | **部分核实**。Shopify Payments 交易有 `OrderTransaction.fees`，余额交易提供费用及来源字段。其他网关及平台费用应以对应账单、网关和对账方式验证。 | 财务与 Shopify 技术负责人分别拿一笔支付和退款核对金额、币种、费用归集及可用权限。 | Codex · 2026-11-24 | [订单交易费用](https://shopify.dev/docs/api/admin-graphql/2026-10/objects/OrderTransaction) · [余额交易](https://shopify.dev/docs/api/admin-graphql/2026-10/objects/ShopifyPaymentsBalanceTransaction) |
+| V3a · 草稿、预留和付款链接 | **部分核实**。草稿单支持 `reserveInventoryUntil`、运费行和折扣字段，并返回 `invoiceUrl`。本次所查文档没有给出可用于 Orfate 的预留上限和付款链接失效保证。库存预留截止和链接失效分别验收。 | 技术与运营在开发店用合成订单测首期普通 12 小时。定制启用前另测 14 天。记录付款、到期前后链接、草稿作废、预留释放和付款临界点。运费及折扣同时核对 D9。 | Codex · 2026-11-24 | [草稿输入](https://shopify.dev/docs/api/admin-graphql/2026-10/input-objects/DraftOrderInput) · [草稿回传](https://shopify.dev/docs/api/admin-graphql/2026-10/objects/DraftOrder) · [草稿发票](https://help.shopify.com/en/manual/fulfillment/managing-orders/create-orders/send-draft) |
+| V3b · 退货、换货和退款 | **部分核实**。平台有 `returnCreate`、`returnProcess` 和 `refundCreate`。本地 E6 验收的是模拟退款及零元同款换货。 | 售后与 Shopify 技术负责人按 D25 在开发店验证原交易退款、补退差价、退款和入库去重、失败重试。 | Codex · 2026-11-24 | [换货流程](https://shopify.dev/docs/apps/build/orders-fulfillment/returns-apps/manage-exchanges) · [退款接口](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/refundCreate) · [本地 E6](../README.md#e6-售后与退款) |
+| V4 · 承运商已送达 | **部分核实**。Shopify 有 `DELIVERED` 物流事件。项目从 `fulfillments/update` 的 `shipment_status` 读取状态，E5 用合成事件验证。 | 物流负责人确认首发承运商，技术负责人使用实际运单验证事件主题、状态字段、乱序及重放。无回传时的天数由物流负责人确认。 | Codex · 2026-11-24 | [Shopify 物流状态](https://shopify.dev/docs/api/admin-graphql/2026-10/enums/FulfillmentEventStatus) · [Webhook 主题](https://shopify.dev/docs/api/webhooks/2026-10) · [本地解析](../app/shopify/topics.py#L60) |
+| V7 · Shopify Inbox 与自建窗口 | **部分核实**。Inbox 支持更改官方组件的外观、开始聊天的按钮和登录设置。已查文档未证明可把任意自建窗口交由 Inbox 接管，或由服务器按手册字段创建会话。 | 客服与技术负责人确认选型，验证登录、转人工接口、事件回传及脱敏上下文。 | Codex · 2026-11-24 | [Inbox 外观与入口](https://help.shopify.com/en/manual/inbox/chat-settings-and-appearance/settings) · [卷 4 §11.3][support] |
+| V12 · 多地址结账（D32） | **第二期，待核实**。Shopify 支持按商品组拆分配送选项。草稿计算接受寄送地址。Giftship 的商品页列出一单发往多地址，计税与草稿订单兼容性需实测。首期采用单地址。 | 第二期由财务及 Shopify 技术负责人用两个州的地址核对各地址税额、支付次数、拆单、运费、退款及库存，书面选择方案。 | Codex · 2026-11-24 | [Shopify 拆分配送](https://help.shopify.com/en/manual/checkout-settings/split-shipping) · [草稿计算](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderCalculate) · [Giftship 功能](https://apps.shopify.com/giftship) · [卷 4 §8.3][shipping] |
+
+## 客户身份、代理和应用接入
+
+| 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
+|---|---|---|---|---|
+| V5a · 新版客户账户自助换邮箱 | **部分核实，待账户流程决定**。Shopify 支持普通新版客户账户在 Profile 修改邮箱并验证，使用外部身份提供方的账户有例外。官方说明换邮箱后保留原邮件营销偏好。Orfate D11 的新旧邮箱验证、通知撤回、冷静期和归单要求需要确认如何与原生入口并用。 | 账户负责人决定保留哪些入口及 D11 如何生效。技术负责人用开发账号验证变更前后客户标识、订单归属、营销偏好和撤回。 | Codex · 2026-11-24 | [Shopify 客户账户](https://help.shopify.com/en/manual/customers/customer-accounts) · [卷 4 §4.7][identity] |
+| V5b · 新版客户账户手机号登录 | **部分核实**。官方文档的默认登录为邮箱一次性验证码。Shop/Shop Pay 与身份提供方是另外的登录路径，实际开发店手机号登录能力待验。 | 账户负责人明确是否要求直接用手机号登录，技术负责人记录开发店实际登录方式及找回流程。 | Codex · 2026-11-24 | [Shopify 客户账户](https://help.shopify.com/en/manual/customers/customer-accounts) · [Shop 登录选项](https://help.shopify.com/en/manual/online-sales-channels/shop/sign-in-features) |
+| V10a · App Proxy 签名 | **已核实（本地）**。采用官方登录与未登录两组示例比对签名，覆盖重复查询值、签名篡改、身份参数重复及时间窗。两组测试通过。 | 技术负责人将签名测试保留在回归中，活体身份另按 V10b 验收。 | Codex · 2026-11-24 | [官方签名示例](https://shopify.dev/docs/apps/build/online-store/app-proxies/authenticate-app-proxies#calculate-a-digital-signature) · [本地测试](../tests/test_shopify_ingress.py#L30) |
+| V10b · 新版客户账户经店铺代理的身份 | **部分核实**。官方一般店铺代理文档描述 `logged_in_customer_id`。客户账户 UI 扩展文档另说明扩展的代理请求不提供该参数，使用会话令牌。项目需要核实开发店实际主题页行为。 | Shopify 技术负责人按既有脚本记录游客、登录后回店、退出后三个状态，仅保留 HTTP 状态和身份参数是否存在。开发店 App Proxy 配置和服务可达是实测前提。 | Codex · 2026-11-24 | [店铺代理身份](https://shopify.dev/docs/apps/build/online-store/app-proxies/authenticate-app-proxies) · [账户扩展能力](https://shopify.dev/docs/apps/build/customer-accounts/capabilities#app-proxy) · [项目核验步骤](../infra/aws/README.md#d2-开发店身份核验v10) |
+| V10c · 代理大小、时限、流式和标头 | **部分核实**。官方说明请求方法和正文转发，Cookie 及部分响应标头会被剥除。本次未找到适用于本项目的请求大小、超时和流式保证。店铺 AI 正文当前使用轮询。 | 技术负责人用合成载荷实测 E6 的照片及视频上限、媒体 Range、应用需要的幂等与会话标头、超时和轮询降级。将真实有效上限写入验收证据。 | Codex · 2026-11-24 | [请求转发](https://shopify.dev/docs/apps/build/online-store/app-proxies/authenticate-app-proxies) · [代理标头限制](https://shopify.dev/docs/apps/build/online-store/app-proxies#disallowed-headers) · [卷 4 §10.2][text-stream] |
+| V11a · 自定义应用创建、分发、授权 | **与手册不符，待决定**。卷 4 §6.1 仍写在店铺后台新建。Shopify 自 2026-01-01 起要求新应用通过 Dev Dashboard 创建。自 2026-11-20 起，自定义应用新装到组织外店铺时需 IP 允许名单。客户端凭证模式要求应用与店铺同一组织。现有 App Proxy 手册步骤已用 Dev Dashboard。 | 项目负责人决定是否更新卷 4 §6.1 的应用创建和组织边界说明。Shopify 技术负责人核对开发店与正式店组织归属、实际分发与认证方式、`write_app_proxy`、业务 scopes 和受保护客户数据字段的授权。 | Codex · 2026-11-24 | [卷 4 §6.1][shopify-app] · [旧式应用变更](https://shopify.dev/changelog/posts/legacy-custom-apps-can-t-be-created-after-january-1-2026) · [分发与 IP 规则](https://shopify.dev/docs/apps/launch/distribution/select-distribution-method) · [同组织认证](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant) · [受保护数据](https://shopify.dev/docs/apps/launch/protected-customer-data) |
+| V11b · Webhook 主题与合规事件 | **部分核实**。官方版本目录覆盖付款、发货等业务主题。App Store 分发需处理 `customers/data_request`、`customers/redact`、`shop/redact`。仓库业务主题清单有付款与发货事件，合规三项尚未接入数据导出或删除闭环。 | 技术和隐私负责人根据实际分发方式确认订阅清单，并验证签名、重复投递、请求履行、留存例外和删除闭环。 | Codex · 2026-11-24 | [版本主题目录](https://shopify.dev/docs/api/webhooks/2026-10) · [合规 Webhook](https://shopify.dev/docs/apps/build/compliance/privacy-law-compliance) · [项目主题](../app/shopify/topics.py) |
+
+## 法务、网络和灾备
+
+| 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
+|---|---|---|---|---|
+| V6 · 换手机号继承营销短信授权 | **待法务确认**。美国联邦规则对适用的营销触达有书面同意条件，涉及授权覆盖的电话号码。已有号码同意能否用于新号码，需正式评估卷 4 §4.7 的做法。 | 美国电信/隐私法务签署适用场景，账户负责人据此确认新号码授权、凭证留存、退订与重新授权策略。 | Codex · 2026-11-24 | [47 CFR §64.1200](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200) · [卷 4 §4.7][identity] |
+| V8a · 跨境访问、三地备份（D22） | **待法务及运维确认**。美国 DOJ Data Security Program 对涉及特定国家或人员访问特定数据的交易规定限制，适用性与数据分类、规模、接收方和访问方式有关。项目已选美国主部署，异地桶与第三份所在国家待确认。 | 法务与运维签署三地位置信息及实际访问清单，覆盖供应商、分包、远程访问、快照与密钥恢复，形成 D22 的书面决定。 | Codex · 2026-11-24 | [美国司法部数据安全规则](https://www.justice.gov/nsd/data-security) · [卷 4 §14.1][backup] |
+| V8b · 美国税务记录年限 | **待财务及法务确认**。IRS 按记录和适用情形区分期限，例如常规三年、特定情形六年或七年。手册的约七年是待核实的配置值。 | 财务及税务顾问分别确定联邦、州和订单类型的期限及起算点，签署匿名化后需保留的字段、例外和销毁计划。 | Codex · 2026-11-24 | [IRS 记录保管期限](https://www.irs.gov/businesses/small-businesses-self-employed/how-long-should-i-keep-records) · [卷 4 §12.7][retention] |
+| V9a · 托管组网锁、套餐及价格（D20） | **部分核实**。Tailscale 公开文档说明 Tailnet Lock 依赖可信节点签名，并列于 Personal 与 Enterprise。商用适用套餐、报价及对本账户的权限待采购核对。 | 网络安全与采购负责人核对实际套餐、ACL、设备批准、撤销和应急访问，以演练和书面报价为证。 | Codex · 2026-11-24 | [Tailnet Lock](https://tailscale.com/docs/features/tailnet-lock) · [定价](https://tailscale.com/pricing) · [卷 4 §2.2][vendors] |
+| V9b · 云密钥导入和保管（D23） | **部分核实**。AWS KMS 支持用 `EXTERNAL` 来源导入密钥材料。KMS 对导入材料的轮换和失效有专门限制，离线分持及双人恢复属于项目流程验收。 | 安全负责人用隔离环境与合成密钥材料演练导入、恢复、轮换策略、材料过期及一人不能独立恢复。保留过程记录。 | Codex · 2026-11-24 | [创建无材料的密钥](https://docs.aws.amazon.com/kms/latest/developerguide/importing-keys-create-cmk.html) · [导入与有效期](https://docs.aws.amazon.com/kms/latest/developerguide/importing-keys-import-key-material.html) · [卷 4 §2.2][vendors] |
+
+## 各卷其余核实项
+
+| 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
+|---|---|---|---|---|
+| 补充 01 · Shopify API 支持期 | **已核实（公开规则）**。当前代码固定 Admin API `2026-10`，官方稳定版本至少支持 12 个月。按公布规则推算至少覆盖至 2027 年 10 月。 | 技术负责人把版本复查纳入发布流程，开发店核对 `X-Shopify-API-Version` 并在升级前跑回归。 | Codex · 2026-11-24 | [官方版本策略](https://shopify.dev/docs/api/usage/versioning) · [项目版本](../app/shopify/client.py#L9) |
+| 补充 02 · 库存比较后设置 | **已核实（字段及本地）**。`2026-04` 起旧 `compareQuantity` 由 `changeFromQuantity` 替代，当前 `inventorySetQuantities` 请求带预期库存和 `@idempotent`。本地接口构建测试通过。 | 技术与库存负责人用开发店验证预期值陈旧时拒绝覆盖，重试同一请求只生效一次。 | Codex · 2026-11-24 | [官方变更](https://shopify.dev/changelog/posts/making-changefromquantity-field-required) · [库存接口](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/inventorySetQuantities) · [本地测试](../tests/test_shopify_sync.py#L59) |
+| 补充 03 · 店铺字体授权（卷 1 §2.1） | **已核实（本地包）**。两份锁定的 Fontsource `5.3.0` 包均提供 SIL OFL 1.1，已检查本地打包结果，同时包含自托管 WOFF2 和与依赖包逐字节一致的许可文本。 | 发版人员校对最终上传包中的字体及相应许可文件，并在升级版本时重核。 | Codex · 2026-11-24 | [Cormorant Garamond 许可](https://github.com/google/fonts/blob/main/ofl/cormorantgaramond/OFL.txt) · [DM Sans 许可](https://github.com/google/fonts/blob/main/ofl/dmsans/OFL.txt) · [打包步骤](../frontend/storefront/tools/package.mjs) |
+| 补充 04 · Instagram 与 TikTok 内置浏览器登录（卷 3 §7） | **待实测**。公开的 Shopify 客户账户说明证实邮箱验证码流程，内置浏览器的真实回跳与持久登录行为需设备验证。 | 店铺 QA 在 iOS、Android 各测两款应用的发码、输入、回到店铺、退出及外部浏览器回退，记录应用版本和结果。 | Codex · 2026-11-24 | [Shopify 客户账户](https://help.shopify.com/en/manual/customers/customer-accounts) · [卷 3 §7][storefront-checks] |
+| 补充 05 · 各州隐私链接、Cookie 与像素（卷 3 §7、D10） | **待法务确认**。加州主管机关说明适用场景下的退出链接与 GPC。Shopify 有退出页面及客户隐私设置。各州适用性及项目实际像素用途仍需判定。 | 隐私法务逐州确认适用范围、链接与文案。店铺 QA 对同意前后、退出、GPC 和实际像素状态留验收记录。 | Codex · 2026-11-24 | [加州隐私保护局 FAQ](https://www.cppa.ca.gov/faq.html) · [Shopify 隐私设置](https://help.shopify.com/en/manual/privacy-and-security/privacy/customer-privacy-settings/privacy-settings) |
+| 补充 06 · 美国各州数据泄露通知（卷 6 §10） | **待法务确认**。FTC 指南要求评估联邦和州规则及实际事件情况。时限、适用对象和监管通知渠道需按业务覆盖范围登记。 | 法务与值班负责人共同签署通知矩阵，在事故演练中验证判断节点、时限和通知责任。 | Codex · 2026-11-24 | [FTC 数据泄露响应指南](https://www.ftc.gov/business-guidance/resources/data-breach-response-guide-business) · [卷 6 §10][incident] |
+| 补充 07 · Klaviyo 退订入口 | **部分核实，待入口方案**。Klaviyo 将系统 webhook 管理能力列给 Advanced KDP 客户和 Klaviyo 应用合作伙伴。本地已有 `/webhooks/klaviyo`，当前 AWS 公网模板和 F1 白名单只接受 Shopify 的 webhook 路径及店铺代理路径。两处仍需按既定公网边界决定接入方式。 | 通知、云安全与项目负责人核定账户功能、退订方案和入口边界，再以真实发送与退订回写闭环验收。 | Codex · 2026-11-24 | [Klaviyo 系统 webhook](https://developers.klaviyo.com/en/docs/working_with_system_webhooks) · [本地回调](../app/storefront/email_preferences.py#L74) · [公网路由](../infra/aws/services.json#L322) · [F1 审核条件](../tools/preflight/README.md) |
+| 补充 08 · 云、监控、地点、客服和事务通知的功能、价格、数据条款 | **待选型或合同确认**。AWS 已作为主云方向。异地对象锁、监控与告警、地图和时区、客服、打包台以及事务邮件短信的实际产品方案、区域、报价及条款还需由责任方留档。 | 运维、采购与隐私负责人按卷 4 §2.2 核对 D20、D21、D23、D24、D30 和 D31 的选定产品。记录功能演示、费用单位与上限、数据范围与保存地点、分包商和删除/退出条款。D22 的国家核对另见 V8a。 | Codex · 2026-11-24 | [卷 4 选型表][vendors] · [AWS VPC 定价](https://aws.amazon.com/vpc/pricing/) · [AWS 服务条款](https://aws.amazon.com/service-terms/) · [时区 API 能力](https://developers.google.com/maps/documentation/timezone/requests-timezone) |
+
+[vol0]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷0_总纲_v1.0.7.html#s10-3>
+[vol4]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷4_Orfate服务器_v1.0.5.html#s16-2>
+[phase-f]: <../../Orfate系统建设技术交接包V1.0.2/C.Orfate 系统AI实施指令/Orfate_系统实施指令_阶段F_v1.0.3.md#3-任务>
+[support]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷4_Orfate服务器_v1.0.5.html#s11-3>
+[shipping]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷4_Orfate服务器_v1.0.5.html#s8-3>
+[identity]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷4_Orfate服务器_v1.0.5.html#s4-7>
+[text-stream]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷4_Orfate服务器_v1.0.5.html#s10-2>
+[shopify-app]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷4_Orfate服务器_v1.0.5.html#s6-1>
+[backup]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷4_Orfate服务器_v1.0.5.html#s14-1>
+[retention]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷4_Orfate服务器_v1.0.5.html#s12-7>
+[vendors]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷4_Orfate服务器_v1.0.5.html#s2-2>
+[storefront-checks]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷3_OrfateShop_v1.0.3.html#s7>
+[incident]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷6_实施与运维_v1.0.3.html#s10>
+
+[decision-list]: <../../Orfate系统建设技术交接包V1.0.2/H.决策工作文件/Orfate_待决项清单_v1.0.1.html#g6>
