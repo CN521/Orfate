@@ -1,0 +1,79 @@
+<section class="container-page section-space" data-checkout-page data-bag-url="{{ routes.cart_url | escape }}">
+  <div class="container-text checkout-page">
+    <h1 class="t-h1">Checkout</h1>
+    {% if settings.orfate_checkout_enabled %}
+      <ol class="checkout-progress" aria-label="Checkout progress">
+        <li data-checkout-progress="contact" aria-current="step">Contact</li>
+        <li data-checkout-progress="delivery">Delivery</li>
+        <li data-checkout-progress="review">Review</li>
+      </ol>
+      <div data-checkout-status role="status">Loading your bag…</div>
+      <form class="checkout-form" data-checkout-contact method="post" hidden>
+        <h2 class="t-h2" tabindex="-1">Contact</h2>
+        <label for="CheckoutEmail">Email address</label>
+        <input id="CheckoutEmail" name="email" type="email" autocomplete="email" maxlength="254" required>
+        <div><button class="btn" type="submit">Continue to delivery</button></div>
+      </form>
+      <form class="checkout-form" data-checkout-delivery method="post" hidden>
+        <h2 class="t-h2" tabindex="-1">Delivery</h2>
+        <div data-saved-address-control hidden>
+          <label for="CheckoutSavedAddress">Saved address</label>
+          <select id="CheckoutSavedAddress" name="address_id"></select>
+          <p data-saved-address-preview hidden></p>
+        </div>
+        <fieldset class="checkout-form" data-checkout-address-fields>
+          <legend>Shipping address</legend>
+          <label for="CheckoutRecipient">Recipient</label>
+          <input id="CheckoutRecipient" name="recipient" autocomplete="shipping name" maxlength="100" required>
+          <label for="CheckoutLine1">Street address</label>
+          <input id="CheckoutLine1" name="line1" autocomplete="shipping address-line1" maxlength="120" required>
+          <label for="CheckoutLine2">Apartment, suite or unit</label>
+          <input id="CheckoutLine2" name="line2" autocomplete="shipping address-line2" maxlength="120">
+          <label for="CheckoutCity">City</label>
+          <input id="CheckoutCity" name="city" autocomplete="shipping address-level2" maxlength="100" required>
+          <label for="CheckoutState">State or province</label>
+          <input id="CheckoutState" name="state" autocomplete="shipping address-level1" maxlength="100">
+          <label for="CheckoutZip">ZIP or postal code</label>
+          <input id="CheckoutZip" name="postal_code" autocomplete="shipping postal-code" maxlength="20" required>
+          <label for="CheckoutCountry">Country code</label>
+          <input id="CheckoutCountry" name="country" autocomplete="shipping country" value="US" maxlength="2" pattern="[A-Za-z]{2}" autocapitalize="characters" required>
+          <label for="CheckoutPhone">Phone</label>
+          <input id="CheckoutPhone" name="phone" type="tel" autocomplete="shipping tel" maxlength="30">
+        </fieldset>
+        <div class="checkout-actions">
+          <button type="button" class="btn btn-outline" data-checkout-back="contact">Back</button>
+          <button type="submit" class="btn">Review order</button>
+        </div>
+      </form>
+      <form class="checkout-form" data-checkout-review method="post" hidden>
+        <h2 class="t-h2" tabindex="-1">Review order</h2>
+        <section class="checkout-review">
+          <h3>Shipping to</h3>
+          <p data-checkout-destination></p>
+          <p data-checkout-email></p>
+        </section>
+        <section class="checkout-review">
+          <h3>Pieces</h3>
+          <ul class="checkout-lines" data-checkout-items></ul>
+          <p data-checkout-gift hidden>This package will ship without a price slip.</p>
+        </section>
+        <dl class="checkout-totals" data-checkout-totals></dl>
+        <label class="checkout-confirm">
+          <input type="checkbox" required name="recipients_confirmed">
+          I confirm that the recipient and shipping address are correct.
+        </label>
+        <div class="checkout-actions">
+          <button type="button" class="btn btn-outline" data-checkout-back="delivery">Back</button>
+          <button type="submit" class="btn">Continue to payment</button>
+        </div>
+      </form>
+      <noscript><p>Enable JavaScript to continue to checkout.</p></noscript>
+    {% else %}
+      <p>Checkout is currently unavailable.</p>
+    {% endif %}
+    <a class="text-link checkout-return" href="{{ routes.cart_url }}">Back to shopping bag</a>
+  </div>
+</section>
+{% schema %}
+{"name":"Checkout"}
+{% endschema %}

@@ -57,7 +57,7 @@
     <dialog class="drawer bag-drawer" data-bag-drawer data-root="{{ routes.root_url | escape }}" aria-labelledby="bag-drawer-title">
       <div class="drawer-bar"><h2 id="bag-drawer-title" class="t-h2">Shopping bag</h2><form method="dialog"><button class="icon-button" aria-label="Close bag">{% render 'icon', name: 'close' %}</button></form></div>
       <div class="drawer-content">
-        {% render 'bag-content' %}
+        {% render 'bag-content', checkout_enabled: settings.orfate_checkout_enabled, checkout_url: pages.checkout.url %}
         <a class="btn" href="{{ routes.cart_url }}">View shopping bag</a>
       </div>
     </dialog>

@@ -117,6 +117,8 @@ function drawBag(root: HTMLElement, bag: Bag) {
     }
   }
   summary.hidden = !summary.childElementCount;
+  const checkout = root.querySelector<HTMLElement>("[data-bag-checkout]");
+  if (checkout) checkout.hidden = !bag.count;
 }
 
 function drawBagItem(section: HTMLElement, root: HTMLElement, item: BagItem, status: HTMLElement, bag: Bag) {

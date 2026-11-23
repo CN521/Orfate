@@ -1,3 +1,6 @@
 <p class="bag-status" data-bag-status role="status">Loading your bag…</p>
 <div class="bag-groups" data-bag-items></div>
 <div class="bag-summary" data-bag-summary hidden></div>
+{% if checkout_enabled %}
+  <a class="btn checkout-bag-link" data-bag-checkout href="{{ checkout_url | default: '/pages/checkout' | escape }}" hidden>Checkout</a>
+{% endif %}

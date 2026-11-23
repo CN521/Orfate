@@ -40,6 +40,11 @@ ERRORS = {
     "custom_unavailable": (409, "Custom design is unavailable."),
     "revision_limit_reached": (409, "The revision limit has been reached."),
     "quote_expired": (409, "The quote has expired."),
+    "quote_changed": (409, "The bag or price has changed. Review a new quote."),
+    "cart_empty": (409, "The shopping bag is empty."),
+    "checkout_line_limit": (409, "The order contains too many pieces."),
+    "recipient_unavailable": (409, "Update the recipient before checkout."),
+    "payment_link_expired": (409, "The payment window has ended."),
     "already_held": (409, "This piece already has a registered owner."),
     "verify_failed": (
         404,

@@ -59,6 +59,10 @@ app.conf.beat_schedule = {
         "task": "app.tasks.purge_expired_anonymous_bags",
         "schedule": crontab(hour=10, minute=25),
     },
+    "checkout-quote-retention": {
+        "task": "app.tasks.purge_expired_checkout_quotes",
+        "schedule": crontab(minute=30),
+    },
     "reading-interpretation": {
         "task": reading_ai.TASK_NAME,
         "schedule": 5.0,
@@ -122,6 +126,19 @@ def purge_expired_anonymous_bags():
         return
     with webhook_inbox(worker=True).engine.begin() as connection:
         connection.execute(text("SELECT public.purge_expired_anonymous_bags()"))
+
+
+@app.task(
+    name="app.tasks.purge_expired_checkout_quotes",
+    autoretry_for=(OperationalError,),
+    retry_backoff=True,
+    ignore_result=True,
+)
+def purge_expired_checkout_quotes():
+    if not os.environ.get("ORFATE_WORKER_DATABASE_URL"):
+        return
+    with webhook_inbox(worker=True).engine.begin() as connection:
+        connection.execute(text("SELECT public.purge_expired_checkout_quotes()"))
 
 
 @app.task(name="app.tasks.approval_jobs")

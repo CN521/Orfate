@@ -3,6 +3,7 @@ from app.shopify.routes import router
 from app.storefront.accounts import router as accounts
 from app.storefront.bag import router as bag
 from app.storefront.catalog import router as catalog
+from app.storefront.checkout import router as checkout
 from app.storefront.home import router as home
 from app.storefront.readings import router as readings
 from app.storefront.verification import router as verification
@@ -15,3 +16,4 @@ app.include_router(catalog)
 app.include_router(home)
 app.include_router(verification)
 app.include_router(bag)
+app.include_router(checkout)

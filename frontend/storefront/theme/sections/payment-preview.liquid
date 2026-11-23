@@ -1,0 +1,21 @@
+<section class="container-page section-space" data-payment-preview>
+  <div class="container-text checkout-page">
+    <h1 class="t-h1">Payment preview</h1>
+    {% if settings.orfate_checkout_enabled %}
+      <p>This local preview shows your pending order. It does not collect payment.</p>
+      <p data-payment-status role="status">Loading your order…</p>
+      <div data-payment-summary hidden>
+        <dl class="checkout-totals">
+          <dt>Order number</dt><dd data-payment-order></dd>
+          <dt>Pay by</dt><dd data-payment-deadline></dd>
+          <dt>Total</dt><dd data-payment-total></dd>
+        </dl>
+        <p data-payment-gift hidden>This package will ship without a price slip.</p>
+      </div>
+    {% endif %}
+    <a class="text-link checkout-return" href="{{ routes.cart_url }}">Back to shopping bag</a>
+  </div>
+</section>
+{% schema %}
+{"name":"Payment preview"}
+{% endschema %}

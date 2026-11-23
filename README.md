@@ -251,6 +251,13 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 - 在本地测试库运行 `alembic upgrade head`。沿用 D2–D5 的 API、Redis、签名预览和样品数据。在 API 终端设置 `ORFATE_STOREFRONT_BAG_ENABLED=true`，在主题预览终端设置 `ORFATE_PREVIEW_BAG_ENABLED=true`。本地入口为 `/products/stone-study`、`/cart` 和 `/pages/wishlist`。
 - 验证登录合并时，先在主题预览终端设置 `ORFATE_PREVIEW_GUEST=true` 并添加样品。保留浏览器和端口，将该值改为 `false` 后重启同一个预览，再刷新购物袋。预览使用固定的模拟客户。开发店需确认代理转发令牌头，并在主题设置中启用 Orfate 购物袋及为收藏页分配 `wishlist` 模板。
 
+## E2 单地址结账
+
+- 在本地测试库运行 `alembic upgrade head`，迁移到 `0018`。沿用 E1 的 API、Redis、签名代理、样品数据和购物袋设置。在 API 终端设置 `ORFATE_LOCAL_CHECKOUT_ENABLED=true`，在主题预览终端设置 `ORFATE_PREVIEW_CHECKOUT_ENABLED=true`。从 `/products/stone-study` 加袋，经 `/cart` 进入 `/pages/checkout`。
+- 结账依次填写邮箱、选择或录入一个收货地址、核对金额与收件人。报价有效 15 分钟，获取报价不会生成订单或预留库存。确认提交时重新校验价格和库存，同一报价只能生成一个子订单和一个订单组编号。亲友商品标记为包裹不附价格单。多地址、加购服务、赠礼预告和电子贺卡保持关闭。
+- 本地草稿生成待付款记录和库存预留，付款窗口为 12 小时。模拟付款页只展示订单摘要。运费默认 800 美分，税率默认 0%，分别由 `ORFATE_LOCAL_CHECKOUT_SHIPPING_MINOR` 和 `ORFATE_LOCAL_CHECKOUT_TAX_BPS` 配置，用于本地验收。
+- Shopify 草稿订单支持设置预留截止时间并返回付款链接。开发店需核对实际库存预留、付款链接、配送与税费。订单付款、状态更新和超时取消在 E3 接入。[草稿订单输入](https://shopify.dev/docs/api/admin-graphql/latest/input-objects/DraftOrderInput) · [草稿订单付款链接](https://shopify.dev/docs/api/admin-graphql/latest/objects/DraftOrder)
+
 ## 待处理事项
 
 | 项目 | 当前结果 | 后续处理 |
@@ -261,7 +268,8 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 | D5 店铺联调 | 列表、详情和搜索已接入本地预览 | 开发店 App Proxy、真实商品资料、原生加袋、客服链接和促销配置联调。到货邮件在 D31 接入，购物袋档案绑定在 E 阶段接入 |
 | D6 账户生命周期 | 主页、本人及亲友档案、地址和偏好已接入本地流程 | 邮箱、手机与找回等待 D11 和 D31 接入。整账户销户等待订单匿名化、审计脱敏及 Shopify 合规删数联调。持有与为亲友购买的数据随 E 阶段接入 |
 | D7 查验联调 | 访客查验、限频锁定和短时照片链接已接入本地流程 | 开发店 App Proxy、真实客户端 IP 和托管查验密钥联合验收。实际绑卡、发货实拍关联、认领及换卡随 E 阶段接入 |
-| E1 购物袋联调 | 加袋、数量、选购标注、访客合并和收藏已接入本地 | 开发店真实登录与代理令牌头联调，结账、库存预留与付款随 E2 接入 |
+| E1 购物袋联调 | 加袋、数量、选购标注、访客合并和收藏已接入本地 | 开发店真实登录与代理令牌头联调 |
+| E2 结账联调 | 单地址结账、报价复核、库存预留和付款预览已接入本地 | 开发店测试真实 Shopify 库存、运费、税费和付款链接有效期。付款回调与超时取消随 E3 接入 |
 | 管理工具的后续接入 | 现有库接入了编号检索、联系方式和随机码查验接口、待审批、告警与备份 | 待办、工单提及、任务结果与审批结果通知随业务模块接入。作品和客户数据写入上线时共同验证查找格式 |
 
 ## GitHub 与 AWS

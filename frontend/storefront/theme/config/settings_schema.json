@@ -10,7 +10,8 @@
   {
     "name": "Shopping bag",
     "settings": [
-      {"type":"checkbox","id":"orfate_bag_enabled","label":"Enable Orfate shopping bag and favorites","default":false}
+      {"type":"checkbox","id":"orfate_bag_enabled","label":"Enable Orfate shopping bag and favorites","default":false},
+      {"type":"checkbox","id":"orfate_checkout_enabled","label":"Enable local checkout preview","default":false}
     ]
   }
 ]
