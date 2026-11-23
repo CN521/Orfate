@@ -23,6 +23,7 @@ const CompositionPanel = lazy(() => import("./Composition").then(({ CompositionP
 const CatalogPanel = lazy(() => import("./Catalog").then(({ CatalogPanel }) => ({default: CatalogPanel})));
 const InventoryPanel = lazy(() => import("./Inventory").then(({ InventoryPanel }) => ({default: InventoryPanel})));
 const PiecesPanel = lazy(() => import("./Pieces").then(({ PiecesPanel }) => ({default: PiecesPanel})));
+const ShippingPanel = lazy(() => import("./Shipping").then(({ ShippingPanel }) => ({default: ShippingPanel})));
 const reversalNames: Record<string, string> = {
   variant_price: "规格价格", product_status: "商品状态", publication: "发布渠道", inventory_adjust: "可售量调整",
 };
@@ -76,7 +77,7 @@ function Login({ onSuccess, initialError }: { onSuccess: () => void; initialErro
 type Panel = "alerts" | "operations" | "search" | "backups";
 
 const pendingSources = [
-  ["orders", "待发货子订单"],
+  ["orders", "订单与发货"],
   ["custom_orders", "定制工单待办"],
   ["aftersales", "售后待审核"],
 ];
@@ -279,7 +280,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
             {data.modules.includes("composition") && <Summary title="待录构成的作品" value={data.composition_pending_count}
               onClick={() => {setCompositionProduct(undefined); setCompositionPending(true); setPage("composition");}} />}
             {pendingSources.filter(([key]) => data.modules.includes(key)).map(([key, title]) =>
-              <Summary key={key} title={title} value="待接入" onClick={() => setPage(key)} />)}
+              <Summary key={key} title={title} value={key === "orders" ? "查看订单" : "待接入"} onClick={() => setPage(key)} />)}
             {maySeeSystem && <Summary title="镜像与备份状态"
               value={Object.keys(data.backups).length ? "查看状态" : "暂无备份记录"} onClick={() => setPanel("backups")} />}
           </div>
@@ -311,6 +312,8 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
             ? <Suspense fallback={<Spin />}><InventoryPanel revision={revision} onAction={openAction} onOperation={preview} /></Suspense>
             : page === "pieces"
             ? <Suspense fallback={<Spin />}><PiecesPanel revision={revision} onAction={openAction} /></Suspense>
+            : page === "orders"
+            ? <Suspense fallback={<Spin />}><ShippingPanel /></Suspense>
             : page === "system"
             ? <><Space>
                 <Button onClick={() => setPanel("alerts")}>查看告警</Button>

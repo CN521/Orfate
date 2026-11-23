@@ -2,19 +2,21 @@ import os
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Path, Query, Request
+from fastapi import APIRouter, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from redis.exceptions import RedisError
 
 from app.core.errors import ApiError
 from app.core.reading_crypto import configured_crypto
 from app.orders.lifecycle import cancel_order, enabled
+from app.pieces.photos import read_piece_photo
 from app.storefront.accounts import KEY, connect, lock_customer
 from app.storefront.bag import Customer
 from app.storefront.checkout_inputs import CheckoutEmail
 from app.storefront.order_views import (
     claim_local_orders,
     order_detail,
+    order_photo,
     order_summary,
     owned_order,
 )
@@ -151,6 +153,30 @@ def cancel(
             action,
         )
         return response(value)
+
+
+@router.get("/{no}/photos/{photo_id}")
+def photo(
+    request: Request,
+    identity: Customer,
+    no: OrderNo,
+    photo_id: Annotated[int, Path(gt=0)],
+):
+    crypto, now = ready(request, identity)
+    with connect() as db:
+        owner = account(db, crypto, identity, now)
+        current = owned_order(db, owner, no)
+        record = order_photo(db, current["id"], photo_id)
+    if record is None:
+        raise ApiError("not_found")
+    return Response(
+        read_piece_photo(record["object_path"], record["checksum"]),
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.patch("/{no}/holding")

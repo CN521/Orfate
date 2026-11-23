@@ -2,6 +2,15 @@ import os
 
 from app.core.errors import ApiError
 from app.core.reading_crypto import configured_crypto
+from app.pieces.photos import RETAINED_PHOTOS
+
+SHIPPED_PHOTOS = """
+    AND EXISTS (
+        SELECT 1 FROM shipments s WHERE s.id=ph.shipment_id AND s.order_id=i.order_id
+            AND s.deleted_at IS NULL AND s.shipped_at IS NOT NULL
+    )
+    AND ph.piece_id=i.piece_id
+"""
 
 
 def claim_local_orders(db, identity, owner, now, *, crypto=None):
@@ -69,7 +78,12 @@ def order_detail(db, crypto, row, owner, now):
         """
         SELECT COALESCE(m.payload->>'title',p.product_code,'Piece') AS title,
                COALESCE(mv.payload->>'title',v.sku) AS variant_title,i.is_gift,i.unit_price_minor,
-               i.paid_minor,CASE WHEN r.is_self THEN 'Me' ELSE COALESCE(r.remark,r.subject_name) END AS recipient
+               i.paid_minor,CASE WHEN r.is_self THEN 'Me' ELSE COALESCE(r.remark,r.subject_name) END AS recipient,
+               ARRAY(SELECT ph.id """
+        + RETAINED_PHOTOS
+        + SHIPPED_PHOTOS
+        + """
+                     ORDER BY ph.taken_at DESC,ph.id DESC LIMIT 12) AS photo_ids
         FROM order_items i LEFT JOIN variants v ON v.id=i.variant_id
         LEFT JOIN products p ON p.id=v.product_id
         LEFT JOIN shopify_mirror_products m ON m.shopify_id=p.shopify_product_id
@@ -129,3 +143,17 @@ def order_detail(db, crypto, row, owner, now):
         ],
         "related_orders": related,
     }
+
+
+def order_photo(db, order_id, photo_id):
+    return db.execute(
+        "SELECT m.object_path,m.checksum "
+        + RETAINED_PHOTOS
+        + """
+        AND ph.id=%s AND EXISTS (
+            SELECT 1 FROM order_items i WHERE i.order_id=%s AND i.deleted_at IS NULL
+        """
+        + SHIPPED_PHOTOS
+        + ")",
+        (photo_id, order_id),
+    ).fetchone()

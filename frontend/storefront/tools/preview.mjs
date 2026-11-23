@@ -226,7 +226,7 @@ export function startPreview(port = Number(process.env.PORT ?? 4178)) {
       const profileProxy = /^\/apps\/orfate\/v1\/(?:preferences|profiles(?:\/[A-Za-z0-9_-]+(?:\/(?:[A-Za-z0-9_-]+|addresses\/[a-z0-9-]+(?:\/default)?))?)?)$/;
       const verificationProxy = /^\/apps\/orfate\/v1\/verify(?:\/photo)?$/;
       const bagProxy = /^\/apps\/orfate\/v1\/(?:cart(?:\/session)?|wishlist(?:\/status)?|checkout(?:\/(?:quote|addresses|preview))?)$/;
-      const orderProxy = /^\/apps\/orfate\/v1\/orders(?:\/(?:lookup|OF-[A-F0-9]{32}(?:\/(?:cancel|holding))?))?$/;
+      const orderProxy = /^\/apps\/orfate\/v1\/orders(?:\/(?:lookup|OF-[A-F0-9]{32}(?:\/(?:cancel|holding|photos\/[0-9]+))?))?$/;
       if (localProxy.test(url.pathname) || profileProxy.test(url.pathname) || verificationProxy.test(url.pathname) || bagProxy.test(url.pathname) || orderProxy.test(url.pathname)) {
         await previewProxy(req, res, url);
         return;

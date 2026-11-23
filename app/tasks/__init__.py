@@ -70,6 +70,10 @@ app.conf.beat_schedule = {
         "task": "app.tasks.expire_local_payments",
         "schedule": crontab(minute="*/5"),
     },
+    "clear-expired-packing-evidence": {
+        "task": "app.tasks.clear_expired_packing_evidence",
+        "schedule": crontab(hour=10, minute=35),
+    },
     "reading-interpretation": {
         "task": reading_ai.TASK_NAME,
         "schedule": 5.0,
@@ -163,6 +167,26 @@ def expire_local_payments():
         with engine.begin() as connection:
             if expire_pending(connection, now) < 50:
                 return
+
+
+@app.task(
+    name="app.tasks.clear_expired_packing_evidence",
+    autoretry_for=(OperationalError,),
+    retry_backoff=True,
+    ignore_result=True,
+)
+def clear_expired_packing_evidence():
+    if os.environ.get("ORFATE_LOCAL_SHIPPING_ENABLED") != "true" or not os.environ.get(
+        "ORFATE_WORKER_DATABASE_URL"
+    ):
+        return
+    with webhook_inbox(worker=True).engine.begin() as connection:
+        connection.execute(
+            text("""
+            UPDATE shipments SET packing_evidence_ref=NULL,updated_at=now(),version=version+1
+            WHERE local_packing AND packing_evidence_ref IS NOT NULL AND packing_evidence_expires_at<=now()
+        """)
+        )
 
 
 @app.task(name="app.tasks.approval_jobs")

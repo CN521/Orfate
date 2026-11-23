@@ -13,7 +13,7 @@ type Order = Summary & {
   payment_due_at:string | null; can_cancel:boolean; status_times:Record<string,string>;
   holding:{include_when_delivered:boolean | null} | null;
   items:{title:string;variant_title:string | null;recipient:string | null;
-    is_gift:boolean;unit_price_minor:number | null;paid_minor:number | null}[];
+    is_gift:boolean;unit_price_minor:number | null;paid_minor:number | null;photo_ids?:number[]}[];
   shipments:{carrier:string | null;tracking_no:string | null;shipped_at:string}[];
   related_orders:{order_no:string;status:string}[];
 };
@@ -159,6 +159,12 @@ function renderDetail(root:HTMLElement, order:Order, status:HTMLElement, title:H
       if (amount !== null) lines.push(money(amount,order.totals.currency));
       const description = lines.filter(Boolean).join(" · ");
       if (description) add(row,"p",description);
+      if (piece.photo_ids?.length) {
+        const photos = add(row,"ul",undefined,"order-photos");
+        for (const [index,id] of piece.photo_ids.entries()) {
+          link(add(photos,"li"),`Piece photo ${index + 1}`,`/apps/orfate/v1/orders/${order.order_no}/photos/${id}`);
+        }
+      }
     }
     if (order.no_price_slip) add(pieces,"p","This package ships without a price slip.");
   }

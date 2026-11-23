@@ -32,6 +32,7 @@ class LocalReadingKeys:
             "data:receipt",
             "data:address",
             "data:checkout",
+            "data:piece_card",
             "hash",
         ):
             key_id = uuid5(NAMESPACE_URL, f"urn:orfate:local-reading:v1:{purpose}")

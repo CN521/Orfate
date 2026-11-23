@@ -46,6 +46,17 @@ ERRORS = {
     "checkout_line_limit": (409, "The order contains too many pieces."),
     "recipient_unavailable": (409, "Update the recipient before checkout."),
     "payment_link_expired": (409, "The payment window has ended."),
+    "packing_order_unavailable": (409, "The order is unavailable for packing."),
+    "packing_piece_mismatch": (409, "The piece does not match this shipment."),
+    "packing_piece_unavailable": (409, "The piece is unavailable for this shipment."),
+    "packing_photo_required": (409, "Upload a photograph of the piece before packing."),
+    "packing_card_invalid": (422, "Check the card code."),
+    "packing_card_unissued": (409, "The card was not issued here."),
+    "packing_card_used": (409, "The card was already used."),
+    "packing_incomplete": (
+        409,
+        "Verify and bind a card to each piece before dispatch.",
+    ),
     "already_held": (409, "This piece already has a registered owner."),
     "verify_failed": (
         404,

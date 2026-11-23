@@ -11,6 +11,12 @@ from app.core.media import MAX_JPEG_BYTES
 
 UUID_PATH = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 PIECE_PATH = re.compile(rf"intake/piece-photos/{UUID_PATH}/{UUID_PATH}\.jpg")
+RETAINED_PHOTOS = """
+    FROM piece_photos ph JOIN media_files m ON m.id=ph.file_id
+    WHERE ph.deleted_at IS NULL AND m.deleted_at IS NULL
+      AND m.type='piece_photo' AND m.visibility='private' AND m.record_type='piece'
+      AND m.record_id=ph.piece_id AND (m.retain_until IS NULL OR m.retain_until>now())
+"""
 
 
 def read_piece_photo(path, checksum):

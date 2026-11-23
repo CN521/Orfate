@@ -33,6 +33,14 @@ export const errors: Record<string, string> = {
   hardware_required: "加急须使用已登记并通过设备认证的硬件安全密钥。",
   service_paused: "当前服务暂不可用。",
   not_found: "未找到这条记录。",
+  packing_order_unavailable: "这个子订单目前无法打包或发货，请刷新查看状态。",
+  packing_piece_mismatch: "这件作品与子订单的待拣规格不符，或尚未核对。",
+  packing_piece_unavailable: "这件作品已被占用或无法打包，请换一件核对。",
+  packing_photo_required: "请先用录入工具上传这件作品的实拍图。",
+  packing_card_invalid: "随机码卡未通过校验，请重新扫描。",
+  packing_card_unissued: "该随机码卡未登记，请换用本系统生成的卡片。",
+  packing_card_used: "该卡片已用过，请换一张。",
+  packing_incomplete: "请完成每件作品核对、实拍图和绑卡后再发货。",
 };
 
 export const governanceText: Record<string, string> = {

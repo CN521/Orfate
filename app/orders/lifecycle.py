@@ -175,6 +175,7 @@ def cancel_order(db, order, owner, now, confirmed_fee):
         raise ApiError("service_paused")
     refund = order["total_minor"] - fee
     reference = LocalDraftTransport().refund(order["shopify_order_id"], refund)
+    db.execute("SELECT public.release_local_packing(%s)", (order["id"],))
     record_cancellation(
         db,
         order,

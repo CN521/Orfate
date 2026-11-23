@@ -14,11 +14,9 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from app.core.errors import ApiError
 from app.core.random_codes import (
-    format_code,
-    normalize_code,
     piece_code_hash,
-    valid_code,
 )
+from app.pieces.cards import card_code, lookup_key
 from app.pieces.numbering import PieceNumber
 from app.pieces.photos import read_piece_photo
 from app.storefront.accounts import connect
@@ -28,7 +26,6 @@ from app.storefront.verify_limits import VerifyLimits
 
 router = APIRouter(prefix="/proxy/v1")
 NUMBER = TypeAdapter(PieceNumber)
-CODE_INPUT = re.compile(r"[A-Za-z0-9\s-]+")
 NUMBER_SEPARATORS = str.maketrans("‑–—−", "----")
 PHOTO_TTL = 900
 PHOTO_SCOPE = b"orfate:verify:photo:v1"
@@ -40,7 +37,7 @@ MEDIA_HEADERS = {
 }
 ACTIVE_PIECE = """
 FROM pieces p JOIN piece_cards c ON c.id=p.current_card_id AND c.piece_id=p.id
-WHERE p.deleted_at IS NULL AND p.status<>'retired'
+WHERE p.deleted_at IS NULL AND p.status NOT IN ('retired','card_bound')
   AND c.deleted_at IS NULL AND c.status='active'
 """
 PHOTO_SCOPE_SQL = """
@@ -64,15 +61,7 @@ class VerifyInput(BaseModel):
 def ready():
     if os.environ.get("ORFATE_STOREFRONT_VERIFY_ENABLED") != "true":
         raise ApiError("service_paused")
-    try:
-        key = base64.b64decode(
-            os.environ["ORFATE_LOCAL_PIECE_LOOKUP_KEY"], validate=True
-        )
-        if len(key) != 32:
-            raise ValueError
-    except (KeyError, ValueError) as error:
-        raise ApiError("service_paused") from error
-    return key
+    return lookup_key()
 
 
 def piece_number(raw):
@@ -83,11 +72,6 @@ def piece_number(raw):
         return NUMBER.validate_python(value.upper())
     except ValidationError:
         return None
-
-
-def card_code(raw):
-    normalized = normalize_code(raw) if CODE_INPUT.fullmatch(raw) else ""
-    return format_code(normalized) if valid_code(normalized, 12) else None
 
 
 def failed():
@@ -153,7 +137,7 @@ def resolve_match(db, key, number, code):
         JOIN piece_cards c ON c.id=p.current_card_id AND c.piece_id=p.id
         JOIN products pr ON pr.id=p.product_id
         LEFT JOIN shopify_mirror_products m ON m.shopify_id=pr.shopify_product_id
-        WHERE p.id=%s AND c.id=%s AND p.deleted_at IS NULL AND p.status<>'retired'
+        WHERE p.id=%s AND c.id=%s AND p.deleted_at IS NULL AND p.status NOT IN ('retired','card_bound')
           AND c.status='active' AND c.deleted_at IS NULL AND c.code_hash=%s
         """,
         (found["piece_id"], found["card_id"], given),
@@ -225,7 +209,7 @@ def piece_photo(
             + """
                 AND ph.id=%s
             ) photo ON true
-            WHERE p.id=%s AND c.id=%s AND p.deleted_at IS NULL AND p.status<>'retired'
+            WHERE p.id=%s AND c.id=%s AND p.deleted_at IS NULL AND p.status NOT IN ('retired','card_bound')
               AND c.status='active' AND c.deleted_at IS NULL
             """,
             (photo, piece, card),
