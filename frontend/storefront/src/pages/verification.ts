@@ -34,15 +34,21 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
   const result = root.querySelector<HTMLElement>("[data-verify-result]")!;
   const title = result.querySelector<HTMLElement>("[data-verify-title]")!;
   const ownership = result.querySelector<HTMLElement>("[data-verify-ownership]")!;
+  const claim = result.querySelector<HTMLButtonElement>("[data-verify-claim]");
+  const holdings = result.querySelector<HTMLAnchorElement>("[data-verify-holdings]");
   const images = [result.querySelector<HTMLElement>("[data-verify-product-image]")!,
     result.querySelector<HTMLElement>("[data-verify-piece-photo]")!];
   let active: AbortController | undefined;
   let checking = false;
+  let verifiedCodes: {piece_no:string;random_code:string} | undefined;
 
   function clearResult() {
     result.hidden = true;
     title.textContent = "";
     ownership.textContent = "";
+    verifiedCodes = undefined;
+    if (claim) claim.hidden = false;
+    if (holdings) holdings.hidden = true;
     for (const figure of images) {
       figure.querySelector("img")?.remove();
       figure.hidden = true;
@@ -67,6 +73,7 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
   function show(response: Result) {
     title.textContent = response.title;
     ownership.textContent = response.status === "already_held" ? "This piece has a registered owner." : "This piece is eligible to claim.";
+    if (claim) claim.textContent = response.status === "already_held" ? "Request to claim" : "Claim this piece";
     showImage(images[0]!,response.product_image,`Product photo of ${response.title}`,false);
     showImage(images[1]!,response.piece_photo,`Photograph of this individual ${response.title}`,true);
     result.hidden = false;
@@ -128,13 +135,15 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
     checking = true;
     submit.disabled = true;
     status.textContent = "Checking the piece…";
+    const submitted = {piece_no:number,random_code:formatCard(code.value)};
     try {
       const verified = await request<Result>("/verify", {
-        method:"POST",body:{piece_no:number,random_code:formatCard(code.value)},
+        method:"POST",body:submitted,
         signal:controller.signal,redirectOnLogin:false,
       });
       if (controller.signal.aborted) return;
       status.textContent = "Piece verified.";
+      if (claim) verifiedCodes = submitted;
       code.value = "";
       show(verified);
     } catch (error) {
@@ -148,5 +157,22 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
       }
     }
   });
+  if (claim) claim.onclick = async () => {
+    const current = verifiedCodes;
+    if (!current) return;
+    claim.disabled = true;
+    try {
+      await request("/holdings/claim",{method:"POST",body:current});
+      if (verifiedCodes !== current) return;
+      verifiedCodes = undefined;
+      ownership.textContent = "This piece is in My pieces.";
+      claim.hidden = true;
+      if (holdings) holdings.hidden = false;
+      status.textContent = "Piece claimed.";
+      holdings?.focus();
+    } catch (error) {
+      if (verifiedCodes === current) status.textContent = error instanceof StorefrontError ? error.message : "Claiming is temporarily unavailable.";
+    } finally {claim.disabled = false;}
+  };
   submit.disabled = false;
 }

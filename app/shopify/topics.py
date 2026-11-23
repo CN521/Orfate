@@ -4,8 +4,10 @@ from app.shopify.mutations import gid
 
 EMAIL_CONSENT = "customers_email_marketing_consent/update"
 ORDERS_PAID = "orders/paid"
+FULFILLMENT_UPDATE = "fulfillments/update"
 TOPICS = {
     ORDERS_PAID: ("Order", "id"),
+    FULFILLMENT_UPDATE: ("Fulfillment", "id"),
     **{
         f"products/{verb}": ("Product", "id") for verb in ("create", "update", "delete")
     },
@@ -53,3 +55,10 @@ def paid_order_reference(body):
         if re.fullmatch(r"OF-[A-F0-9]{32}", tag.strip())
     }
     return references.pop() if len(references) == 1 else None
+
+
+def fulfillment_state(body):
+    state = body.get("shipment_status")
+    if state in ("in_transit", "out_for_delivery"):
+        return "in_transit"
+    return "delivered" if state == "delivered" else None

@@ -1,6 +1,7 @@
 {% assign reading_page = pages.reading.url | default: '/pages/reading' %}
 {% assign details_page = pages['account-details'].url | default: '/pages/account-details' %}
 <section class="container-page section-space my-home" data-my-home
+  {% if settings.orfate_holdings_enabled %}data-holdings-href="{{ pages['my-pieces'].url | default: '/pages/my-pieces' | escape }}"{% endif %}
   data-reading="{{ reading_page | escape }}" data-account="{{ details_page | escape }}"
   data-catalog-url="{{ routes.all_products_collection_url | escape }}">
   <h1 class="t-h1">My account</h1>
@@ -13,6 +14,9 @@
     <a class="btn btn-outline" href="{{ details_page }}">Account details</a>
     {% if settings.orfate_orders_enabled %}
       <a class="btn btn-outline" href="{{ pages.orders.url | default: '/pages/orders' | escape }}">Orders</a>
+    {% endif %}
+    {% if settings.orfate_holdings_enabled %}
+      <a class="btn btn-outline" href="{{ pages['my-pieces'].url | default: '/pages/my-pieces' | escape }}">My pieces</a>
     {% endif %}
   </nav>
   <section data-home-panel="profiles" hidden>

@@ -1,20 +1,23 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request, Response
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.admin.procurement_routes import access, verify_operator
 from app.admin.routes import WRITE, Auth, ConfirmedAction, Staff, action_service
 from app.admin.runtime import database_engine
+from app.admin.workspace import allowed, write_access
 from app.core.errors import ApiError
 from app.core.service import Actor, WriteConflict
+from app.orders.holdings import enabled as holdings_enabled
 from app.pieces.numbering import Numbering, get_numbering
 from app.pieces.photos import read_piece_photo
+from app.pieces.service import customer_service
 
 router = APIRouter(prefix="/admin/v1/pieces")
 
 PIECES = """
-    SELECT p.id,p.piece_no,p.status,p.created_at,b.batch_no,pr.product_code
+    SELECT p.id,p.version,p.piece_no,p.status,p.created_at,b.batch_no,pr.product_code
     FROM pieces p JOIN product_batches b ON b.id=p.product_batch_id
     JOIN products pr ON pr.id=p.product_id WHERE p.deleted_at IS NULL
 """
@@ -27,6 +30,15 @@ PHOTOS = """
 
 class NumberingChange(ConfirmedAction, Numbering):
     version: int = Field(gt=0)
+
+
+class CardService(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    order_no: str = Field(pattern=r"^OF-[A-F0-9]{32}$")
+    version: int = Field(gt=0)
+    action: Literal["reissue", "return", "exchange", "repair"]
+    reason: str = Field(min_length=1, max_length=240)
+    resellable: bool = False
 
 
 def super_admin(user):
@@ -96,7 +108,7 @@ def change_numbering(body: NumberingChange, request: Request, auth: Auth, user: 
 
 @router.get("/{piece_id:int}")
 def detail(piece_id: int, auth: Auth, user: Staff):
-    access(auth, user, "pieces")
+    grants = access(auth, user, "pieces")
     with auth.connect() as connection:
         piece = connection.execute(PIECES + " AND p.id=%s", (piece_id,)).fetchone()
         if not piece:
@@ -113,7 +125,25 @@ def detail(piece_id: int, auth: Auth, user: Staff):
         """,
             (piece_id,),
         ).fetchall()
-    return piece | {"photos": photos, "history": history}
+    return piece | {
+        "photos": photos,
+        "history": history,
+        "can_service_card": holdings_enabled()
+        and allowed(user, grants, "pieces", write=True)
+        and piece["status"] in {"sold", "held", "released"},
+    }
+
+
+@router.post("/{piece_id:int}/card-service", dependencies=WRITE)
+def service_card(piece_id: int, body: CardService, auth: Auth, user: Staff):
+    if not holdings_enabled():
+        raise ApiError("service_paused")
+    if body.resellable and body.action not in {"return", "exchange"}:
+        raise ApiError("validation_failed")
+    with auth.connect() as connection:
+        write_access(connection, user, "pieces")
+        result = customer_service(connection, piece_id, body, user["id"])
+    return {"status": "applied", "issued": result}
 
 
 @router.get("/{piece_id:int}/photos/{photo_id:int}")

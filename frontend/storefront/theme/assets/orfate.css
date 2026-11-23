@@ -391,4 +391,7 @@ body[data-theme-ready],body[data-theme-ready] :is(.site-chrome,.store-header,.dr
 .checkout-confirm input{margin-top:.35rem}
 .checkout-return,.checkout-bag-link{display:inline-flex;margin-block:var(--space-sm)}
 [data-checkout-status]:not(:empty){margin-block:var(--space-sm)}
+.holding-preview{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(6rem,1fr);gap:.6rem;list-style:none;padding:0;overflow:auto}
+.holding-photo{width:min(100%,12rem);aspect-ratio:4/5;object-fit:cover;display:block}
+.holding-preview .holding-photo{width:min(100%,6rem)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

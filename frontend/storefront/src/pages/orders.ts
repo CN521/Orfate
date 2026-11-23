@@ -13,8 +13,10 @@ type Order = Summary & {
   payment_due_at:string | null; can_cancel:boolean; status_times:Record<string,string>;
   holding:{include_when_delivered:boolean | null} | null;
   items:{title:string;variant_title:string | null;recipient:string | null;
-    is_gift:boolean;unit_price_minor:number | null;paid_minor:number | null;photo_ids?:number[]}[];
-  shipments:{carrier:string | null;tracking_no:string | null;shipped_at:string}[];
+    is_gift:boolean;unit_price_minor:number | null;paid_minor:number | null;photo_ids?:number[];
+    item_id?:number;piece_no?:string;can_add_holding?:boolean}[];
+  shipments:{carrier:string | null;tracking_no:string | null;shipped_at:string;delivered_at?:string | null;
+    delivery_confirmation_method?:string | null}[];
   related_orders:{order_no:string;status:string}[];
 };
 const states:Record<string,string> = {
@@ -131,6 +133,49 @@ function renderCancellation(root:HTMLElement, order:Order, status:HTMLElement, o
   };
 }
 
+function renderCard(row:HTMLElement, order:Order, piece:Order["items"][number], status:HTMLElement) {
+  if (!piece.piece_no || !piece.item_id) return;
+  const path = `/orders/${order.order_no}/items/${piece.item_id}`;
+  const actions = add(row,"div",undefined,"checkout-actions");
+  add(row,"p",piece.piece_no);
+  const show = add(actions,"button","Show card code","btn btn-outline");
+  show.type = "button";
+  const output = add(row,"p");
+  output.hidden = true;
+  show.onclick = async () => {
+    if (!output.hidden) {
+      output.textContent = "";
+      output.hidden = true;
+      show.textContent = "Show card code";
+      return;
+    }
+    show.disabled = true;
+    status.textContent = "";
+    try {
+      const result = await request<{random_code:string}>(path + "/card");
+      output.textContent = result.random_code;
+      output.hidden = false;
+      output.tabIndex = -1;
+      output.focus();
+      show.textContent = "Hide card code";
+    } catch (error) {status.textContent = message(error);}
+    finally {show.disabled = false;}
+  };
+  if (piece.can_add_holding) {
+    const claim = add(actions,"button","Add to My pieces","btn btn-outline");
+    claim.type = "button";
+    claim.onclick = async () => {
+      claim.disabled = true;
+      try {
+        await request(path + "/holding",{method:"POST",body:{}});
+        claim.remove();
+        status.textContent = "Added to My pieces.";
+      } catch (error) {status.textContent = message(error);}
+      finally {claim.disabled = false;}
+    };
+  }
+}
+
 function renderDetail(root:HTMLElement, order:Order, status:HTMLElement, title:HTMLElement) {
   root.replaceChildren();
   title.textContent = order.order_no;
@@ -165,6 +210,7 @@ function renderDetail(root:HTMLElement, order:Order, status:HTMLElement, title:H
           link(add(photos,"li"),`Piece photo ${index + 1}`,`/apps/orfate/v1/orders/${order.order_no}/photos/${id}`);
         }
       }
+      renderCard(row,order,piece,status);
     }
     if (order.no_price_slip) add(pieces,"p","This package ships without a price slip.");
   }
@@ -180,6 +226,10 @@ function renderDetail(root:HTMLElement, order:Order, status:HTMLElement, title:H
     add(section,"h2","Shipments","t-h3");
     for (const shipment of order.shipments) {
       add(section,"p",[shipment.carrier,shipment.tracking_no,date(shipment.shipped_at)].filter(Boolean).join(" · "));
+      if (shipment.delivered_at) {
+        const label = shipment.delivery_confirmation_method === "fallback" ? "Assumed delivered" : "Delivered";
+        add(section,"p",`${label} ${date(shipment.delivered_at)}`);
+      }
     }
   }
   if (order.related_orders.length) {

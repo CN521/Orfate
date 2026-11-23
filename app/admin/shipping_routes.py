@@ -7,7 +7,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.admin import workspace
 from app.admin.routes import WRITE, Auth, Staff
-from app.core.emergency import STOP_KEY
 from app.core.errors import ApiError
 from app.core.reading_crypto import configured_crypto
 from app.orders import packing
@@ -55,25 +54,12 @@ def session(auth, user, *, write=False):
     if not enabled():
         raise ApiError("service_paused")
     with auth.connect() as db:
-        if write:
-            db.execute(
-                "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (STOP_KEY,)
-            )
-            if db.execute(
-                """
-                SELECT 1 FROM settings WHERE setting_key=%s AND deleted_at IS NULL
-                    AND value IS DISTINCT FROM 'false'::jsonb
-                """,
-                (STOP_KEY,),
-            ).fetchone():
-                raise ApiError("service_paused")
-            if not db.execute(
-                "SELECT 1 FROM staff WHERE id=%s AND version=%s AND status='active' AND deleted_at IS NULL FOR SHARE",
-                (user["id"], user["version"]),
-            ).fetchone():
-                raise ApiError("login_required")
-        grants = workspace.permissions(db, user)
-        if not workspace.allowed(user, grants, "orders", write=write):
+        grants = (
+            workspace.write_access(db, user, "orders")
+            if write
+            else workspace.permissions(db, user)
+        )
+        if not workspace.allowed(user, grants, "orders"):
             raise ApiError("forbidden")
         yield db, grants
 

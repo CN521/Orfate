@@ -15,6 +15,8 @@ from app.admin_system.governance import approval_service
 from app.algorithms.reference import verify_startup
 from app.core.config import celery_broker_url
 from app.core.logging import protect_logging
+from app.orders.delivery import carrier_update, due_deliveries, fallback_days
+from app.orders.holdings import enabled as local_holdings_enabled
 from app.orders.lifecycle import enabled as local_orders_enabled
 from app.orders.lifecycle import expire_pending, local_paid_event
 from app.reading_ai import workflow as reading_ai
@@ -73,6 +75,10 @@ app.conf.beat_schedule = {
     "clear-expired-packing-evidence": {
         "task": "app.tasks.clear_expired_packing_evidence",
         "schedule": crontab(hour=10, minute=35),
+    },
+    "confirm-local-deliveries": {
+        "task": "app.tasks.confirm_local_deliveries",
+        "schedule": crontab(minute=25),
     },
     "reading-interpretation": {
         "task": reading_ai.TASK_NAME,
@@ -189,6 +195,23 @@ def clear_expired_packing_evidence():
         )
 
 
+@app.task(
+    name="app.tasks.confirm_local_deliveries",
+    autoretry_for=(OperationalError,),
+    retry_backoff=True,
+    ignore_result=True,
+)
+def confirm_local_deliveries():
+    if not local_holdings_enabled() or not os.environ.get("ORFATE_WORKER_DATABASE_URL"):
+        return
+    engine = webhook_inbox(worker=True).engine
+    now, days = datetime.now(UTC), fallback_days()
+    for _ in range(10):
+        with engine.begin() as connection:
+            if due_deliveries(connection, now, days) < 50:
+                return
+
+
 @app.task(name="app.tasks.approval_jobs")
 def approval_jobs():
     if _approval_service is not None:
@@ -236,7 +259,12 @@ def approval_jobs():
 def shopify_webhook(self, delivery_id: str):
     inbox = webhook_inbox(worker=True)
     try:
-        inbox.process(delivery_id, handle_event, paid_handler=local_paid_event)
+        inbox.process(
+            delivery_id,
+            handle_event,
+            paid_handler=local_paid_event,
+            delivery_handler=carrier_update,
+        )
     except ShopifyError as error:
         if error.retryable and self.request.retries + 1 < MAX_ATTEMPTS:
             raise self.retry(

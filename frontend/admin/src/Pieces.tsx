@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Card, Checkbox, Descriptions, Drawer, Empty, Image, Input, InputNumber, List, Modal, Space, Spin, Table, Tag, Typography } from "antd";
+import { Alert, Button, Card, Checkbox, Descriptions, Drawer, Empty, Image, Input, InputNumber, List, Modal, QRCode, Select, Space, Spin, Table, Tag, Typography } from "antd";
 import { api } from "./api";
 import type { GovernanceAction } from "./Governance";
 import { LocalTime } from "./interactions";
@@ -7,13 +7,18 @@ import { catalogErrorText as errorText } from "./messages";
 
 type Piece = {id: number; piece_no: string; product_code: string; batch_no: string; status: string; created_at: string};
 type PieceDetail = Piece & {
+  version: number; can_service_card: boolean;
   photos: {id: number; taken_at: string}[];
   history: {occurred_at: string; old_value: string | null; new_value: string; reason: string | null}[];
 };
 type Listing = {items: Piece[]; before: number | null; can_configure: boolean};
 type Numbering = {version: number; prefix: string; by_product: boolean; start_at: number};
+type ServiceAction = "reissue" | "return" | "exchange" | "repair";
+type ServiceForm = {order_no:string; action:ServiceAction; reason:string; resellable:boolean};
+type Replacement = {code:string; qr:string};
+const serviceLabels = {reissue:"补发卡片",return:"退货作废卡片",exchange:"换货作废卡片",repair:"维修保留卡片"};
 const statuses: Record<string, string> = {allocated: "已分配", card_bound: "已绑卡", sold: "已售出",
-  held: "已登记持有", released: "已解除持有", retired: "已停用"};
+  held: "已登记持有", released: "已解除持有", retired: "已停用", returned:"已退回待检"};
 const statusText = (status: string) => statuses[status] ?? status;
 
 export function PiecesPanel({revision, onAction}: {revision: number; onAction: (action: GovernanceAction) => void}) {
@@ -27,6 +32,10 @@ export function PiecesPanel({revision, onAction}: {revision: number; onAction: (
   const [detailError, setDetailError] = useState("");
   const [loading, setLoading] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [service, setService] = useState<ServiceForm>();
+  const [replacement, setReplacement] = useState<Replacement>();
+  const [serviceError, setServiceError] = useState("");
+  const [savingService, setSavingService] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -76,6 +85,19 @@ export function PiecesPanel({revision, onAction}: {revision: number; onAction: (
     setConfig(undefined);
   }
 
+  async function applyService() {
+    if (!piece || !service) return;
+    setSavingService(true);
+    setServiceError("");
+    try {
+      const result = await api<{issued:Replacement | null}>(`/pieces/${piece.id}/card-service`, {...service,version:piece.version});
+      setReplacement(result.issued ?? undefined);
+      setService(undefined);
+      setRefresh(value => value+1);
+    } catch (failure) {setServiceError(errorText(failure));}
+    finally {setSavingService(false);}
+  }
+
   return <Space direction="vertical" className="full-width" size="middle">
     {error && <Alert type="error" message={error} />}
     <Space wrap>
@@ -109,6 +131,9 @@ export function PiecesPanel({revision, onAction}: {revision: number; onAction: (
           {key: "status", label: "状态", children: <Tag>{statusText(piece.status)}</Tag>},
           {key: "time", label: "分配时间", children: <LocalTime date={piece.created_at} />},
         ]} />
+        {piece.can_service_card && <Button onClick={() => {
+          setServiceError(""); setService({order_no:"",action:"reissue",reason:"",resellable:false});
+        }}>处理卡片</Button>}
         <Card size="small" title="单件实拍图">
           {piece.photos.length ? <Image.PreviewGroup><Space wrap align="start">
             {piece.photos.map(photo => <Space key={photo.id} direction="vertical">
@@ -126,6 +151,32 @@ export function PiecesPanel({revision, onAction}: {revision: number; onAction: (
         </Card>
       </Space>}
     </Drawer>
+    <Modal title="处理卡片" open={!!service} onCancel={() => setService(undefined)}
+      onOk={() => void applyService()} okText="确认处理" confirmLoading={savingService}
+      okButtonProps={{disabled:!service?.reason.trim() || !/^OF-[A-F0-9]{32}$/.test(service?.order_no ?? "")}}>
+      {service && <Space direction="vertical" className="full-width">
+        {serviceError && <Alert type="error" message={serviceError} />}
+        <label>已核实的子订单号 <Input value={service.order_no} maxLength={35}
+          onChange={event => setService({...service,order_no:event.target.value.trim().toUpperCase()})} /></label>
+        <label>处理方式 <Select className="full-width" value={service.action}
+          onChange={(action:ServiceAction) => setService({...service,action,resellable:false})}
+          options={Object.entries(serviceLabels).map(([value,label]) => ({value,label}))} /></label>
+        {(service.action === "return" || service.action === "exchange") &&
+          <Checkbox checked={service.resellable} onChange={event => setService({...service,resellable:event.target.checked})}>
+            已检验可再售
+          </Checkbox>}
+        <label>处理原因 <Input value={service.reason} maxLength={240}
+          onChange={event => setService({...service,reason:event.target.value})} /></label>
+        <p>{service.action === "repair" ? "保留原卡片和持有登记。" : service.action === "reissue"
+          ? "作废旧码。新卡仅在此次操作后显示。" : "作废旧卡并解除持有登记。"}</p>
+      </Space>}
+    </Modal>
+    <Modal title="补发的新卡片" open={!!replacement} onCancel={() => setReplacement(undefined)} footer={null}>
+      {replacement && <Space direction="vertical">
+        <QRCode value={replacement.qr} />
+        <Typography.Text copyable>{replacement.code}</Typography.Text>
+      </Space>}
+    </Modal>
     <Modal title="作品编号设置" open={!!config} onCancel={() => setConfig(undefined)}
       onOk={saveNumbering} okText="继续确认" okButtonProps={{disabled: !valid}}>
       {config && <Space direction="vertical" className="full-width">

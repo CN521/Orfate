@@ -8,6 +8,7 @@ from redis.exceptions import RedisError
 
 from app.core.errors import ApiError
 from app.core.reading_crypto import configured_crypto
+from app.orders import holdings
 from app.orders.lifecycle import cancel_order, enabled
 from app.pieces.photos import read_piece_photo
 from app.storefront.accounts import KEY, connect, lock_customer
@@ -15,6 +16,7 @@ from app.storefront.bag import Customer
 from app.storefront.checkout_inputs import CheckoutEmail
 from app.storefront.order_views import (
     claim_local_orders,
+    order_card,
     order_detail,
     order_photo,
     order_summary,
@@ -194,3 +196,41 @@ def holding(request: Request, identity: Customer, no: OrderNo, body: HoldingInpu
                 (body.include_when_delivered, now, order["id"]),
             )
         return response({"include_when_delivered": body.include_when_delivered})
+
+
+@router.get("/{no}/items/{item}/card")
+def buyer_card(
+    request: Request, identity: Customer, no: OrderNo, item: Annotated[int, Path(gt=0)]
+):
+    if not holdings.enabled():
+        raise ApiError("not_found")
+    crypto, now = ready(request, identity)
+    with connect() as db:
+        owner = account(db, crypto, identity, now)
+        current = owned_order(db, owner, no, lock=True)
+        card = order_card(db, owner, current["id"], item)
+        code = crypto.decrypt(
+            "piece_card",
+            "piece_cards",
+            "code_enc",
+            card["code_hash"].hex(),
+            card["code_enc"],
+        )
+    return response({"piece_no": card["piece_no"], "random_code": code})
+
+
+@router.post("/{no}/items/{item}/holding")
+def buyer_holding(
+    request: Request, identity: Customer, no: OrderNo, item: Annotated[int, Path(gt=0)]
+):
+    if not holdings.enabled():
+        raise ApiError("not_found")
+    crypto, now = ready(request, identity)
+    with connect() as db:
+        owner = account(db, crypto, identity, now)
+        current = owned_order(db, owner, no, lock=True)
+        card = order_card(db, owner, current["id"], item)
+        result = holdings.add_holding(
+            db, owner, card["piece_id"], card["shipment_id"], "purchase", now
+        )
+        return response({"status": result})

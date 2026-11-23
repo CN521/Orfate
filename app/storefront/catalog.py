@@ -382,6 +382,7 @@ def customer_flags(connection, identity, reading, products):
             JOIN orders o ON o.id=i.order_id JOIN customers c ON c.id=o.customer_id
             WHERE c.shopify_customer_id=%(identity)s AND c.status='active' AND c.deleted_at IS NULL
               AND v.product_id=p.id AND i.is_gift AND i.for_profile_id=%(person)s
+              AND i.buyer_gift_hidden_at IS NULL
               AND i.deleted_at IS NULL AND o.deleted_at IS NULL AND o.status IN ('delivered','completed')
         ) AS gifted, ARRAY (
             SELECT replace(v.shopify_variant_id,'gid://shopify/ProductVariant/','')

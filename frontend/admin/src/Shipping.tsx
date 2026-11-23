@@ -209,6 +209,7 @@ export function ShippingPanel() {
         </Form>}
       </div>}
       {order.shipped_at && <p className="shipping-tracking">运单 {order.carrier} · {order.tracking}</p>}
+      {order.fulfillment_id && <p className="shipping-number">本地发货编号 {order.fulfillment_id}</p>}
     </Card>}
     <Card size="small" title="待发货与最近订单">
       {list.length ? <ul className="shipping-items">{list.map(item => <li key={item.id}>

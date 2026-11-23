@@ -123,7 +123,7 @@ def resolve_match(db, key, number, code):
         return None
     return db.execute(
         """
-        SELECT p.id AS piece_id,c.id AS card_id,m.payload->>'title' AS title,
+        SELECT p.id AS piece_id,c.id AS card_id,c.shipment_id,m.payload->>'title' AS title,
             (SELECT payload->>'source_url' FROM shopify_mirror_images
              WHERE payload->>'product_id'=pr.shopify_product_id ORDER BY id LIMIT 1) AS product_image,
             EXISTS (SELECT 1 FROM holdings h WHERE h.piece_id=p.id
@@ -144,8 +144,7 @@ def resolve_match(db, key, number, code):
     ).fetchone()
 
 
-@router.post("/verify")
-def verify_piece(request: Request, _identity: Identity, body: VerifyInput):
+def checked_match(request, body):
     key = ready()
     limits = VerifyLimits(key)
     if not limits.check_ip(request):
@@ -168,6 +167,12 @@ def verify_piece(request: Request, _identity: Identity, body: VerifyInput):
         limits.record("failed" if accepted else "locked")
         raise failed()
     limits.record("verified")
+    return key, result
+
+
+@router.post("/verify")
+def verify_piece(request: Request, _identity: Identity, body: VerifyInput):
+    key, result = checked_match(request, body)
     token = (
         encrypt_photo_grant(
             key,

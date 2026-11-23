@@ -10,6 +10,7 @@ export default defineConfig({
     env: {
       PORT: "4180", ORFATE_PREVIEW_BAG_ENABLED:"true",
       ORFATE_PREVIEW_CHECKOUT_ENABLED:"true", ORFATE_PREVIEW_ORDERS_ENABLED:"true",
+      ORFATE_PREVIEW_HOLDINGS_ENABLED:"true",
     },
   },
 });

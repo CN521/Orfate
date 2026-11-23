@@ -92,6 +92,9 @@ if (document.querySelector("[data-checkout-contact],[data-payment-status]")) {
 if (document.querySelector("[data-orders],[data-order-lookup]")) {
   void import("./pages/orders").then(module => module.initOrders());
 }
+if (document.querySelector("[data-holdings-page]")) {
+  void import("./pages/holdings").then(module => module.initHoldings());
+}
 if (document.querySelector("[data-page-search]")) {
   void import("./pages/search").then(module => module.initSearch());
   void import("./pages/catalog-search").then(module => module.initCatalogSearch());

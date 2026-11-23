@@ -2,6 +2,7 @@ import os
 
 from app.core.errors import ApiError
 from app.core.reading_crypto import configured_crypto
+from app.orders import holdings
 from app.pieces.photos import RETAINED_PHOTOS
 
 SHIPPED_PHOTOS = """
@@ -76,7 +77,7 @@ def order_summary(row):
 def order_detail(db, crypto, row, owner, now):
     items = db.execute(
         """
-        SELECT COALESCE(m.payload->>'title',p.product_code,'Piece') AS title,
+        SELECT i.id AS item_id,COALESCE(m.payload->>'title',p.product_code,'Piece') AS title,
                COALESCE(mv.payload->>'title',v.sku) AS variant_title,i.is_gift,i.unit_price_minor,
                i.paid_minor,CASE WHEN r.is_self THEN 'Me' ELSE COALESCE(r.remark,r.subject_name) END AS recipient,
                ARRAY(SELECT ph.id """
@@ -93,9 +94,28 @@ def order_detail(db, crypto, row, owner, now):
         """,
         (owner, row["id"]),
     ).fetchall()
+    if holdings.enabled() and row["status"] == "delivered":
+        eligible = {
+            item["id"]: item
+            for item in db.execute(
+                """
+                SELECT i.id,c.piece_no,NOT EXISTS (
+                    SELECT 1 FROM holdings h WHERE h.piece_id=c.piece_id AND h.ended_at IS NULL
+                ) AS can_add_holding
+                FROM order_items i CROSS JOIN LATERAL public.buyer_order_card(%s,i.order_id,i.id) c
+                WHERE i.order_id=%s
+                """,
+                (owner, row["id"]),
+            ).fetchall()
+        }
+        for item in items:
+            if value := eligible.get(item["item_id"]):
+                item.update(
+                    piece_no=value["piece_no"], can_add_holding=value["can_add_holding"]
+                )
     shipments = db.execute(
         """
-        SELECT carrier,tracking_no,shipped_at,delivered_at FROM shipments
+        SELECT carrier,tracking_no,shipped_at,delivered_at,delivery_confirmation_method FROM shipments
         WHERE order_id=%s AND deleted_at IS NULL AND shipped_at IS NOT NULL ORDER BY id
         """,
         (row["id"],),
@@ -157,3 +177,16 @@ def order_photo(db, order_id, photo_id):
         + ")",
         (photo_id, order_id),
     ).fetchone()
+
+
+def order_card(db, customer, order, item):
+    target = (customer, order, item)
+    query = "SELECT * FROM public.buyer_order_card(%s,%s,%s)"
+    card = db.execute(query, target).fetchone()
+    if not card:
+        raise ApiError("not_found")
+    holdings.lock_piece(db, card["piece_id"])
+    current = db.execute(query, target).fetchone()
+    if not current:
+        raise ApiError("not_found")
+    return current

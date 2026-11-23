@@ -30,6 +30,7 @@ const messages: Record<string, string> = {
   forbidden: "This action isn’t available for your account.",
   not_found: "We couldn’t find that information.",
   verify_failed: "We couldn’t verify the piece. Check the engraved number and the card code.",
+  already_held: "This piece already has a registered owner. We let them know about your request.",
   rate_limited: "Please wait a moment before trying again.",
   service_paused: "This feature is temporarily unavailable.",
   idempotency_conflict: "This request has already been used. Review the details and try again.",

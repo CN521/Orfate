@@ -3,6 +3,7 @@ import {setDisplayPreferences, setThemeElement} from "../appearance";
 import type {DisplayPreferences} from "../appearance";
 import {label, remember} from "./catalog-context";
 import {addresses} from "./home-addresses";
+import {holdingPhoto,type HoldingsHome} from "./holdings";
 import {add, busy, button, confirmation, formValues, link, localDate, message, mutations} from "./home-controls";
 
 type Profile = {
@@ -74,6 +75,26 @@ export async function initHome() {
   let directory: Directory;
   let preferences: Preferences;
   let selected: Profile | undefined;
+  const holdingsPath = root.dataset.holdingsHref;
+  let records:HoldingsHome | undefined;
+
+  function renderRecords(card:HTMLElement, self:boolean, id?:string) {
+    const section = add(card,"section","","home-records");
+    add(section,"h4",self ? "Pieces I own" : "Pieces bought for them");
+    const items = self ? records?.items ?? [] : records?.gifts.filter(item => item.profile_id === id) ?? [];
+    if (items.length) {
+      const list = add(section,"ul",undefined,"holding-preview");
+      for (const item of items) {
+        const row = add(list,"li");
+        if ("source" in item) holdingPhoto(row,item);
+        add(row,"span",item.title);
+      }
+    } else add(section,"p",holdingsPath && !records ? "Piece records are temporarily unavailable." : "No pieces to show yet.","home-quiet");
+    if (self && records?.items.some(item => item.claim_notice)) {
+      add(section,"p","Someone requested to claim one of your pieces.");
+    }
+    if (holdingsPath) link(section,"View all",holdingsPath + (self ? "" : "?view=gifts"));
+  }
 
   function switchTab(tab: string) {
     for (const button of tabs) button.setAttribute("aria-pressed",String(button.dataset.tab === tab));
@@ -169,9 +190,7 @@ export async function initHome() {
         });
       }
     }
-    const records = add(card,"section","","home-records");
-    add(records,"h4",profile.self ? "Pieces I own" : "Pieces bought for them");
-    add(records,"p","No pieces to show yet.","home-quiet");
+    renderRecords(card,profile.self,profile.id);
   }
 
   function renderDirectory() {
@@ -188,6 +207,7 @@ export async function initHome() {
       add(intro,"h3","My profile","t-h3");
       add(intro,"p","Create your reading to see your five-element profile here.");
       link(intro,"Discover my elements",readingPath,"btn");
+      if (holdingsPath) renderRecords(intro,true);
     }
     const dominant = Object.entries(own?.tiers ?? {}).find(([,tier]) => tier === "yong")?.[0];
     setThemeElement(dominant);
@@ -361,9 +381,13 @@ export async function initHome() {
         location.assign(target.href);
         return;
       }
-      const [loaded,stored] = await Promise.all([request<Directory>("/profiles"),request<Preferences>("/preferences")]);
+      const [loaded,stored,history] = await Promise.all([
+        request<Directory>("/profiles"),request<Preferences>("/preferences"),
+        holdingsPath ? request<HoldingsHome>("/holdings/home",{redirectOnLogin:false}).catch(() => undefined) : undefined,
+      ]);
       preferences = stored;
       directory = loaded;
+      records = history;
       renderPreferences();
       renderDirectory();
       node<HTMLElement>("[data-home-nav]").hidden = false;

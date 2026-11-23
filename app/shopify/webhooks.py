@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Engine
 
 from app.core.errors import ApiError
-from app.shopify.topics import ORDERS_PAID
+from app.shopify.topics import FULFILLMENT_UPDATE, ORDERS_PAID
 
 TASK_NAME = "app.tasks.shopify_webhook"
 
@@ -29,6 +29,7 @@ class WebhookInbox:
         source_event_id=None,
         resource_gid=None,
         order_reference=None,
+        fulfillment_status=None,
     ) -> None:
         events = self.events
         with self.engine.begin() as connection:
@@ -43,6 +44,7 @@ class WebhookInbox:
                     source_event_id=source_event_id,
                     resource_gid=resource_gid,
                     order_reference=order_reference,
+                    fulfillment_status=fulfillment_status,
                 )
                 .on_conflict_do_nothing()
             )
@@ -60,14 +62,21 @@ class WebhookInbox:
                 events.c.topic,
                 events.c.resource_gid,
                 events.c.order_reference,
+                events.c.fulfillment_status,
             ).where(match)
-            canonical, status, stored_topic, stored_resource, stored_reference = (
-                connection.execute(query.with_for_update()).one()
-            )
+            (
+                canonical,
+                status,
+                stored_topic,
+                stored_resource,
+                stored_reference,
+                stored_state,
+            ) = connection.execute(query.with_for_update()).one()
             if (
                 stored_topic != topic
                 or stored_resource != resource_gid
                 or stored_reference != order_reference
+                or stored_state != fulfillment_status
             ):
                 raise ApiError("validation_failed")
             if status != "pending":
@@ -83,7 +92,14 @@ class WebhookInbox:
                 )
             )
 
-    def process(self, delivery_id: str, handler=None, *, paid_handler=None) -> None:
+    def process(
+        self,
+        delivery_id: str,
+        handler=None,
+        *,
+        paid_handler=None,
+        delivery_handler=None,
+    ) -> None:
         events = self.events
         with self.engine.begin() as connection:
             row = connection.execute(
@@ -92,6 +108,7 @@ class WebhookInbox:
                     events.c.topic,
                     events.c.resource_gid,
                     events.c.order_reference,
+                    events.c.fulfillment_status,
                 )
                 .where(events.c.event_id == delivery_id)
                 .with_for_update()
@@ -101,6 +118,10 @@ class WebhookInbox:
             if row.topic == ORDERS_PAID and paid_handler:
                 outcome = paid_handler(
                     connection, row.resource_gid, row.order_reference
+                )
+            elif row.topic == FULFILLMENT_UPDATE and delivery_handler:
+                outcome = delivery_handler(
+                    connection, row.resource_gid, row.fulfillment_status
                 )
             else:
                 outcome = (

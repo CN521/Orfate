@@ -1,0 +1,20 @@
+<section class="container-page section-space">
+  <div class="container-text checkout-page" {% if settings.orfate_holdings_enabled %}data-holdings-page{% endif %}>
+    <h1 class="t-h1" data-holdings-title>My pieces</h1>
+    {% if settings.orfate_holdings_enabled %}
+      <nav class="home-tabs" aria-label="Piece records">
+        <a class="text-link" href="{{ pages['my-pieces'].url | default: '/pages/my-pieces' | escape }}">My pieces</a>
+        <a class="text-link" href="{{ pages['my-pieces'].url | default: '/pages/my-pieces' | escape }}?view=gifts">Bought for others</a>
+        <a class="text-link" href="{{ pages.verify.url | default: '/pages/verify' | escape }}">Claim with a card</a>
+      </nav>
+      <p data-holdings-status role="status">Loading…</p>
+      <div class="home-stack" data-holdings-items></div>
+      <a class="text-link checkout-return" href="{{ pages['my-home'].url | default: '/pages/my-home' | escape }}">Back to my account</a>
+    {% else %}
+      <p>Piece records are currently unavailable.</p>
+    {% endif %}
+  </div>
+</section>
+{% schema %}
+{"name":"My pieces"}
+{% endschema %}

@@ -4,6 +4,7 @@ from app.admin.auth import SECURITY_ALERTS
 from app.admin.search_keys import classify
 from app.admin_system.approval_policy import LOCKED, Request, Rule, can_approve
 from app.admin_system.approvals import FREEZE, PENDING_TTL, UNFREEZE
+from app.core.emergency import STOP_KEY
 from app.core.errors import ApiError
 from app.core.service import undoable_kind
 from app.library.stock import low_stock, spot_check_due
@@ -77,6 +78,27 @@ def allowed(user, granted, module, *, write=False):
         or f"{key}:write" in granted
         or (not write and f"{key}:read" in granted)
     )
+
+
+def write_access(db, user, module):
+    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (STOP_KEY,))
+    if db.execute(
+        """
+        SELECT 1 FROM settings WHERE setting_key=%s AND deleted_at IS NULL
+            AND value IS DISTINCT FROM 'false'::jsonb
+        """,
+        (STOP_KEY,),
+    ).fetchone():
+        raise ApiError("service_paused")
+    if not db.execute(
+        "SELECT 1 FROM staff WHERE id=%s AND version=%s AND status='active' AND deleted_at IS NULL FOR SHARE",
+        (user["id"], user["version"]),
+    ).fetchone():
+        raise ApiError("login_required")
+    grants = permissions(db, user)
+    if not allowed(user, grants, module, write=True):
+        raise ApiError("forbidden")
+    return grants
 
 
 def can_stop(user, granted):

@@ -67,6 +67,7 @@ const allPages = {
   "/pages/wishlist":{title:"Favorites",url:"/pages/wishlist"},
   "/pages/checkout":{title:"Checkout",url:"/pages/checkout"},
   "/pages/orders":{title:"Orders",url:"/pages/orders"},
+  "/pages/my-pieces":{title:"My pieces",url:"/pages/my-pieces"},
   "/pages/order-lookup":{title:"Find an order",url:"/pages/order-lookup"},
   "/pages/payment-preview":{title:"Payment preview",url:"/pages/payment-preview"},
   "/pages/about":{title:"About Orfate",content:"<p>Orfate explores jewelry through the traditional language of the five elements.</p>"},
@@ -87,6 +88,7 @@ const templates = {
   "/pages/wishlist":"page.wishlist",
   "/pages/checkout":"page.checkout",
   "/pages/orders":"page.orders",
+  "/pages/my-pieces":"page.my-pieces",
   "/pages/order-lookup":"page.order-lookup",
   "/pages/payment-preview":"page.payment-preview",
   "/pages/reading":"page.reading",
@@ -146,10 +148,12 @@ export async function renderPage(url) {
     pages:{"how-it-works":{url:"/pages/how-it-works"},reading:allPages["/pages/reading"],faq,
       "my-home":allPages["/pages/my-home"],"account-details":allPages["/pages/account-details"],
       verify:allPages["/pages/verify"],wishlist:allPages["/pages/wishlist"],
-      checkout:allPages["/pages/checkout"],orders:allPages["/pages/orders"],"order-lookup":allPages["/pages/order-lookup"]},
+      checkout:allPages["/pages/checkout"],orders:allPages["/pages/orders"],"order-lookup":allPages["/pages/order-lookup"],
+      "my-pieces":allPages["/pages/my-pieces"]},
     settings:{orfate_bag_enabled:process.env.ORFATE_PREVIEW_BAG_ENABLED === "true",
       orfate_checkout_enabled:process.env.ORFATE_PREVIEW_CHECKOUT_ENABLED === "true",
-      orfate_orders_enabled:process.env.ORFATE_PREVIEW_ORDERS_ENABLED === "true"},
+      orfate_orders_enabled:process.env.ORFATE_PREVIEW_ORDERS_ENABLED === "true",
+      orfate_holdings_enabled:process.env.ORFATE_PREVIEW_HOLDINGS_ENABLED === "true"},
     request:{locale:{iso_code:"en"},page_type:typeByTemplate[name] ?? name.split(".")[0]},
     template:{suffix:name.split(".")[1]}, search:{performed:url.searchParams.has("q"),terms:q,results:matches,results_count:matches.length},
     cart:{item_count:0,items:[]}, canonical_url:name === "page.verify" ? url.origin + url.pathname : url.href,
@@ -226,8 +230,9 @@ export function startPreview(port = Number(process.env.PORT ?? 4178)) {
       const profileProxy = /^\/apps\/orfate\/v1\/(?:preferences|profiles(?:\/[A-Za-z0-9_-]+(?:\/(?:[A-Za-z0-9_-]+|addresses\/[a-z0-9-]+(?:\/default)?))?)?)$/;
       const verificationProxy = /^\/apps\/orfate\/v1\/verify(?:\/photo)?$/;
       const bagProxy = /^\/apps\/orfate\/v1\/(?:cart(?:\/session)?|wishlist(?:\/status)?|checkout(?:\/(?:quote|addresses|preview))?)$/;
-      const orderProxy = /^\/apps\/orfate\/v1\/orders(?:\/(?:lookup|OF-[A-F0-9]{32}(?:\/(?:cancel|holding|photos\/[0-9]+))?))?$/;
-      if (localProxy.test(url.pathname) || profileProxy.test(url.pathname) || verificationProxy.test(url.pathname) || bagProxy.test(url.pathname) || orderProxy.test(url.pathname)) {
+      const orderProxy = /^\/apps\/orfate\/v1\/orders(?:\/(?:lookup|OF-[A-F0-9]{32}(?:\/(?:cancel|holding|photos\/[0-9]+|items\/[0-9]+\/(?:card|holding)))?))?$/;
+      const holdingsProxy = /^\/apps\/orfate\/v1\/holdings(?:\/(?:home|claim|gifts(?:\/[0-9]+)?|[0-9]+(?:\/photos\/[0-9]+)?))?$/;
+      if (localProxy.test(url.pathname) || profileProxy.test(url.pathname) || verificationProxy.test(url.pathname) || bagProxy.test(url.pathname) || orderProxy.test(url.pathname) || holdingsProxy.test(url.pathname)) {
         await previewProxy(req, res, url);
         return;
       }

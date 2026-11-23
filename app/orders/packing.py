@@ -5,6 +5,7 @@ from uuid import uuid4
 from psycopg.types.json import Jsonb
 
 from app.core.errors import ApiError
+from app.core.logging import audit_value
 from app.core.random_codes import format_code, generate_code, piece_code_hash
 from app.core.reading_crypto import configured_crypto
 from app.pieces.cards import lookup_key, scanned_card, verify_link
@@ -12,11 +13,11 @@ from app.pieces.photos import RETAINED_PHOTOS
 from app.shopify.fulfillment import LocalFulfillmentTransport
 
 
-def audit(db, staff, step, changes):
+def audit(db, staff, step, changes, *, reason="shipment packing", kind="packing"):
     operation = uuid4().hex
     db.execute(
         "INSERT INTO operations(operation_no,actor_type,actor_id,type,status) VALUES (%s,'staff',%s,%s,'active')",
-        (operation, staff, "packing." + step),
+        (operation, staff, kind + "." + step),
     )
     with db.cursor() as entries:
         entries.executemany(
@@ -33,7 +34,7 @@ def audit(db, staff, step, changes):
                     field,
                     Jsonb(before),
                     Jsonb(after),
-                    "shipment packing",
+                    audit_value(reason),
                     operation,
                 )
                 for table, item, field, before, after in changes
