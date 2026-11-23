@@ -5,6 +5,31 @@ from app.orders import packing
 from app.pieces.cards import lookup_key
 
 
+def retire_returned_piece(db, piece, card, status, staff):
+    db.execute(
+        "UPDATE piece_cards SET status='revoked',version=version+1,updated_at=now() WHERE id=%s",
+        (card,),
+    )
+    db.execute(
+        """
+        UPDATE holdings SET ended_at=GREATEST(now(),started_at),updated_at=now(),version=version+1
+        WHERE piece_id=%s AND ended_at IS NULL
+        """,
+        (piece,),
+    )
+    db.execute(
+        "UPDATE pieces SET status=%s,current_card_id=NULL,updated_at=now(),version=version+1 WHERE id=%s",
+        (status, piece),
+    )
+    db.execute(
+        """
+        UPDATE piece_photos SET deleted_at=now(),deleted_by=%s,updated_at=now(),version=version+1
+        WHERE piece_id=%s AND shipment_id IS NULL AND deleted_at IS NULL
+        """,
+        (staff, piece),
+    )
+
+
 def customer_service(db, piece_id, body, staff):
     order = packing.order(db, body.order_no, lock=True)
     piece = db.execute(
@@ -23,15 +48,27 @@ def customer_service(db, piece_id, body, staff):
         raise ApiError("not_found")
     if piece["version"] != body.version:
         raise ApiError("operation_conflict")
+    if (
+        body.action != "reissue"
+        and db.execute(
+            """
+        SELECT 1 FROM aftersales a JOIN order_items i ON i.id=a.order_item_id
+        WHERE i.order_id=%s AND i.piece_id=%s AND a.local_case AND a.deleted_at IS NULL
+            AND a.status NOT IN ('complete','rejected')
+        """,
+            (order["id"], piece_id),
+        ).fetchone()
+    ):
+        raise ApiError("aftersale_duplicate")
     issued = None
     changes = [("pieces", piece_id, "card_service", None, body.action)]
     if body.action != "repair":
-        db.execute(
-            "UPDATE piece_cards SET status='revoked',version=version+1,updated_at=now() WHERE id=%s",
-            (piece["card_id"],),
-        )
         changes.append(("piece_cards", piece["card_id"], "status", "active", "revoked"))
         if body.action == "reissue":
+            db.execute(
+                "UPDATE piece_cards SET status='revoked',version=version+1,updated_at=now() WHERE id=%s",
+                (piece["card_id"],),
+            )
             issued = packing.stock_cards(db, 1, staff)[0]
             digest = piece_code_hash(lookup_key(), issued["code"])
             value = configured_crypto().encrypt(
@@ -49,27 +86,8 @@ def customer_service(db, piece_id, body, staff):
                 (card, piece_id),
             )
         else:
-            db.execute(
-                """
-                UPDATE holdings SET ended_at=GREATEST(now(),started_at),updated_at=now(),version=version+1
-                WHERE piece_id=%s AND ended_at IS NULL
-                """,
-                (piece_id,),
-            )
             status = "allocated" if body.resellable else "returned"
-            db.execute(
-                """
-                UPDATE pieces SET status=%s,current_card_id=NULL,updated_at=now(),version=version+1 WHERE id=%s
-                """,
-                (status, piece_id),
-            )
-            db.execute(
-                """
-                UPDATE piece_photos SET deleted_at=now(),deleted_by=%s,updated_at=now(),version=version+1
-                WHERE piece_id=%s AND shipment_id IS NULL AND deleted_at IS NULL
-                """,
-                (staff, piece_id),
-            )
+            retire_returned_piece(db, piece_id, piece["card_id"], status, staff)
             changes.append(("pieces", piece_id, "status", piece["status"], status))
     packing.audit(
         db, staff, body.action, changes, reason=body.reason, kind="piece_card"

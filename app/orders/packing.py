@@ -114,9 +114,13 @@ def pick(db, current, number, staff):
         """
         SELECT i.id FROM order_items i LEFT JOIN shipment_picks x ON x.order_item_id=i.id
         WHERE i.order_id=%s AND i.variant_id=%s AND i.deleted_at IS NULL AND i.piece_id IS NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM aftersales a JOIN order_items original ON original.id=a.order_item_id
+              WHERE a.replacement_order_id=i.order_id AND a.local_case AND original.piece_id=%s
+          )
           AND x.order_item_id IS NULL ORDER BY i.id LIMIT 1
         """,
-        (current["id"], piece["variant_id"]),
+        (current["id"], piece["variant_id"], piece["id"]),
     ).fetchone()
     if not line:
         raise ApiError("packing_piece_mismatch")

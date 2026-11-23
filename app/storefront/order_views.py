@@ -2,7 +2,7 @@ import os
 
 from app.core.errors import ApiError
 from app.core.reading_crypto import configured_crypto
-from app.orders import holdings
+from app.orders import aftersales, holdings
 from app.pieces.photos import RETAINED_PHOTOS
 
 SHIPPED_PHOTOS = """
@@ -77,7 +77,7 @@ def order_summary(row):
 def order_detail(db, crypto, row, owner, now):
     items = db.execute(
         """
-        SELECT i.id AS item_id,COALESCE(m.payload->>'title',p.product_code,'Piece') AS title,
+        SELECT i.id AS item_id,i.piece_id,COALESCE(m.payload->>'title',p.product_code,'Piece') AS title,
                COALESCE(mv.payload->>'title',v.sku) AS variant_title,i.is_gift,i.unit_price_minor,
                i.paid_minor,CASE WHEN r.is_self THEN 'Me' ELSE COALESCE(r.remark,r.subject_name) END AS recipient,
                ARRAY(SELECT ph.id """
@@ -94,6 +94,30 @@ def order_detail(db, crypto, row, owner, now):
         """,
         (owner, row["id"]),
     ).fetchall()
+    if (
+        row["local_checkout"]
+        and row["paid_at"]
+        and aftersales.enabled()
+        and row["status"] in {"shipped", "in_transit", "delivered"}
+    ):
+        existing = db.execute(
+            """
+            SELECT DISTINCT ON (a.order_item_id) a.order_item_id,a.aftersale_no
+            FROM aftersales a JOIN order_items i ON i.id=a.order_item_id
+            WHERE i.order_id=%s AND
+            """
+            + aftersales.BLOCKING
+            + " ORDER BY a.order_item_id,a.id DESC",
+            (row["id"],),
+        ).fetchall()
+        references = {case["order_item_id"]: case["aftersale_no"] for case in existing}
+        for item in items:
+            if reference := references.get(item["item_id"]):
+                item["aftersale_no"] = reference
+            elif item["piece_id"]:
+                item["can_request_aftersale"] = True
+    for item in items:
+        item.pop("piece_id")
     if holdings.enabled() and row["status"] == "delivered":
         eligible = {
             item["id"]: item

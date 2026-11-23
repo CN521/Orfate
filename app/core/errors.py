@@ -58,6 +58,28 @@ ERRORS = {
         "Verify and bind a card to each piece before dispatch.",
     ),
     "already_held": (409, "This piece already has a registered owner."),
+    "aftersale_evidence_invalid": (
+        422,
+        "Check the size and format of the attachments.",
+    ),
+    "aftersale_unavailable": (409, "This after-sales request is unavailable."),
+    "aftersale_window_closed": (409, "The after-sales request window has ended."),
+    "aftersale_photo_required": (422, "Attach a photo of the shipping issue."),
+    "aftersale_duplicate": (409, "An after-sales case already covers this piece."),
+    "aftersale_material_unavailable": (409, "Select an available material batch."),
+    "aftersale_second_review": (
+        409,
+        "Another authorized operator must confirm the refund.",
+    ),
+    "aftersale_transition_invalid": (
+        409,
+        "This action is unavailable at the current stage.",
+    ),
+    "aftersale_disposition_invalid": (
+        422,
+        "Check the inspection and recovery details.",
+    ),
+    "aftersale_replacement_pending": (409, "Dispatch the replacement order first."),
     "verify_failed": (
         404,
         "We couldn’t verify the piece. Check the number and card code.",

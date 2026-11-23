@@ -1,0 +1,16 @@
+<section class="container-page section-space">
+  <div class="container-text checkout-page">
+    <h1 class="t-h1">Returns and support</h1>
+    {% if settings.orfate_aftersales_enabled %}
+      <p data-aftersales-status role="status">Loading your requests…</p>
+      <div data-aftersales-content class="home-stack"></div>
+      <noscript><p>Enable JavaScript to view and submit requests.</p></noscript>
+    {% else %}
+      <p>Returns and support are currently unavailable online.</p>
+    {% endif %}
+    <a class="text-link checkout-return" href="{{ pages['my-home'].url | default: '/pages/my-home' | escape }}">Back to my account</a>
+  </div>
+</section>
+{% schema %}
+{"name":"Returns and support"}
+{% endschema %}

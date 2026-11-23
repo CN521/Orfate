@@ -15,6 +15,7 @@ from app.admin_system.governance import approval_service
 from app.algorithms.reference import verify_startup
 from app.core.config import celery_broker_url
 from app.core.logging import protect_logging
+from app.orders.aftersales import enabled as local_aftersales_enabled
 from app.orders.delivery import carrier_update, due_deliveries, fallback_days
 from app.orders.holdings import enabled as local_holdings_enabled
 from app.orders.lifecycle import enabled as local_orders_enabled
@@ -80,6 +81,10 @@ app.conf.beat_schedule = {
         "task": "app.tasks.confirm_local_deliveries",
         "schedule": crontab(minute=25),
     },
+    "after-sales-evidence-retention": {
+        "task": "app.tasks.purge_expired_aftersale_evidence",
+        "schedule": crontab(hour=10, minute=40),
+    },
     "reading-interpretation": {
         "task": reading_ai.TASK_NAME,
         "schedule": 5.0,
@@ -130,6 +135,23 @@ def purge_expired_profiles():
         return
     with webhook_inbox(worker=True).engine.begin() as connection:
         connection.execute(text("SELECT public.purge_expired_profiles()"))
+
+
+@app.task(
+    name="app.tasks.purge_expired_aftersale_evidence",
+    autoretry_for=(OperationalError,),
+    retry_backoff=True,
+    ignore_result=True,
+)
+def purge_expired_aftersale_evidence():
+    if not local_aftersales_enabled() or not os.environ.get(
+        "ORFATE_WORKER_DATABASE_URL"
+    ):
+        return
+    with webhook_inbox(worker=True).engine.begin() as connection:
+        connection.execute(
+            text("DELETE FROM aftersale_evidence WHERE expires_at<=now()")
+        )
 
 
 @app.task(

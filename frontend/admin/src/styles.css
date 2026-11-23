@@ -57,6 +57,7 @@ body {
 .shipping-scan-form, .shipping-steps { display: grid; gap: 8px; }
 .shipping-steps { gap: 16px; }
 .shipping-number, .shipping-reference, .shipping-tracking { overflow-wrap: anywhere; white-space: normal; }
+.aftersales-panel :is(.ant-list-item-meta, .ant-descriptions, .ant-timeline) { overflow-wrap: anywhere; }
 .shipping-reference.ant-btn { padding-inline: 0; height: auto; text-align: left; }
 .shipping-items { list-style: none; padding: 0; margin-block: 12px; }
 .shipping-items li { display: grid; gap: 5px; padding: 9px 0; border-bottom: 1px solid #eeeae4; }

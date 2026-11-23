@@ -15,6 +15,9 @@
     {% if settings.orfate_orders_enabled %}
       <a class="btn btn-outline" href="{{ pages.orders.url | default: '/pages/orders' | escape }}">Orders</a>
     {% endif %}
+    {% if settings.orfate_aftersales_enabled %}
+      <a class="btn btn-outline" href="{{ pages.aftersales.url | default: '/pages/aftersales' | escape }}">Returns and support</a>
+    {% endif %}
     {% if settings.orfate_holdings_enabled %}
       <a class="btn btn-outline" href="{{ pages['my-pieces'].url | default: '/pages/my-pieces' | escape }}">My pieces</a>
     {% endif %}

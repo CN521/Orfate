@@ -1,6 +1,7 @@
 from app.core.http import create_api
 from app.shopify.routes import router
 from app.storefront.accounts import router as accounts
+from app.storefront.aftersales import router as aftersales
 from app.storefront.bag import router as bag
 from app.storefront.catalog import router as catalog
 from app.storefront.checkout import router as checkout
@@ -21,3 +22,4 @@ app.include_router(bag)
 app.include_router(checkout)
 app.include_router(orders)
 app.include_router(holdings)
+app.include_router(aftersales)

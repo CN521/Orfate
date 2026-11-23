@@ -14,7 +14,7 @@ type Order = Summary & {
   holding:{include_when_delivered:boolean | null} | null;
   items:{title:string;variant_title:string | null;recipient:string | null;
     is_gift:boolean;unit_price_minor:number | null;paid_minor:number | null;photo_ids?:number[];
-    item_id?:number;piece_no?:string;can_add_holding?:boolean}[];
+    item_id?:number;piece_no?:string;can_add_holding?:boolean;can_request_aftersale?:boolean;aftersale_no?:string}[];
   shipments:{carrier:string | null;tracking_no:string | null;shipped_at:string;delivered_at?:string | null;
     delivery_confirmation_method?:string | null}[];
   related_orders:{order_no:string;status:string}[];
@@ -211,6 +211,13 @@ function renderDetail(root:HTMLElement, order:Order, status:HTMLElement, title:H
         }
       }
       renderCard(row,order,piece,status);
+      const aftersales = title.closest<HTMLElement>("[data-orders]")?.dataset.aftersalesUrl;
+      if (aftersales) {
+        if (piece.aftersale_no) link(row,"View service request",aftersales + "?case=" + encodeURIComponent(piece.aftersale_no));
+        else if (piece.can_request_aftersale && piece.item_id) {
+          link(row,"Request service",aftersales + href(order.order_no) + "&item=" + piece.item_id);
+        }
+      }
     }
     if (order.no_price_slip) add(pieces,"p","This package ships without a price slip.");
   }

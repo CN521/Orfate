@@ -67,6 +67,7 @@ const allPages = {
   "/pages/wishlist":{title:"Favorites",url:"/pages/wishlist"},
   "/pages/checkout":{title:"Checkout",url:"/pages/checkout"},
   "/pages/orders":{title:"Orders",url:"/pages/orders"},
+  "/pages/aftersales":{title:"Returns and support",url:"/pages/aftersales"},
   "/pages/my-pieces":{title:"My pieces",url:"/pages/my-pieces"},
   "/pages/order-lookup":{title:"Find an order",url:"/pages/order-lookup"},
   "/pages/payment-preview":{title:"Payment preview",url:"/pages/payment-preview"},
@@ -88,6 +89,7 @@ const templates = {
   "/pages/wishlist":"page.wishlist",
   "/pages/checkout":"page.checkout",
   "/pages/orders":"page.orders",
+  "/pages/aftersales":"page.aftersales",
   "/pages/my-pieces":"page.my-pieces",
   "/pages/order-lookup":"page.order-lookup",
   "/pages/payment-preview":"page.payment-preview",
@@ -153,6 +155,7 @@ export async function renderPage(url) {
     settings:{orfate_bag_enabled:process.env.ORFATE_PREVIEW_BAG_ENABLED === "true",
       orfate_checkout_enabled:process.env.ORFATE_PREVIEW_CHECKOUT_ENABLED === "true",
       orfate_orders_enabled:process.env.ORFATE_PREVIEW_ORDERS_ENABLED === "true",
+      orfate_aftersales_enabled:process.env.ORFATE_PREVIEW_AFTERSALES_ENABLED === "true",
       orfate_holdings_enabled:process.env.ORFATE_PREVIEW_HOLDINGS_ENABLED === "true"},
     request:{locale:{iso_code:"en"},page_type:typeByTemplate[name] ?? name.split(".")[0]},
     template:{suffix:name.split(".")[1]}, search:{performed:url.searchParams.has("q"),terms:q,results:matches,results_count:matches.length},
@@ -188,7 +191,7 @@ async function previewProxy(req, res, url) {
   const allowed = new Set([
     "q", "country", "parent", "after", "generation", "mode", "profile_id", "reading_id", "period",
     "sort", "category", "categories", "materials", "series", "attributes", "price_min", "price_max",
-    "in_stock", "on_sale", "from_unmatched", "ticket", "product_code", "order", "page",
+    "in_stock", "on_sale", "from_unmatched", "ticket", "product_code", "order", "page", "before",
   ]);
   for (const [name, value] of url.searchParams) {
     if (allowed.has(name)) fields.append(name, value);
@@ -203,6 +206,7 @@ async function previewProxy(req, res, url) {
   if (typeof guestCode === "string") headers["X-Orfate-Guest-Code"] = guestCode;
   const cartToken = req.headers["x-orfate-cart-token"];
   if (typeof cartToken === "string") headers["X-Orfate-Cart-Token"] = cartToken;
+  if (typeof req.headers.range === "string") headers.Range = req.headers.range;
   const options = {method:req.method, headers, redirect:"error"};
   if (req.method !== "GET") {
     headers["Content-Type"] = "application/json";
@@ -215,6 +219,10 @@ async function previewProxy(req, res, url) {
     res.statusCode = reply.status;
     res.setHeader("cache-control", "no-store");
     res.setHeader("content-type",reply.headers.get("content-type") ?? "application/json");
+    for (const name of ["accept-ranges", "content-range", "referrer-policy", "x-content-type-options"]) {
+      const value = reply.headers.get(name);
+      if (value) res.setHeader(name, value);
+    }
     res.end(Buffer.from(await reply.arrayBuffer()));
   } catch {
     res.statusCode = 503;
@@ -232,7 +240,8 @@ export function startPreview(port = Number(process.env.PORT ?? 4178)) {
       const bagProxy = /^\/apps\/orfate\/v1\/(?:cart(?:\/session)?|wishlist(?:\/status)?|checkout(?:\/(?:quote|addresses|preview))?)$/;
       const orderProxy = /^\/apps\/orfate\/v1\/orders(?:\/(?:lookup|OF-[A-F0-9]{32}(?:\/(?:cancel|holding|photos\/[0-9]+|items\/[0-9]+\/(?:card|holding)))?))?$/;
       const holdingsProxy = /^\/apps\/orfate\/v1\/holdings(?:\/(?:home|claim|gifts(?:\/[0-9]+)?|[0-9]+(?:\/photos\/[0-9]+)?))?$/;
-      if (localProxy.test(url.pathname) || profileProxy.test(url.pathname) || verificationProxy.test(url.pathname) || bagProxy.test(url.pathname) || orderProxy.test(url.pathname) || holdingsProxy.test(url.pathname)) {
+      const aftersalesProxy = /^\/apps\/orfate\/v1\/aftersales(?:\/(?:evidence|AS-[A-F0-9]{32}))?$/;
+      if (localProxy.test(url.pathname) || profileProxy.test(url.pathname) || verificationProxy.test(url.pathname) || bagProxy.test(url.pathname) || orderProxy.test(url.pathname) || holdingsProxy.test(url.pathname) || aftersalesProxy.test(url.pathname)) {
         await previewProxy(req, res, url);
         return;
       }

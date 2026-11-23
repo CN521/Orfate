@@ -13,6 +13,7 @@
       {"type":"checkbox","id":"orfate_bag_enabled","label":"Enable Orfate shopping bag and favorites","default":false},
       {"type":"checkbox","id":"orfate_checkout_enabled","label":"Enable local checkout preview","default":false},
       {"type":"checkbox","id":"orfate_orders_enabled","label":"Enable local order preview","default":false},
+      {"type":"checkbox","id":"orfate_aftersales_enabled","label":"Enable local after-sales preview","default":false},
       {"type":"checkbox","id":"orfate_holdings_enabled","label":"Enable local holdings preview","default":false}
     ]
   }
