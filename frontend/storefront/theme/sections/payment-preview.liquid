@@ -13,6 +13,13 @@
         <p data-payment-gift hidden>This package will ship without a price slip.</p>
       </div>
     {% endif %}
+    {% if settings.orfate_orders_enabled %}
+      {% if customer %}
+        <a class="text-link checkout-return" href="{{ pages.orders.url | default: '/pages/orders' | escape }}">View your orders</a>
+      {% else %}
+        <a class="text-link checkout-return" href="{{ pages['order-lookup'].url | default: '/pages/order-lookup' | escape }}">Find an order</a>
+      {% endif %}
+    {% endif %}
     <a class="text-link checkout-return" href="{{ routes.cart_url }}">Back to shopping bag</a>
   </div>
 </section>

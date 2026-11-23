@@ -1,0 +1,131 @@
+import os
+
+from app.core.errors import ApiError
+from app.core.reading_crypto import configured_crypto
+
+
+def claim_local_orders(db, identity, owner, now, *, crypto=None):
+    # The local preview can simulate a verified identity with a reserved test email.
+    # A customer-supplied lookup email is never proof of ownership.
+    email = os.environ.get("ORFATE_LOCAL_VERIFIED_ORDER_EMAIL", "").strip().casefold()
+    if (
+        os.environ.get("ORFATE_LOCAL_ORDERS_ENABLED") != "true"
+        or identity != os.environ.get("ORFATE_LOCAL_VERIFIED_ORDER_CUSTOMER_ID")
+        or not email.endswith(".test")
+    ):
+        return
+    crypto = crypto or configured_crypto()
+    db.execute(
+        """
+        UPDATE orders SET customer_id=%s,updated_at=%s,version=version+1
+        WHERE checkout_email_hash=%s AND customer_id IS NULL AND local_checkout AND deleted_at IS NULL
+        """,
+        (owner, now, crypto.digest("checkout_email", email)),
+    )
+
+
+def owned_order(db, owner, no, *, lock=False):
+    row = db.execute(
+        "SELECT * FROM orders WHERE order_no=%s AND customer_id=%s AND deleted_at IS NULL"
+        + (" FOR UPDATE" if lock else ""),
+        (no, owner),
+    ).fetchone()
+    if row is None:
+        raise ApiError("not_found")
+    return row
+
+
+def iso(value):
+    return value.isoformat() if value else None
+
+
+def order_summary(row):
+    return {
+        "order_no": row["order_no"],
+        "status": row["status"],
+        "type": row["type"],
+        "created_at": iso(row["created_at"]),
+        "paid_at": iso(row["paid_at"]),
+        "cancelled_at": iso(row["cancelled_at"]),
+        "cancellation_reason": row["cancellation_reason"],
+        "refund_at": iso(row["refund_at"]),
+        "refund_minor": row["refund_minor"],
+        "totals": {
+            name: row[name]
+            for name in (
+                "subtotal_minor",
+                "discount_minor",
+                "shipping_minor",
+                "tax_minor",
+                "total_minor",
+                "currency",
+            )
+        },
+    }
+
+
+def order_detail(db, crypto, row, owner, now):
+    items = db.execute(
+        """
+        SELECT COALESCE(m.payload->>'title',p.product_code,'Piece') AS title,
+               COALESCE(mv.payload->>'title',v.sku) AS variant_title,i.is_gift,i.unit_price_minor,
+               i.paid_minor,CASE WHEN r.is_self THEN 'Me' ELSE COALESCE(r.remark,r.subject_name) END AS recipient
+        FROM order_items i LEFT JOIN variants v ON v.id=i.variant_id
+        LEFT JOIN products p ON p.id=v.product_id
+        LEFT JOIN shopify_mirror_products m ON m.shopify_id=p.shopify_product_id
+        LEFT JOIN shopify_mirror_variants mv ON mv.shopify_id=v.shopify_variant_id
+        LEFT JOIN profiles r ON r.id=i.for_profile_id AND r.owner_customer_id=%s AND r.deleted_at IS NULL
+        WHERE i.order_id=%s AND i.deleted_at IS NULL ORDER BY i.id
+        """,
+        (owner, row["id"]),
+    ).fetchall()
+    shipments = db.execute(
+        """
+        SELECT carrier,tracking_no,shipped_at,delivered_at FROM shipments
+        WHERE order_id=%s AND deleted_at IS NULL AND shipped_at IS NOT NULL ORDER BY id
+        """,
+        (row["id"],),
+    ).fetchall()
+    related = db.execute(
+        "SELECT order_no,status FROM orders WHERE group_no=%s AND customer_id=%s AND id<>%s AND deleted_at IS NULL ORDER BY id",
+        (row["group_no"], owner, row["id"]),
+    ).fetchall()
+    holding = None
+    if (
+        row["local_checkout"]
+        and row["status"] in {"paid", "shipped", "in_transit"}
+        and any(not item["is_gift"] for item in items)
+    ):
+        holding = {"include_when_delivered": row["holding_answer"]}
+    pending = row["status"] == "pending_payment"
+    payment_url = None
+    due = row["payment_due_at"]
+    if pending and due and due > now and row["payment_url_enc"]:
+        payment_url = crypto.decrypt(
+            "checkout",
+            "orders",
+            "payment_url_enc",
+            row["order_no"],
+            row["payment_url_enc"],
+        )
+    return order_summary(row) | {
+        "group_no": row["group_no"],
+        "status_times": row["status_times"] or {},
+        "no_price_slip": row["no_price_slip"],
+        "payment_due_at": iso(due),
+        "payment_url": payment_url,
+        "can_cancel": row["local_checkout"]
+        and row["type"] == "normal"
+        and (pending or (row["status"] == "paid" and not shipments)),
+        "holding": holding,
+        "items": items,
+        "shipments": [
+            item
+            | {
+                "shipped_at": iso(item["shipped_at"]),
+                "delivered_at": iso(item["delivered_at"]),
+            }
+            for item in shipments
+        ],
+        "related_orders": related,
+    }

@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from app.core.errors import ApiError
 from app.shopify.routes import proxy_identity
+from app.storefront.order_views import claim_local_orders
 
 router = APIRouter(prefix="/proxy/v1")
 CHANGE_LIMIT = 3
@@ -159,6 +160,7 @@ def read_account(customer: Annotated[str, Depends(signed_customer)]):
     with connect() as connection:
         row = lock_customer(connection, customer)
         now = datetime.now(UTC)
+        claim_local_orders(connection, customer, row["id"], now)
         connection.execute(
             "UPDATE customers SET last_login_at=%s WHERE id=%s", (now, row["id"])
         )

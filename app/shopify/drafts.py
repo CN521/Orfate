@@ -1,10 +1,12 @@
 """Checkout draft-order boundary, with a local transport for the first E2 rollout."""
 
+import re
 from decimal import Decimal
 from urllib.parse import urlencode
 from uuid import uuid4
 
 from app.core.errors import ApiError
+from app.shopify.mutations import gid
 
 CREATE = """
 mutation OrfateCheckoutDraft($input: DraftOrderInput!) {
@@ -71,6 +73,18 @@ def draft_input(identity, order_no, group_no, lines, details, totals, due):
 
 
 class LocalDraftTransport:
+    def delete(self, draft_id):
+        if not draft_id or not re.fullmatch(
+            r"gid://shopify/DraftOrder/[1-9][0-9]{0,38}", draft_id
+        ):
+            raise ApiError("service_paused")
+
+    def refund(self, shopify_order_id, amount):
+        if not shopify_order_id or amount < 0:
+            raise ApiError("service_paused")
+        gid(shopify_order_id, "Order")
+        return "local-refund-" + shopify_order_id.rsplit("/", 1)[-1]
+
     def execute(self, query, variables, *, attempts):
         data = variables["input"]
         if (

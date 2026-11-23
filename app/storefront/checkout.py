@@ -112,5 +112,7 @@ def payment_preview(
     crypto, now = ready(request, identity)
     guest = guest_identity(crypto, identity, token, now)
     with connect() as db:
-        _owner, scope = actor(db, crypto, identity, guest)
-        return response(store.payment_result(db, crypto, scope, order, now))
+        owner, scope = actor(db, crypto, identity, guest)
+        return response(
+            store.payment_result(db, crypto, scope, order, now, owner=owner)
+        )

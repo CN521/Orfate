@@ -1,5 +1,6 @@
 import logging
 import os
+from datetime import UTC, datetime
 
 from celery import Celery
 from celery.schedules import crontab
@@ -14,6 +15,8 @@ from app.admin_system.governance import approval_service
 from app.algorithms.reference import verify_startup
 from app.core.config import celery_broker_url
 from app.core.logging import protect_logging
+from app.orders.lifecycle import enabled as local_orders_enabled
+from app.orders.lifecycle import expire_pending, local_paid_event
 from app.reading_ai import workflow as reading_ai
 from app.shopify.client import MAX_ATTEMPTS, ShopifyError, configured_client
 from app.shopify.mirror import handle_event, mirror_inventory
@@ -62,6 +65,10 @@ app.conf.beat_schedule = {
     "checkout-quote-retention": {
         "task": "app.tasks.purge_expired_checkout_quotes",
         "schedule": crontab(minute=30),
+    },
+    "expire-local-payments": {
+        "task": "app.tasks.expire_local_payments",
+        "schedule": crontab(minute="*/5"),
     },
     "reading-interpretation": {
         "task": reading_ai.TASK_NAME,
@@ -141,6 +148,23 @@ def purge_expired_checkout_quotes():
         connection.execute(text("SELECT public.purge_expired_checkout_quotes()"))
 
 
+@app.task(
+    name="app.tasks.expire_local_payments",
+    autoretry_for=(OperationalError,),
+    retry_backoff=True,
+    ignore_result=True,
+)
+def expire_local_payments():
+    if not local_orders_enabled() or not os.environ.get("ORFATE_WORKER_DATABASE_URL"):
+        return
+    engine = webhook_inbox(worker=True).engine
+    now = datetime.now(UTC)
+    for _ in range(10):
+        with engine.begin() as connection:
+            if expire_pending(connection, now) < 50:
+                return
+
+
 @app.task(name="app.tasks.approval_jobs")
 def approval_jobs():
     if _approval_service is not None:
@@ -188,7 +212,7 @@ def approval_jobs():
 def shopify_webhook(self, delivery_id: str):
     inbox = webhook_inbox(worker=True)
     try:
-        inbox.process(delivery_id, handle_event)
+        inbox.process(delivery_id, handle_event, paid_handler=local_paid_event)
     except ShopifyError as error:
         if error.retryable and self.request.retries + 1 < MAX_ATTEMPTS:
             raise self.retry(

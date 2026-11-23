@@ -7,6 +7,14 @@ from app.core.errors import ApiError
 from app.storefront.home_inputs import AddressInput
 
 DRAFT_LINE_LIMIT = 499
+CheckoutEmail = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        max_length=254,
+        pattern=r"^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$",
+    ),
+]
 
 
 class CheckoutInput(BaseModel):
@@ -14,14 +22,7 @@ class CheckoutInput(BaseModel):
 
 
 class QuoteInput(CheckoutInput):
-    email: Annotated[
-        str,
-        StringConstraints(
-            strip_whitespace=True,
-            max_length=254,
-            pattern=r"^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$",
-        ),
-    ]
+    email: CheckoutEmail
     address: AddressInput | None = None
     address_id: UUID | None = None
     address_assignments: list[dict] = Field(

@@ -1,7 +1,11 @@
+import re
+
 from app.shopify.mutations import gid
 
 EMAIL_CONSENT = "customers_email_marketing_consent/update"
+ORDERS_PAID = "orders/paid"
 TOPICS = {
+    ORDERS_PAID: ("Order", "id"),
     **{
         f"products/{verb}": ("Product", "id") for verb in ("create", "update", "delete")
     },
@@ -37,3 +41,15 @@ def resource(topic, body):
         else body.get("customer_id") or body.get("id")
     )
     return gid(f"gid://shopify/{kind}/{identifier}", kind)
+
+
+def paid_order_reference(body):
+    tags = body.get("tags")
+    if body.get("financial_status") != "paid" or not isinstance(tags, str):
+        return None
+    references = {
+        tag.strip()
+        for tag in tags.split(",")
+        if re.fullmatch(r"OF-[A-F0-9]{32}", tag.strip())
+    }
+    return references.pop() if len(references) == 1 else None

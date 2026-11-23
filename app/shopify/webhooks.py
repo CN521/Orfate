@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Engine
 
 from app.core.errors import ApiError
+from app.shopify.topics import ORDERS_PAID
 
 TASK_NAME = "app.tasks.shopify_webhook"
 
@@ -27,6 +28,7 @@ class WebhookInbox:
         *,
         source_event_id=None,
         resource_gid=None,
+        order_reference=None,
     ) -> None:
         events = self.events
         with self.engine.begin() as connection:
@@ -40,6 +42,7 @@ class WebhookInbox:
                     status="pending",
                     source_event_id=source_event_id,
                     resource_gid=resource_gid,
+                    order_reference=order_reference,
                 )
                 .on_conflict_do_nothing()
             )
@@ -56,11 +59,16 @@ class WebhookInbox:
                 events.c.status,
                 events.c.topic,
                 events.c.resource_gid,
+                events.c.order_reference,
             ).where(match)
-            canonical, status, stored_topic, stored_resource = connection.execute(
-                query.with_for_update()
-            ).one()
-            if stored_topic != topic or stored_resource != resource_gid:
+            canonical, status, stored_topic, stored_resource, stored_reference = (
+                connection.execute(query.with_for_update()).one()
+            )
+            if (
+                stored_topic != topic
+                or stored_resource != resource_gid
+                or stored_reference != order_reference
+            ):
                 raise ApiError("validation_failed")
             if status != "pending":
                 return
@@ -75,21 +83,31 @@ class WebhookInbox:
                 )
             )
 
-    def process(self, delivery_id: str, handler=None) -> None:
+    def process(self, delivery_id: str, handler=None, *, paid_handler=None) -> None:
         events = self.events
         with self.engine.begin() as connection:
             row = connection.execute(
-                select(events.c.status, events.c.topic, events.c.resource_gid)
+                select(
+                    events.c.status,
+                    events.c.topic,
+                    events.c.resource_gid,
+                    events.c.order_reference,
+                )
                 .where(events.c.event_id == delivery_id)
                 .with_for_update()
             ).one_or_none()
             if row is None or row.status in {"processed", "deferred", "failed"}:
                 return
-            outcome = (
-                handler(connection, row.topic, row.resource_gid)
-                if handler
-                else "processed"
-            )
+            if row.topic == ORDERS_PAID and paid_handler:
+                outcome = paid_handler(
+                    connection, row.resource_gid, row.order_reference
+                )
+            else:
+                outcome = (
+                    handler(connection, row.topic, row.resource_gid)
+                    if handler
+                    else "processed"
+                )
             connection.execute(
                 update(events)
                 .where(events.c.event_id == delivery_id)
@@ -103,7 +121,13 @@ class WebhookInbox:
 
 @lru_cache(maxsize=2)
 def _inbox(url: str) -> WebhookInbox:
-    return WebhookInbox(create_engine(url, hide_parameters=True, pool_pre_ping=True))
+    return WebhookInbox(
+        create_engine(
+            url.replace("postgresql://", "postgresql+psycopg://", 1),
+            hide_parameters=True,
+            pool_pre_ping=True,
+        )
+    )
 
 
 def webhook_inbox(*, worker: bool = False) -> WebhookInbox:

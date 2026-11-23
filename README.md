@@ -256,7 +256,14 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 - 在本地测试库运行 `alembic upgrade head`，迁移到 `0018`。沿用 E1 的 API、Redis、签名代理、样品数据和购物袋设置。在 API 终端设置 `ORFATE_LOCAL_CHECKOUT_ENABLED=true`，在主题预览终端设置 `ORFATE_PREVIEW_CHECKOUT_ENABLED=true`。从 `/products/stone-study` 加袋，经 `/cart` 进入 `/pages/checkout`。
 - 结账依次填写邮箱、选择或录入一个收货地址、核对金额与收件人。报价有效 15 分钟，获取报价不会生成订单或预留库存。确认提交时重新校验价格和库存，同一报价只能生成一个子订单和一个订单组编号。亲友商品标记为包裹不附价格单。多地址、加购服务、赠礼预告和电子贺卡保持关闭。
 - 本地草稿生成待付款记录和库存预留，付款窗口为 12 小时。模拟付款页只展示订单摘要。运费默认 800 美分，税率默认 0%，分别由 `ORFATE_LOCAL_CHECKOUT_SHIPPING_MINOR` 和 `ORFATE_LOCAL_CHECKOUT_TAX_BPS` 配置，用于本地验收。
-- Shopify 草稿订单支持设置预留截止时间并返回付款链接。开发店需核对实际库存预留、付款链接、配送与税费。订单付款、状态更新和超时取消在 E3 接入。[草稿订单输入](https://shopify.dev/docs/api/admin-graphql/latest/input-objects/DraftOrderInput) · [草稿订单付款链接](https://shopify.dev/docs/api/admin-graphql/latest/objects/DraftOrder)
+- Shopify 草稿订单支持设置预留截止时间并返回付款链接。开发店需核对实际库存预留、付款链接、配送与税费。[草稿订单输入](https://shopify.dev/docs/api/admin-graphql/latest/input-objects/DraftOrderInput) · [草稿订单付款链接](https://shopify.dev/docs/api/admin-graphql/latest/objects/DraftOrder)
+
+## E3 订单
+
+- 在本地测试库运行 `alembic upgrade head`，迁移到 `0019`。沿用 E2 的 API、Redis、密钥和签名预览。API 与 Celery Worker 都设置 `ORFATE_LOCAL_ORDERS_ENABLED=true`，预览终端设置 `ORFATE_PREVIEW_ORDERS_ENABLED=true`。启动 Worker 和 Beat，参照 D4 的命令。登录后在 `/pages/orders` 查看订单，访客在 `/pages/order-lookup` 用订单号和下单邮箱查单，每 IP 一小时五次。
+- 在 API 和模拟终端使用 `orfate-preview.myshopify.com` 以及同一个本地 `ORFATE_SHOPIFY_WEBHOOK_SECRET`。下单后运行 `python -m tools.simulate_order_payment <订单号>`，端口默认 8182。模拟器向本机 API 投递签名事件，Worker 处理后刷新订单。重复付款事件不会额外扣库存。自己购买的已付款订单可保存签收后加入持有的意愿，绑定实物和签收联动随 E4–E5 接入。[Shopify Webhook 验签与去重](https://shopify.dev/docs/apps/build/webhooks)
+- 普通订单的支付时限为 12 小时，Beat 每五分钟检查一次。到期或顾客取消未付订单时，本地适配器清除草稿与付款链接，预留随状态解除。已付款未发货的普通订单默认每账户每 UTC 自然月免费取消三次，超出后须确认费用。用 `ORFATE_LOCAL_CANCEL_FREE_PER_MONTH` 和 `ORFATE_LOCAL_CANCEL_FEE_MINOR` 设置本地样例，默认手续费 500 美分。退款金额和库存回加记入订单及库存流水。D7 正式手续费待定。
+- 本地可为模拟账号 `10001` 设置 `ORFATE_LOCAL_VERIFIED_ORDER_CUSTOMER_ID=10001` 及 `ORFATE_LOCAL_VERIFIED_ORDER_EMAIL`，只接受以 `.test` 结尾的样例邮箱。用该邮箱以访客下单，再登录查看订单，可验收归单。开发店归单要先联调 Shopify 验证码身份。运行 `python -m tools.audit_order_retention` 只读核对相关订单，输出 `[]` 表示未发现缺项。首期不计积分。
 
 ## 待处理事项
 
@@ -269,7 +276,8 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 | D6 账户生命周期 | 主页、本人及亲友档案、地址和偏好已接入本地流程 | 邮箱、手机与找回等待 D11 和 D31 接入。整账户销户等待订单匿名化、审计脱敏及 Shopify 合规删数联调。持有与为亲友购买的数据随 E 阶段接入 |
 | D7 查验联调 | 访客查验、限频锁定和短时照片链接已接入本地流程 | 开发店 App Proxy、真实客户端 IP 和托管查验密钥联合验收。实际绑卡、发货实拍关联、认领及换卡随 E 阶段接入 |
 | E1 购物袋联调 | 加袋、数量、选购标注、访客合并和收藏已接入本地 | 开发店真实登录与代理令牌头联调 |
-| E2 结账联调 | 单地址结账、报价复核、库存预留和付款预览已接入本地 | 开发店测试真实 Shopify 库存、运费、税费和付款链接有效期。付款回调与超时取消随 E3 接入 |
+| E2 结账联调 | 单地址结账、报价复核、库存预留和付款预览已接入本地 | 开发店测试真实 Shopify 库存、运费、税费和付款链接有效期 |
+| E3 订单联调 | 已接入本地签名支付、订单查询、超时、取消退款和留存审计 | 开发店验证真实 Shopify 付款、草稿删除及退款，接通验证码归单并确认 D7 正式手续费 |
 | 管理工具的后续接入 | 现有库接入了编号检索、联系方式和随机码查验接口、待审批、告警与备份 | 待办、工单提及、任务结果与审批结果通知随业务模块接入。作品和客户数据写入上线时共同验证查找格式 |
 
 ## GitHub 与 AWS

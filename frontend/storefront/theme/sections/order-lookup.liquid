@@ -1,0 +1,22 @@
+<section class="container-page section-space">
+  <div class="container-text checkout-page">
+    <h1 class="t-h1">Find an order</h1>
+    {% if settings.orfate_orders_enabled %}
+      <form class="checkout-form" data-order-lookup method="post">
+        <label for="OrderLookupNumber">Order number</label>
+        <input id="OrderLookupNumber" name="order_no" autocomplete="off" autocapitalize="characters" maxlength="35" pattern="[Oo][Ff]-[A-Fa-f0-9]{32}" required>
+        <label for="OrderLookupEmail">Email used at checkout</label>
+        <input id="OrderLookupEmail" name="email" type="email" autocomplete="email" maxlength="254" required>
+        <div><button class="btn" type="submit">Find order</button></div>
+      </form>
+      <p data-order-status role="status"></p>
+      <div data-order-content class="home-stack"></div>
+      <noscript><p>Enable JavaScript to look up your order.</p></noscript>
+    {% else %}
+      <p>Order lookup is currently unavailable.</p>
+    {% endif %}
+  </div>
+</section>
+{% schema %}
+{"name":"Order lookup"}
+{% endschema %}

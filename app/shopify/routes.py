@@ -16,7 +16,7 @@ from app.shopify.signatures import (
     verify_webhook_digest,
     webhook_header_digest,
 )
-from app.shopify.topics import TOPICS, resource
+from app.shopify.topics import ORDERS_PAID, TOPICS, paid_order_reference, resource
 from app.shopify.webhooks import TASK_NAME, webhook_inbox
 
 router = APIRouter()
@@ -83,7 +83,11 @@ def _header(request: Request, name: str) -> str:
 
 
 def accept_webhook(
-    delivery_id: str, topic: str, source_event_id=None, resource_gid=None
+    delivery_id: str,
+    topic: str,
+    source_event_id=None,
+    resource_gid=None,
+    order_reference=None,
 ) -> None:
     webhook_inbox().accept(
         delivery_id,
@@ -91,6 +95,7 @@ def accept_webhook(
         _publish,
         source_event_id=source_event_id,
         resource_gid=resource_gid,
+        order_reference=order_reference,
     )
 
 
@@ -128,11 +133,13 @@ async def webhook(request: Request):
         raise ApiError("validation_failed")
     try:
         try:
-            target = resource(topic, json.loads(content)) if topic in TOPICS else None
+            body = json.loads(content) if topic in TOPICS else {}
+            target = resource(topic, body)
+            reference = paid_order_reference(body) if topic == ORDERS_PAID else None
         except (ValueError, AttributeError, UnicodeError) as error:
             raise ApiError("validation_failed") from error
         await run_in_threadpool(
-            accept_webhook, delivery_id, topic, source_event, target
+            accept_webhook, delivery_id, topic, source_event, target, reference
         )
     except (QueueError, DatabaseError) as error:
         raise ApiError("service_paused") from error

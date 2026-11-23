@@ -21,6 +21,8 @@ const messages: Record<string, string> = {
   quote_changed: "Your bag or price changed. Review a new quote before continuing.",
   quote_expired: "This quote expired. Return to delivery to review a new quote.",
   payment_link_expired: "The payment window for this order has ended.",
+  order_lookup_failed: "We couldn’t find an order with those details.",
+  order_not_cancellable: "This order can’t be cancelled online.",
   group_name_taken: "Use a different group name.",
   profile_linked: "This linked profile cannot be recalculated.",
   profile_replace_confirmation_required: "Confirm that you want to replace your existing reading.",

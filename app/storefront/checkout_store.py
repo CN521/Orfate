@@ -256,17 +256,17 @@ def quote_for_update(db, scope, public_id):
     return row
 
 
-def payment_result(db, crypto, scope, lookup, now, *, quote_id=False):
+def payment_result(db, crypto, scope, lookup, now, *, quote_id=False, owner=None):
     field = "q.id" if quote_id else "o.order_no"
     row = db.execute(
         "SELECT "
         + PAYMENT_FIELDS
         + """
         FROM orders o JOIN checkout_quotes q ON q.order_id=o.id
-        WHERE q.scope=%s AND o.deleted_at IS NULL AND """
+        WHERE (q.scope=%s OR o.customer_id=%s) AND o.deleted_at IS NULL AND """
         + field
         + "=%s",
-        (scope, lookup),
+        (scope, owner, lookup),
     ).fetchone()
     return order_result(row, crypto, now)
 
@@ -302,8 +302,8 @@ def place_order(db, crypto, scope, bag, owner, identity, quote_id, now):
         INSERT INTO orders(
           order_no,group_no,customer_id,type,status,status_times,subtotal_minor,shipping_minor,
           discount_minor,tax_minor,total_minor,currency,shopify_draft_order_id,payment_due_at,
-          checkout_email_hash,checkout_email_enc,shipping_address_enc,no_price_slip,payment_url_enc
-        ) VALUES (%s,%s,%s,'normal','pending_payment',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+          checkout_email_hash,checkout_email_enc,shipping_address_enc,no_price_slip,payment_url_enc,local_checkout
+        ) VALUES (%s,%s,%s,'normal','pending_payment',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,true)
         RETURNING id
         """,
         (

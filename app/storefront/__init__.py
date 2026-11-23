@@ -5,6 +5,7 @@ from app.storefront.bag import router as bag
 from app.storefront.catalog import router as catalog
 from app.storefront.checkout import router as checkout
 from app.storefront.home import router as home
+from app.storefront.orders import router as orders
 from app.storefront.readings import router as readings
 from app.storefront.verification import router as verification
 
@@ -17,3 +18,4 @@ app.include_router(home)
 app.include_router(verification)
 app.include_router(bag)
 app.include_router(checkout)
+app.include_router(orders)

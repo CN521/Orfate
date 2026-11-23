@@ -36,6 +36,7 @@ ERRORS = {
     "addon_rule_violation": (422, "Add-on requirements were not met."),
     "recipients_not_confirmed": (422, "Confirm the recipients."),
     "order_not_cancellable": (409, "This order cannot be cancelled online."),
+    "order_lookup_failed": (404, "We couldn’t find an order with those details."),
     "cancel_fee_required": (409, "A cancellation fee must be confirmed."),
     "custom_unavailable": (409, "Custom design is unavailable."),
     "revision_limit_reached": (409, "The revision limit has been reached."),
