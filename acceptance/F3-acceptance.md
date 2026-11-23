@@ -1,0 +1,112 @@
+# F3 本地验收台账
+
+依据 [卷 6 §5 验收总表][vol6]、[卷 6 §1.1 首期范围][scope]和[阶段 F §3][phase-f]。核验人和记录人均为 Codex，日期为 2026-11-24（香港时间）。结论仅适用于列明的运行环境和样本。待实测项保留给对应岗位签署，一项首期必验条件未通过即不可上线。外部先决条件见 [F2 待核实事项](F2-verification.md)。
+
+## 卷 1 · 设计规范 §12.4
+
+| 核验项 | 谁 / 日期 | 结果与证据 |
+| --- | --- | --- |
+| 12 配色 × 3 宽度 | Codex / 2026-11-24 | **截图集已生成**。28 个主题模板另加 1 个测算结果样例，共 264 张，覆盖 1440、834、390 px。 按 §5.3，商品、列表和我的主页各生成 36 张，公开页仅用浅深原色。抽查了深色测算入口和移动商品页。完整视觉基准比对待设计验收。[截图索引][visual-index] · [设计参考][visual-baseline] |
+| 自动无障碍 | Codex / 2026-11-24 | **本地通过**。在 390 px 对 29 个页面样例的适用配色运行 88 次 axe 扫描，复测无违规。首轮深色测算页的「打开或认领已保存的测算」按钮对比度不足，已修正并保留 44 px 触控高度。[首轮报告][visual-before] · [复测报告][visual-report] |
+| 设计变量 | Codex / 2026-11-24 | **本地通过**。深色原色反色按钮的悬停背景已校为 `#E4DED4`。36 组合、1,527 次比较均一致。[首轮报告][design-before] · [复测报告][design-log] |
+| 减少动态效果 | Codex / 2026-11-24 | **本地通过**。在减少动态效果模式下，88 个页面与配色实例测得过渡数为 0。主视觉推进浏览器时钟 7 秒后仍停在原图。[视觉报告][visual-report] |
+| 作品图像素 | Codex / 2026-11-24 | **本地样图复测通过**。同一张预览作品图，按各宽度和配色比较深浅模式下中心 40 × 40 像素，最后一轮 18 组完全一致。[视觉报告][visual-report] |
+| 键盘、200% 放大、真实手机 | Codex / 2026-11-24 | **部分覆盖**。浏览器测试覆盖菜单、搜索、Esc、焦点返回。待逐流程辅助技术、浏览器 200% 放大、真实设备和内置浏览器验收。[店铺浏览器日志][browser-log] |
+
+## 卷 2 · 算法引擎
+
+| 手册条目 | 谁 / 日期 | 结果与证据 |
+| --- | --- | --- |
+| §2.7 需求引擎与适配 | Codex / 2026-11-24 | **本地通过已测项**。参考用例 311 条无差异。适配测试覆盖私有字段裁剪、无效输入、超时 worker 替换与优化模式拒绝，另有当期滚动测试。[原版验证][reference-log] · [适配测试](../tests/algorithms/test_adapters.py) · [当期滚动测试](../tests/test_element_email.py) |
+| §3.6 颜色计算与抽检 | Codex / 2026-11-24 | **本地通过已测项**。C1–C6、Q1–Q4 通过，同机适配与录入预览有测试。实拍色卡取样和生产测色设备待复核。[原版验证][reference-log] · [录入测试](../tests/test_intake.py) |
+| §4.7 产品构成 | Codex / 2026-11-24 | **部分覆盖**。默认容差模式 27 项通过。工作台测试覆盖同机一致性和批量撤销。固定 AVX-512 环境的严格模式另待执行和留证。[原版验证][reference-log] · [工作台测试](../tests/test_composition_workbench.py) |
+| §6.4 匹配与列表排序 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖顺序分区、排除顺序、推荐边界与签名接口裁剪。用完整上架样本复核缺料和规则集缺失时的告警、回落及空态。[排序测试](../tests/test_catalog_order.py) · [列表接口测试](../tests/test_reading_workflow.py) |
+| §7.6 定制与实时面板 | Codex / 2026-11-24 | **二期**。参考计算 Q5–Q8 本地通过。正式定制流程和受阻状态留待二期验收。[原版验证][reference-log] |
+
+## 卷 3 · 店铺 §9
+
+| 核验项 | 谁 / 日期 | 结果与证据 |
+| --- | --- | --- |
+| 数据边界 | Codex / 2026-11-24 | **部分覆盖**。已测测算、目录、查验等敏感接口的投影与字段过滤。开发店逐页网络响应、分享权限及构建产物边界待核实，好友分享属二期。[后端日志][backend-log] · [适配测试](../tests/algorithms/test_adapters.py) |
+| 测算 | Codex / 2026-11-24 | **部分覆盖**。本地测过区县、按小时提交、访客恢复与认领、重复测算和重算额度。其余时间精度的逐页操作、真实地点解析、文案及登录回跳待验。[测算接口](../tests/test_reading_workflow.py) · [浏览器测试](../frontend/storefront/tests/reading.spec.ts) |
+| 结果页 | Codex / 2026-11-24 | **部分覆盖**。截图覆盖稳健有结论、无当期和样例正文，现有测试覆盖 AI 写入、失败后的正文替换和访问控制。准确、稳健无结论等状态需逐项验视觉，共享档案留二期。[截图索引][visual-index] · [测算接口](../tests/test_reading_workflow.py) |
+| 列表页 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖匹配、当期和本命、分区规则、排序筛选、视图与翻页中的已测场景。四种模式与所有空态、异常和三种宽度的交互仍待逐项核对。[列表浏览器测试](../frontend/storefront/tests/catalog.spec.ts) · [截图索引][visual-index] |
+| 产品页 | Codex / 2026-11-24 | **部分覆盖**。本地验证商品推荐语境、售罄规格、到货提示、为谁选购的已测路径。实际目录、无属性商品及到货发送待联调。[列表浏览器测试](../frontend/storefront/tests/catalog.spec.ts) · [截图索引][visual-index] |
+| 结账与订单 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖购物袋、单地址报价、草稿、模拟付款、取消、签收、实拍图和退款。开发店付款到退款全链路、实体设备、状态与手续费留待联调。增值服务、礼物通知、贺卡和多地址属二期。[卷 4 交易记录](#卷-4--服务器) · [店铺浏览器日志][browser-log] |
+| 我的主页 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖资料完善、亲友档案、地址上限、偏好、认领及持有；待核对三宽度逐流程、店铺真实账户与实体卡片。好友分享、关联和送礼通知属二期。[账户浏览器测试](../frontend/storefront/tests/my-home.spec.ts) · [持有测试](../tests/test_holdings.py) |
+| 查验 | Codex / 2026-11-24 | **部分覆盖**。测试覆盖两码查验、错误和锁定、认领及已有持有人。本地二维码输入有浏览器回归，实体卡与开发店访客真实 IP 联调待补。[查验测试](../tests/test_piece_verification.py) · [浏览器测试](../frontend/storefront/tests/verification.spec.ts) |
+| 横向操作 | Codex / 2026-11-24 | **部分覆盖**。本地验证菜单焦点、减少动态效果和部分重试。内置浏览器、所有错误码文案与手工断网流程待逐条验收。[店铺浏览器日志][browser-log] · [视觉报告][visual-report] |
+
+## 卷 4 · 服务器
+
+| 手册条目 | 谁 / 日期 | 结果与证据 |
+| --- | --- | --- |
+| §4.8 入口、隐私和幂等 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖缺签或非法签名、只使用签名客户身份、限频、幂等、随机错误追踪和签名范围。开发店代理真实标头、请求大小、响应和全量输出字段扫描待补。[入口测试](../tests/test_shopify_ingress.py) · [业务后端日志][backend-log] · [F2 V10 系列](F2-verification.md) |
+| §6.10 Shopify 适配 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖重复投递和乱序、漏单补拉、越界、熔断、停止期开关和模拟 API 合约。开发店实测投递、断开一小时后的对账、后台越界改价及真实 API 版本适配待补。[适配测试](../tests/test_shopify_sync.py) · [入口测试](../tests/test_shopify_ingress.py) |
+| §8.9 交易与履约 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖单地址、12 小时到期释放库存、取消、签收与售后流转。实际草稿、税额、运费、承运商和真实退款待联调。多地址、贺卡、礼物通知和增值服务属二期。[结账](../tests/test_checkout.py) · [订单](../tests/test_orders.py) · [发货](../tests/test_shipping.py) · [售后](../tests/test_aftersales.py) |
+| §9.6 作品号、卡和持有 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖编号与校验、泛化失败提示、限频、持有唯一、补发、解除与维修。实体卡、报告锁定和生产照片抽验待联调和操作复核。[编号](../tests/test_pieces.py) · [查验](../tests/test_piece_verification.py) · [持有](../tests/test_holdings.py) |
+| §12.8 安全与隐私 | Codex / 2026-11-24 | **部分覆盖**。本地验证最小权限、脱敏日志、数据密钥轮换兼容和拒绝越权。外部入口核对、真实备份密文抽验、删除与法定留存的生产复核待补。[数据库权限](../tests/test_database_migration.py) · [安全与日志](../tests/test_core_mechanisms.py) |
+| 各节验收与发布证据 | Codex / 2026-11-24 | **部分覆盖**。本地工作流和管理测试见各模块，下文覆盖恢复与留存。真实凭证、服务商、部署与演练证据仍开放。[本地只读预检](../tools/preflight/README.md) · [外部事实与签署项](F2-verification.md) |
+
+## 卷 5 · 管理工具
+
+| 手册条目 | 谁 / 日期 | 结果与证据 |
+| --- | --- | --- |
+| §3 权限、审批与治理 | Codex / 2026-11-24 | **部分覆盖**。本地通过双人审批、权限组过滤、TOTP、WebAuthn 模拟与冻结路径。正式硬件与网络吊销、应急执行器待实测。[管理测试](../tests/test_admin_workspace.py) · [管理端构建][admin-log] |
+| §4.1 采购与供应商 | Codex / 2026-11-24 | **部分覆盖**。已有部分到货、成本字段组和抽检用例，真实供应商单据及成品 Shopify 同步待验。[管理测试](../tests/test_admin_workspace.py) |
+| §4.2 配件库 | Codex / 2026-11-24 | **部分覆盖**。本地已有批量录入和参考计算用例。改版后的过期引用、停用配件与替换候选须由录入人员走查。[录入测试](../tests/test_intake.py) · [适配测试](../tests/algorithms/test_adapters.py) |
+| §4.3 产品构成工作台 | Codex / 2026-11-24 | **本地通过已测项**。同机逐位对照、预检及批量撤销。本地的成本、样本库和实际生产配件仍需业务签署。[工作台测试](../tests/test_composition_workbench.py) |
+| §4.4 商品 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖无构成上架限制、改价审批及越界处理。真实商品发布与毛利边界需复核。[商品测试](../tests/test_catalog.py) · [适配测试](../tests/test_shopify_sync.py) |
+| §4.5 库存与生产 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖生产、号段、盘点和调拨，真实三处库存和流水对账待验。[库存测试](../tests/test_inventory.py) |
+| §4.6 定制工作台、§4.7 定制工单 | Codex / 2026-11-24 | **二期**。交付限制、预留用料、3 天确认与暂停接单留待二期。[首期范围][scope] |
+| §4.8 订单与发货 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖错件拦截、扫码绑定、状态、权限和模拟运单。硬件、真实发货与物流待验，多地址子单属二期。[发货测试](../tests/test_shipping.py) |
+| §4.9 作品编号与持有 | Codex / 2026-11-24 | **部分覆盖**。本地有生命周期、唯一持有与换卡用例，实体打印和卡片扫码待验。[编号测试](../tests/test_pieces.py) · [持有测试](../tests/test_holdings.py) |
+| §4.10 售后 | Codex / 2026-11-24 | **部分覆盖**。本地涵盖首期退换、维修、运输问题与库存处置路径，验证维修保留卡和私有附件。Shopify 回写待联调，定制售后属二期。[售后测试](../tests/test_aftersales.py) |
+| §4.11 客户与档案 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖权限、敏感搜索、重算和回收箱。删除后全链路、批量切换、真实字段权限与审计签署待补。[管理测试](../tests/test_admin_workspace.py) · [档案测试](../tests/test_reading_workflow.py) |
+| §4.12 推荐规则 | Codex / 2026-11-24 | **部分覆盖**。本地有规则锁定和顺序保持用例。真实样本的预览与店铺顺序需交叉核对。[规则测试](../tests/test_core_mechanisms.py) · [排序测试](../tests/test_catalog_order.py) |
+| §4.13 促销和自动化 | Codex / 2026-11-24 | **二期**。元素变化提醒的首期部分见 §4.14。[首期范围][scope] |
+| §4.14 营销触达 | Codex / 2026-11-24 | **部分覆盖**。元素变化提醒的合并、频控、退订与当期轮转已在本地验证。Klaviyo 和实际邮件偏好待联调，其余触达属于二期。[提醒测试](../tests/test_element_email.py) |
+| §4.15 会员与积分 | Codex / 2026-11-24 | **二期**。首期历史订单资料核对见卷 6 §1.3。[首期范围][scope] |
+| §4.16 客服 | Codex / 2026-11-24 | **待核实**。首期人工客服入口与跨系统权限等待客服选型联调。AI 客服属二期。[F2 选型记录](F2-verification.md) |
+| §4.17 经营数据 | Codex / 2026-11-24 | **部分覆盖**。本地订单与销售记录可用于校对。正式 Shopify 对账待联调，经营看板属二期。[订单测试](../tests/test_orders.py) · [首期范围][scope] |
+| §4.18 系统 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖受控参数、审计权限、双人审批、紧急停止。仍需逐项核对线上参数、权限与恢复。[治理测试](../tests/test_admin_workspace.py) · [核心测试](../tests/test_core_mechanisms.py) |
+| §5.3 本地录入工具 | Codex / 2026-11-24 | **部分覆盖**。本地验证断网草稿、批次原子提交、权限与计算对照。真实 RAW 留在本地及录入机上的整批复核需留证。[录入测试](../tests/test_intake.py) · [工作台测试](../tests/test_composition_workbench.py) |
+
+## 卷 6 · 上线核对
+
+| 手册条目 | 谁 / 日期 | 结果与证据 |
+| --- | --- | --- |
+| §4.6 安全 | Codex / 2026-11-24 | **部分覆盖**。本地验证签名、访问边界、字段过滤、最小数据库权限和日志脱敏。运维待对照正式环境入口和网络策略，客户端及镜像依赖扫描需补候选版本证据。[入口测试](../tests/test_shopify_ingress.py) · [数据库权限](../tests/test_database_migration.py) · [预检说明](../tools/preflight/README.md) |
+| §4.7 恢复 | Codex / 2026-11-24 | **待测试环境**。运维应记录异地备份恢复数据库与附件的时长、解密抽检、服务启动及卷 4 §4.8 和卷 2 用例结果。[AWS 演练步骤](../infra/aws/README.md) |
+| §1.3 订单留存 | Codex / 2026-11-24 | **部分覆盖**。本地已验证签名支付后的信息留存和缺项审计。待生产环境对候选提交运行只读核对，保存无缺项报告与订单计数。[订单测试](../tests/test_orders.py) · [留存查询](../tools/audit_order_retention.py) |
+| §3 真实数据初始化 | Codex / 2026-11-24 | **待业务数据**。F1 的合成目录出现主导行覆盖差异，首期上架目录需用真实构成复跑五行覆盖、编号规则与首条样本。[预检说明](../tools/preflight/README.md) |
+
+## 本次运行与重现
+
+本地后端在临时 PostgreSQL、Redis 环境运行，共 114 项通过。需求引擎 311 条无差异，产品构成参考 27 项通过。主题构建通过，Theme Check 为 0 错误和 0 警告。前端单元测试 4 项通过，Chrome 浏览器测试 22 项通过。管理端构建通过，报告有打包体积提示。[后端][backend-log] · [原版算法][reference-log] · [店铺构建][build-log] · [Theme Check][theme-check-log] · [单元测试][unit-log] · [浏览器测试][browser-log] · [管理端构建][admin-log]
+
+以下命令从仓库根执行。
+
+~~~powershell
+npm.cmd --prefix frontend/storefront run build
+npm.cmd --prefix frontend/storefront run acceptance:visual
+~~~
+
+每次运行在 `intake/workspace/f3/visual-<UTC时间>/` 写入独立目录，包含 `index.html`、`report.json` 和 PNG 截图。截图使用 Chrome、实际 Liquid 模板及合成样本。照片像素核对依赖现有本地预览样图 `frontend/storefront/preview/hero.webp`。交易截图覆盖初始或服务未接通的状态，交易用例由本地回归另行验证。外部请求已在截图浏览器中阻断，AWS 和开发店操作留待后续环境就绪。
+
+[vol6]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷6_实施与运维_v1.0.3.html#s5>
+[scope]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷6_实施与运维_v1.0.3.html#s1-1>
+[phase-f]: <../../Orfate系统建设技术交接包V1.0.2/C.Orfate 系统AI实施指令/Orfate_系统实施指令_阶段F_v1.0.3.md#3-任务>
+[design-log]: ../intake/workspace/f3/design-variables.json
+[reference-log]: ../intake/workspace/f3/reference.log
+[backend-log]: ../intake/workspace/f3/backend.log
+[build-log]: ../intake/workspace/f3/storefront-build.log
+[theme-check-log]: ../intake/workspace/f3/theme-check.log
+[unit-log]: ../intake/workspace/f3/storefront-unit.log
+[browser-log]: ../intake/workspace/f3/storefront-browser.log
+[admin-log]: ../intake/workspace/f3/admin-build.log
+[visual-index]: ../intake/workspace/f3/visual-2026-11-23T16-37-04.094Z/index.html
+[visual-report]: ../intake/workspace/f3/visual-2026-11-23T16-37-04.094Z/report.json
+[visual-baseline]: <../../Orfate系统建设技术交接包V1.0.2/F.依据与素材/Orfate_店铺预览_v2.6.html>
+[design-before]: ../intake/workspace/f3/design-variables-before.json
+[visual-before]: ../intake/workspace/f3/visual-2026-11-23T16-31-03.762Z/report.json

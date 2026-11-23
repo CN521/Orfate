@@ -309,7 +309,11 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 
 ## F2 待核实事项清单
 
-见 [外部事实与上线核实记录](acceptance/F2-verification.md)。其中 V11a 的 Shopify 应用创建入口与卷 4 §6.1 不符，手册修订由项目负责人决定。
+见 [外部事实与上线核实记录](acceptance/F2-verification.md)。项目负责人已确认 V11a 的 Shopify 应用创建入口校订，卷 4 §6.1 本地单卷 HTML 已更新，开发店实际安装和授权仍待联调。
+
+## F3 本地验收台账
+
+见 [验收记录与截图索引](acceptance/F3-acceptance.md)。本地截图覆盖 28 个主题模板及测算结果样例，记录设计变量、无障碍复测与各卷仍待实测的项目。
 
 ## 待处理事项
 

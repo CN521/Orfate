@@ -19,7 +19,8 @@ async function audit(path, channel) {
     const palettes = ["original", ...Object.keys(spec.light_elements)];
     let comparisons = 0;
     for (const width of [1440, 834, 390]) {
-      await page.setViewportSize({width,height:900});
+      const viewport = {width,height:900};
+      await page.setViewportSize(viewport);
       for (const mode of ["light","dark"]) {
         for (const palette of palettes) {
           const classes = [mode === "dark" && "dm", palette !== "original" && "th-"+palette].filter(Boolean).join(" ");
@@ -42,7 +43,7 @@ async function audit(path, channel) {
           }
           if (palette !== "original" || mode !== "dark") continue;
           const button = page.getByRole("button");
-          await page.mouse.move(1, 1);
+          await page.mouse.move(viewport.width - 1, viewport.height - 1);
           for (const key of ["backgroundColor","color"]) {
             comparisons++;
             const value = await button.evaluate((element, property) => getComputedStyle(element)[property], key);
@@ -52,7 +53,6 @@ async function audit(path, channel) {
           comparisons++;
           const hover = await button.evaluate(element => getComputedStyle(element).backgroundColor);
           if (hover !== rgb(spec.dark_original_button.hoverBackgroundColor)) problems.add("dark.original.button.hoverBackgroundColor");
-          await page.mouse.move(1, 1);
         }
       }
     }

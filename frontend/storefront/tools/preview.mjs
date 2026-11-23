@@ -60,6 +60,7 @@ const story = {title:"Notes on stone",url:"/blogs/journal/notes-on-stone",publis
   ...(hasPicture ? {image:picture} : {}), metafields:{orfate:{subtitle:{value:"Texture, light and quiet color"},elements:{value:["Earth","Metal"]}}}};
 const faq = {title:"Frequently asked questions",url:"/pages/faq",object_type:"page",content:""};
 const allPages = {
+  "/pages/preview":{title:"Sample page",content:"<p>This page illustrates the general content template.</p>"},
   "/pages/reading":{title:"Discover my elements",url:"/pages/reading"},
   "/pages/my-home":{title:"My account",url:"/pages/my-home"},
   "/pages/account-details":{title:"Account details",url:"/pages/account-details"},
@@ -78,11 +79,11 @@ const allPages = {
   "/pages/policy":{title:"Store policy",content:"<h2>Preview</h2><p>This page illustrates the policy template.</p>"},
   "/pages/faq":faq,
 };
-const templates = {
+export const previewTemplates = {
   "/":"index", "/search":"search", "/collections/all":"collection",
   ...Object.fromEntries(pieces.map(item => [item.url,"product"])),
   "/blogs/journal":"blog", "/blogs/journal/notes-on-stone":"article", "/blogs/journal/gallery":"article.gallery",
-  "/blogs/journal/interview":"article.interview", "/cart":"cart", "/pages/about":"page.about",
+  "/blogs/journal/interview":"article.interview", "/cart":"cart", "/pages/preview":"page", "/pages/about":"page.about",
   "/pages/our-world":"page.our-world", "/pages/how-it-works":"page.how-it-works", "/pages/policy":"page.policy", "/pages/faq":"page.faq",
   "/pages/account-details":"page.account-details",
   "/pages/my-home":"page.my-home",
@@ -140,7 +141,7 @@ async function renderSections(config, context, templateName) {
 
 const suggestions = q => [...pieces,story,faq].filter(item => item.title.toLowerCase().includes(q.toLowerCase()));
 export async function renderPage(url) {
-  const name = templates[url.pathname] ?? "404";
+  const name = previewTemplates[url.pathname] ?? "404";
   const q = url.searchParams.get("q") ?? "";
   const matches = suggestions(q);
   const page = allPages[url.pathname] ?? {};

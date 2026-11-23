@@ -67,6 +67,7 @@ h1,h2,h3,p,figure,blockquote{margin:0}
 .btn-inverse:hover{background:#fff}
 .hero .btn-inverse:focus-visible,.action-strip .btn-inverse:focus-visible{outline-color:var(--on-dark)}
 .dm .btn-inverse{background:#D9D2C7;color:#191714;border-color:#D9D2C7}
+.dm:not([class*="th-"]) .btn-inverse:hover{background:#E4DED4}
 .dm[class*="th-"] .btn-inverse{background:var(--th-acc);color:var(--th-on);border-color:var(--th-acc)}
 .text-link{display:inline-block;color:var(--color-text-secondary);text-decoration:underline;margin-top:var(--space-md)}
 .icon-button{display:inline-grid;min-width:44px;min-height:44px;place-items:center;border:0;background:none;color:inherit;text-decoration:none;padding:0}
@@ -195,6 +196,7 @@ figcaption{font-size:.75rem;color:var(--color-text-secondary);margin-top:var(--s
 .account-feedback,[data-account-saved]{font-weight:500;margin-top:var(--space-xs)}
 .reading-workflow h1,.reading-workflow h2{margin-block:var(--space-sm)}
 .reading-exit{display:inline-block;margin-bottom:var(--space-md)}
+.reading-workflow [data-reading-open]{min-height:44px;background:none;border:0;padding:0;text-align:start}
 .reading-workflow form>div>label{display:block}
 .reading-fields{display:grid;gap:var(--space-sm)}
 .reading-fields label{font-weight:600}
