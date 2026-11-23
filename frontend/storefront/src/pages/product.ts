@@ -1,0 +1,201 @@
+import {request, StorefrontError} from "../api";
+import {setThemeElement} from "../appearance";
+import {context, elementLabel, label, markerLabel, matched, people, personQuery, preparePeople, remember} from "./catalog-context";
+import type {Context, Person, ProductContext} from "./catalog-context";
+
+type ProductDetails = ProductContext & {
+  element: string | null; attributeless: boolean; promotions: {title: string; condition: string | null; ends_at: string | null}[];
+  held: boolean; gifted: boolean; saved: boolean; waitlisted_variants: string[];
+};
+
+const notices: Record<string, string> = {
+  wood:"Wood represents growth, movement and renewal in the five-element tradition.",
+  fire:"Fire represents warmth, activity and expression in the five-element tradition.",
+  earth:"Earth represents steadiness, nourishment and change in the five-element tradition.",
+  metal:"Metal represents clarity, structure and refinement in the five-element tradition.",
+  water:"Water represents depth, flexibility and stillness in the five-element tradition.",
+};
+
+export async function initProduct() {
+  const host = document.querySelector<HTMLElement>("[data-product-detail]");
+  if (!host) return;
+  const support = host.querySelector<HTMLAnchorElement>("[data-support-piece]");
+  if (support && support.dataset.supportPiece) {
+    const url = new URL(support.href);
+    if (url.protocol === "https:" || url.origin === location.origin) {
+      url.searchParams.set("piece", support.dataset.supportPiece);
+      support.href = url.href;
+    }
+  }
+  const gallery = host.querySelector<HTMLElement>("[data-product-gallery]");
+  const imageButtons = [...(gallery?.querySelectorAll<HTMLButtonElement>("[data-photo-button]") ?? [])];
+  const photos = [...(gallery?.querySelectorAll<HTMLElement>("[data-photo]") ?? [])];
+  let photo = 0;
+  function showPhoto(index: number) {
+    photos.forEach((image, position) => {image.hidden = index !== position;});
+  }
+  imageButtons.forEach((button, index) => button.onclick = () => {
+    photo = index;
+    imageButtons.forEach((option, position) => option.setAttribute("aria-pressed", String(position === index)));
+    showPhoto(photo);
+  });
+  const hero = gallery?.querySelector<HTMLElement>("[data-product-hero]");
+  hero?.addEventListener("pointerenter", event => {
+    if (event.pointerType === "mouse" && photo === 0 && photos.length > 1) showPhoto(1);
+  });
+  hero?.addEventListener("pointerleave", () => showPhoto(photo));
+
+  const form = host.querySelector<HTMLFormElement>(".shopify-product-form");
+  const add = form?.querySelector<HTMLButtonElement>("[data-add-piece]");
+  const waitlist = host.querySelector<HTMLButtonElement>("[data-waitlist]")!;
+  const save = host.querySelector<HTMLButtonElement>("[data-favorite]")!;
+  const sku = host.querySelector<HTMLElement>("[data-sku]")!;
+  const price = host.querySelector<HTMLElement>("[data-variant-price]")!;
+  const feedback = host.querySelector<HTMLElement>("[data-product-feedback]")!;
+  const subjectLabel = host.querySelector<HTMLElement>("[data-shopping-subject]")!;
+  const dialog = host.querySelector<HTMLDialogElement>("[data-shopping-people]")!;
+  const chooser = host.querySelector<HTMLButtonElement>("[data-change-subject]")!;
+  const code = host.dataset.productCode ?? "";
+  let detail: ProductDetails | null = null;
+
+  const variant = () => form?.querySelector<HTMLInputElement>("input[name=id]:checked");
+  function showVariant() {
+    const choice = variant();
+    if (!choice) return;
+    price.textContent = choice.dataset.price ?? "";
+    sku.textContent = choice.dataset.sku ?? "";
+    sku.parentElement!.hidden = !sku.textContent;
+    const soldOut = choice.dataset.available !== "true";
+    if (add) {
+      add.disabled = soldOut;
+      add.textContent = soldOut ? "Sold out" : "Add to bag";
+    }
+    waitlist.hidden = !soldOut || !detail;
+    const registered = !!detail?.waitlisted_variants.includes(choice.value);
+    waitlist.disabled = registered;
+    waitlist.textContent = registered ? "On the restock list" : "Notify me when available";
+  }
+  form?.addEventListener("change", showVariant);
+  showVariant();
+  if (!code) return;
+
+  const knownPeople = await people().catch((): Person[] => []);
+  const own = knownPeople.find(person => person.self);
+  const saved = context();
+  const other = saved?.mode === "other" ? knownPeople.find(person => person.id === saved.profile && !person.self) : undefined;
+  let selected: Person | undefined = other ?? own;
+  let current: Context = other
+    ? {mode:"other", profile:other.id, period:saved!.period}
+    : {mode:"self", profile:own?.id, period:saved?.period ?? "current"};
+  const fromUnmatched = location.hash === "#from-other-pieces";
+  let pending: AbortController | undefined;
+
+  function showDetail(result: ProductDetails) {
+    setThemeElement(result.element);
+    const attrs = host!.querySelector<HTMLElement>("[data-piece-attributes]")!;
+    elementLabel(attrs, result.attributes);
+    if (result.attributeless) {
+      attrs.textContent = "Without an element";
+      attrs.hidden = false;
+    }
+    const marker = host!.querySelector<HTMLElement>("[data-piece-marker]")!;
+    marker.textContent = markerLabel(result.recommendation);
+    marker.hidden = !marker.textContent;
+    const owned = host!.querySelector<HTMLElement>("[data-piece-owned]")!;
+    owned.textContent = result.held ? "In your collection" : result.gifted ? "Previously bought for this person" : "";
+    owned.hidden = !owned.textContent;
+    const offers = host!.querySelector<HTMLElement>("[data-piece-promotions]")!;
+    offers.replaceChildren();
+    for (const promotion of result.promotions) {
+      const item = document.createElement("li");
+      const end = promotion.ends_at ? new Date(promotion.ends_at) : null;
+      const expiry = end && Number.isFinite(end.getTime())
+        ? `Through ${new Intl.DateTimeFormat("en", {dateStyle:"medium"}).format(end)}` : "";
+      item.textContent = [promotion.title, promotion.condition, expiry].filter(Boolean).join(" · ");
+      offers.append(item);
+    }
+    offers.hidden = !result.promotions.length;
+    const about = host!.querySelector<HTMLElement>("[data-element-about]")!;
+    const element = result.element;
+    about.hidden = !element || result.attributeless;
+    if (element) {
+      about.querySelector("h2")!.textContent = `About ${label(element)}`;
+      about.querySelector("p")!.textContent = notices[element] ?? "";
+    }
+    save.hidden = false;
+    save.textContent = result.saved ? "Remove from favorites" : "Save to favorites";
+    save.setAttribute("aria-pressed", String(result.saved));
+    showVariant();
+  }
+
+  async function refresh() {
+    pending?.abort();
+    const controller = new AbortController();
+    pending = controller;
+    const query = personQuery(current);
+    if (fromUnmatched) query.set("from_unmatched", "true");
+    subjectLabel.textContent = selected?.self || !selected ? "Shopping for me" : `Shopping for ${selected.name}`;
+    detail = null;
+    save.hidden = true;
+    waitlist.hidden = true;
+    feedback.textContent = "";
+    try {
+      const result = await request<ProductDetails>(`/products/${encodeURIComponent(code)}/context?${query}`, {
+        redirectOnLogin:false, signal:controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      detail = result;
+      showDetail(result);
+      subjectLabel.parentElement!.hidden = false;
+      chooser.hidden = !knownPeople.length;
+    } catch {
+      if (!controller.signal.aborted) host!.querySelector<HTMLElement>("[data-piece-marker]")!.hidden = true;
+    }
+  }
+
+  preparePeople(dialog, knownPeople, person => {
+    selected = person;
+    current = {mode:person.self ? "self" : "other", profile:person.id, period:person.current_available ? "current" : "lifetime"};
+    remember(current);
+    void refresh();
+  }, true);
+  chooser.onclick = () => {
+    dialog.showModal();
+    dialog.addEventListener("close", () => chooser.focus(), {once:true});
+  };
+  save.onclick = async () => {
+    const target = detail;
+    if (!target) return;
+    const query = new URLSearchParams();
+    if (current.mode === "other" && current.profile) query.set("profile_id", current.profile);
+    save.disabled = true;
+    try {
+      const answer = await request<{saved:boolean}>(`/products/${encodeURIComponent(code)}/favorite?${query}`, {
+        method:"PUT", body:{saved:!target.saved},
+      });
+      if (target === detail) {
+        target.saved = answer.saved;
+        showDetail(target);
+      }
+    } catch (error) {feedback.textContent = error instanceof StorefrontError ? error.message : "Unable to update favorites.";}
+    finally {save.disabled = false;}
+  };
+  waitlist.onclick = async () => {
+    const choice = variant();
+    const target = detail;
+    if (!choice || !target) return;
+    waitlist.disabled = true;
+    try {
+      await request(`/products/${encodeURIComponent(code)}/waitlist`, {method:"PUT", body:{variant:choice.value}});
+      target.waitlisted_variants.push(choice.value);
+      feedback.textContent = "You’re on the restock list.";
+    } catch (error) {feedback.textContent = error instanceof StorefrontError ? error.message : "Unable to join the restock list.";}
+    finally {showVariant();}
+  };
+  form?.addEventListener("submit", event => {
+    if (!variant() || variant()?.dataset.available !== "true") event.preventDefault();
+    // Preserve the recipient on this tab to support the Orfate cart handoff.
+    if (matched(current.mode) && selected) remember(current);
+  });
+  await refresh();
+}

@@ -152,7 +152,7 @@ npm run package --prefix frontend/storefront
 - 本地预览监听 `127.0.0.1:4178`，使用真实主题模板和本地示例内容。浏览器测试使用 Chrome。主题包生成于 `frontend/storefront/dist/orfate-theme.zip`，示例内容和预览图留在本机。
 - 主题编辑器可配置公告、导航、页脚、首页轮播及品牌内容。为对应网页分配 `about`、`our-world`、`how-it-works`、`faq` 或 `policy` 模板。正式照片、菜单及政策内容在 Shopify 后台配置。搜索使用 Shopify 的预测搜索和常规搜索。[JSON 模板](https://shopify.dev/docs/storefronts/themes/architecture/templates/json-templates) · [预测搜索](https://shopify.dev/docs/api/ajax/reference/predictive-search)
 - Journal 有标准、图集和访谈三种文章模板。可按需定义文章元字段 `orfate.subtitle`（单行文本）、`orfate.elements`（单行文本列表，值为 Wood、Fire、Earth、Metal 或 Water）和 `orfate.related_products`（商品引用列表）。
-- 配色沿用店铺预览 v2.6，支持设备设置、浅色和深色。未来的商品及合集模块通过 `orfate:theme` 事件应用服务器返回的五行配色。浏览器仅保留外观偏好，登录后偏好同步随 D6 接入。
+- 配色沿用店铺预览 v2.6，支持设备设置、浅色和深色。商品及合集应用服务器返回的五行配色。浏览器保存外观偏好，登录后偏好同步随 D6 接入。
 - Orfate 请求封装见 `frontend/storefront/src/api.ts`。业务调用使用 `/apps/orfate/v1/`，写请求携带幂等键。同一次用户操作重试时复用原键。D2 接入实际顾客登录和签名身份。本地预览通过模拟路由展示，开发店的主题上传、编辑器及实际路由联调仍待验收。[顾客登录](https://shopify.dev/docs/storefronts/themes/sign-in)
 
 ## D2 客户身份与资料
@@ -201,6 +201,22 @@ $env:ORFATE_LOCAL_READING_KEY = python -c "import base64,secrets; print(base64.b
 - 管理工具「系统 → AI 接口与提示词版本」可保存独立版本、启用或回退、查阅调用记录，并对实际生成失败的解读重试一次。变更沿用管理工具的权限、操作原因、两步验证及变更历史。启用新版只影响之后新建的解读，重试沿用原版本。
 - 本地使用确定性的正文样例，API 和 Worker 都设 `ORFATE_LOCAL_AI_ENABLED=true` 并使用同一个 D3 本地密钥。Worker 另设 `ORFATE_WORKER_DATABASE_URL` 和与 API 相同的 Redis 连接。从仓库根运行 `python -m celery -A app.tasks worker --pool=solo --loglevel=INFO`。若要测试消息漏投后的补偿，从另一终端运行 `python -m celery -A app.tasks beat --loglevel=INFO`。生产模型、隐私和留存条款以及正文草稿定稿仍待确认。
 
+## D5 商品列表、详情与搜索
+
+- 迁移 `0014`。服务器按相同符合度分组排列推荐商品，按分区应用价格或销量排序，再筛选。主题按屏幕列数分页，切换档案时折叠其他商品。列表和搜索卡片只显示展示属性和正向推荐标记。搜索保留 Shopify 原生相关度顺序。
+- 商品页使用 Shopify 原生图库数据、变体、价格和加袋表单，并可读取展示属性、促销、收藏和已持有标记。收藏和到货登记写入本地数据库，实际通知随 D31 接入，购物袋中的档案绑定和履约随 E 阶段接入。[Shopify 商品模板](https://shopify.dev/docs/storefronts/themes/architecture/templates/product)
+- 本地沿用 D2–D3 的 API、签名预览和 Redis。先对本地测试库执行 `alembic upgrade head`，再用临时测试库的数据库所有者连接串初始化三件样品。开启 API 开关后启动 API 与主题预览。
+
+```powershell
+$env:ORFATE_PREVIEW_CATALOG_DATABASE_URL = 'postgresql://postgres@127.0.0.1:5432/orfate_preview'
+python tools/seed_catalog_preview.py
+$env:ORFATE_STOREFRONT_CATALOG_ENABLED = 'true'
+python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
+```
+
+- 预览入口为 `http://127.0.0.1:4178/collections/all`、`/products/stone-study` 和 `/search?q=study`。从「Discover my elements」保存一份模拟解读即可体验个性化模式。
+- Shopify 商品编码读取 `orfate.product_code`。四种浏览模式在全部商品集合启用，为指定集合填写 `orfate.category_name` 后按同名品类展示。材质、系列分别来自 `material:`、`series:` 标签。促销读取已启用规则的公开 `product_codes`、`title`、`condition`、`starts_at` 和 `ends_at`。系统推荐目前用有货、上新时间、商品编码兜底。系统告警可提示无效构成或未知排序配置。开发店真实商品资料、促销及客服 URL 在联调时核对。
+
 ## 待处理事项
 
 | 项目 | 当前结果 | 后续处理 |
@@ -208,6 +224,7 @@ $env:ORFATE_LOCAL_READING_KEY = python -c "import base64,secrets; print(base64.b
 | D2 客户身份 | 建档、完善资料及称呼和自定义 ID 的修改已接入本地流程 | 配置 `orfate-dev.myshopify.com` 的 App Proxy，在开启店铺账号接口前核实签名中的 `logged_in_customer_id`。见 [V10 核验步骤](infra/aws/README.md#d2-开发店身份核验v10) |
 | D3 外部接入 | 测算与解读已接入本地流程 | D30 地点与时区、D31 邮件、正式加密密钥和开发店验收 |
 | D4 AI 供应商与正文 | 生成链路及文案管理可用本地样例验收 | 确认真实模型、供应商的数据留存条款、隐私文案和开发店代理转发 |
+| D5 店铺联调 | 列表、详情和搜索已接入本地预览 | 开发店 App Proxy、真实商品资料、原生加袋、客服链接和促销配置联调。到货邮件在 D31 接入，购物袋档案绑定在 E 阶段接入 |
 | 管理工具的后续接入 | 现有库接入了编号检索、联系方式和随机码查验接口、待审批、告警与备份 | 待办、工单提及、任务结果与审批结果通知随业务模块接入。作品和客户数据写入上线时共同验证查找格式 |
 
 ## GitHub 与 AWS

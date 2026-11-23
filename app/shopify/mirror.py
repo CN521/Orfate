@@ -19,7 +19,7 @@ from app.shopify.topics import EMAIL_CONSENT
 
 PRODUCT = """query ProductMirror($id: ID!) {
  shop { currencyCode }
- product(id:$id) { id title handle descriptionHtml status updatedAt
+ product(id:$id) { id title handle descriptionHtml status updatedAt tags
    metafield(namespace:"orfate",key:"product_code") { value } }
 }"""
 VARIANTS = """query VariantMirror($id: ID!,$after: String) {

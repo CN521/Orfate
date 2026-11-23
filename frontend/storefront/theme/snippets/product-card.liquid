@@ -1,4 +1,4 @@
-<article class="product-card">
+<article class="product-card" data-product-code="{{ card_product.metafields.orfate.product_code.value | escape }}">
   <a href="{{ card_product.url }}" class="product-card-link">
     {% if card_product.featured_image != blank %}
       <div class="product-image">{{ card_product.featured_image | image_url: width: 960 | image_tag: loading: 'lazy', widths: '240,360,480,720,960', sizes: '(max-width: 640px) 50vw, (max-width: 1199px) 33vw, 20vw', alt: '' }}</div>
@@ -6,4 +6,6 @@
     <h3>{{ card_product.title | escape }}</h3>
   </a>
   <p class="product-price">{{ card_product.price | money }}{% unless card_product.available %} · Sold out{% endunless %}</p>
+  <div class="piece-attributes" data-piece-attributes hidden></div>
+  <p class="piece-marker" data-piece-marker hidden></p>
 </article>

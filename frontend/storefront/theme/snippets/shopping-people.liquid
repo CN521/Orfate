@@ -1,0 +1,9 @@
+<dialog class="drawer search-drawer" data-shopping-people aria-labelledby="shopping-people-title">
+  <div class="drawer-bar"><h2 id="shopping-people-title" class="t-h2">Who are you shopping for?</h2>
+    <form method="dialog"><button class="icon-button" aria-label="Close people picker">{% render 'icon', name: 'close' %}</button></form>
+  </div>
+  <div class="drawer-content">
+    <div data-people-options class="people-options"></div>
+    <p data-people-empty hidden>No saved readings to choose from. <a href="{{ pages.reading.url | default: '/pages/reading' }}">Create a reading</a>.</p>
+  </div>
+</dialog>

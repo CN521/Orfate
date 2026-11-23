@@ -1,11 +1,71 @@
-<section class="container-page section-space">
+{% assign catalog_category = collection.metafields.orfate.category_name.value %}
+<section class="container-page section-space"
+  {% if collection.handle == 'all' or catalog_category != blank %}
+    data-catalog data-store-root="{{ routes.root_url | escape }}" data-overall="{% if collection.handle == 'all' %}true{% else %}false{% endif %}" data-category="{{ catalog_category | escape }}"
+  {% endif %}>
   <h1 class="t-h1">{{ collection.title | escape }}</h1>
   {% if collection.description != blank %}<div class="prose" data-editorial>{{ collection.description }}</div>{% endif %}
-  {% paginate collection.products by 24 %}
-    {% if collection.products.size > 0 %}<div class="product-grid">
-      {% for item in collection.products %}{% render 'product-card', card_product: item %}{% endfor %}
-    </div>{% else %}<p>No pieces are listed in this collection yet.</p>{% endif %}
-    {% render 'pagination', paginate: paginate %}
-  {% endpaginate %}
+  {% if collection.handle == 'all' or catalog_category != blank %}
+    <div class="catalog-controls" data-catalog-controls hidden>
+      <div class="catalog-actions" role="group" aria-label="Shopping mode">
+        <button type="button" class="btn btn-outline" data-mode="self" aria-pressed="false">For me</button>
+        <button type="button" class="btn btn-outline" data-mode="other" aria-pressed="false" aria-haspopup="dialog">For someone else</button>
+        <button type="button" class="btn btn-outline" data-mode="all_attributed" aria-pressed="false">All five-element pieces</button>
+        <button type="button" class="btn btn-outline" data-mode="all_attributeless" aria-pressed="false">All pieces without an element</button>
+        <a href="{{ pages.reading.url | default: '/pages/reading' }}" data-catalog-reading hidden>Discover my elements</a>
+      </div>
+      <div class="catalog-actions" data-period hidden role="group" aria-label="Reading period">
+        <button type="button" class="btn btn-outline" data-value="current" aria-pressed="false">Current</button>
+        <button type="button" class="btn btn-outline" data-value="lifetime" aria-pressed="false">Lifetime</button>
+        <span data-period-note hidden>Current recommendations aren’t available for this reading.</span>
+      </div>
+      <button type="button" class="btn btn-outline" data-open-dialog="catalog-options" aria-haspopup="dialog">Filters, sort and view</button>
+      <div class="catalog-actions" data-catalog-chips></div>
+    </div>
+    <p class="catalog-status" data-catalog-status role="status"></p>
+    <div data-catalog-results hidden></div>
+    <nav class="catalog-pagination" data-catalog-pages aria-label="Piece pages"></nav>
+    <dialog id="catalog-options" class="drawer search-drawer" data-catalog-options aria-labelledby="catalog-options-title">
+      <div class="drawer-bar"><h2 id="catalog-options-title" class="t-h2">Filters, sort and view</h2>
+        <button type="button" class="icon-button" data-close aria-label="Close filters">{% render 'icon', name: 'close' %}</button>
+      </div>
+      <form class="drawer-content catalog-filters">
+        <fieldset><legend>Sort by</legend><div class="catalog-actions">
+          <button type="button" class="btn btn-outline" data-sort="system" aria-pressed="true">Recommended</button>
+          <button type="button" class="btn btn-outline" data-sort="sales_desc" aria-pressed="false">Best selling</button>
+          <button type="button" class="btn btn-outline" data-price-order aria-pressed="false">Price</button>
+        </div></fieldset>
+        <fieldset><legend>View</legend><div class="catalog-actions">
+          <button type="button" class="btn btn-outline" data-view="grid" aria-pressed="true">Grid</button>
+          <button type="button" class="btn btn-outline" data-view="list" aria-pressed="false">List</button>
+        </div></fieldset>
+        <fieldset><legend>Price range</legend><div class="catalog-actions">
+          <label>Minimum <input type="number" name="price_min" min="0" max="1000000" step="0.01"></label>
+          <label>Maximum <input type="number" name="price_max" min="0" max="1000000" step="0.01"></label>
+        </div></fieldset>
+        <fieldset data-facets="categories" hidden><legend>Category</legend></fieldset>
+        <fieldset data-facets="materials" hidden><legend>Material</legend></fieldset>
+        <fieldset data-facets="series" hidden><legend>Series</legend></fieldset>
+        <fieldset data-elements><legend>Element</legend>
+          {% assign element_filters = 'wood,fire,earth,metal,water' | split: ',' %}
+          {% for element in element_filters %}<label><input type="checkbox" name="attributes" value="{{ element }}"> {{ element | capitalize }}</label>{% endfor %}
+        </fieldset>
+        <fieldset><legend>Availability and offers</legend>
+          <label><input type="checkbox" name="in_stock" value="true"> In stock</label>
+          <label><input type="checkbox" name="on_sale" value="true"> On offer</label>
+        </fieldset>
+        <button type="submit" class="btn">Apply filters</button>
+      </form>
+    </dialog>
+    {% render 'shopping-people' %}
+  {% endif %}
+  <div data-catalog-native>
+    {% paginate collection.products by 24 %}
+      {% if collection.products.size > 0 %}<div class="product-grid">
+        {% for item in collection.products %}{% render 'product-card', card_product: item %}{% endfor %}
+      </div>{% else %}<p>No pieces are listed in this collection yet.</p>{% endif %}
+      {% render 'pagination', paginate: paginate %}
+    {% endpaginate %}
+  </div>
 </section>
 {% schema %}{"name":"Collection"}{% endschema %}

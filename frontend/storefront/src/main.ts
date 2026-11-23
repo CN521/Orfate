@@ -51,7 +51,6 @@ function setupNavigation() {
 initAppearance();
 setupNavigation();
 document.addEventListener("shopify:section:load", setupNavigation);
-// Future reading and listing modules can pass the server-provided dominant element.
 window.addEventListener("orfate:theme", event => {
   if (event instanceof CustomEvent) setThemeElement(event.detail);
 });
@@ -68,8 +67,15 @@ if (document.querySelector("[data-account-details]")) {
 if (document.querySelector("[data-reading-workflow]")) {
   void import("./pages/reading").then(module => module.initReading());
 }
+if (document.querySelector("[data-catalog]")) {
+  void import("./pages/collection").then(module => module.initCollection());
+}
+if (document.querySelector("[data-product-detail]")) {
+  void import("./pages/product").then(module => module.initProduct());
+}
 if (document.querySelector("[data-page-search]")) {
   void import("./pages/search").then(module => module.initSearch());
+  void import("./pages/catalog-search").then(module => module.initCatalogSearch());
 } else {
   const loadSearch = (event: FocusEvent) => {
     if (!(event.target instanceof HTMLElement) || !event.target.closest("[data-search]")) return;

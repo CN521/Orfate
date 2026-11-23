@@ -1,11 +1,87 @@
-<article class="container-page section-space editorial-split">
-  {% if product.featured_image != blank %}
-    <div class="product-image">{{ product.featured_image | image_url: width: 1440 | image_tag: loading: 'eager', widths: '480,750,1080,1440', sizes: '(max-width: 1024px) 100vw, 50vw' }}</div>
+{% assign active_variant = product.selected_or_first_available_variant | default: product.variants.first %}
+<article class="container-page section-space editorial-split product-detail" data-product-detail data-product-code="{{ product.metafields.orfate.product_code.value | escape }}">
+  {% if product.images.size > 0 %}
+    <div data-product-gallery>
+      <div class="product-image" data-product-hero>
+        {% for image in product.images %}
+          <div data-photo {% unless forloop.first %}hidden{% endunless %}>
+            {% assign loading = 'lazy' %}{% if forloop.first %}{% assign loading = 'eager' %}{% endif %}
+            {{ image | image_url: width: 1440 | image_tag: loading: loading, widths: '480,750,1080,1440', sizes: '(max-width: 1024px) 100vw, 50vw' }}
+          </div>
+        {% endfor %}
+      </div>
+      {% if product.images.size > 1 %}
+        <div class="product-thumbnails" role="group" aria-label="Product photos">
+          {% for image in product.images %}
+            <button type="button" data-photo-button aria-label="View photo {{ forloop.index }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">
+              {{ image | image_url: width: 160 | image_tag: loading: 'lazy', alt: '' }}
+            </button>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </div>
   {% endif %}
-  <div><h1 class="t-h1">{{ product.title | escape }}</h1>
-    <p>{{ product.price | money }}{% unless product.available %} · Sold out{% endunless %}</p>
+  <div>
+    <h1 class="t-h1">{{ product.title | escape }}</h1>
+    <div class="piece-attributes" data-piece-attributes hidden></div>
+    <p class="piece-marker" data-piece-marker hidden></p>
+    <p data-piece-owned hidden></p>
+    <ul class="product-promotions" data-piece-promotions hidden></ul>
+    <p class="shopping-subject" hidden><span data-shopping-subject></span> <button type="button" class="text-link" data-change-subject aria-haspopup="dialog" hidden>Change</button></p>
+    {% form 'product', product, class: 'shopify-product-form' %}
+      {% if product.variants.size > 0 %}
+        <fieldset class="variant-options">
+          {% if product.has_only_default_variant %}
+            <legend class="visually-hidden">Variant</legend>
+          {% else %}
+            <legend>Choose an option</legend>
+          {% endif %}
+          {% for variant in product.variants %}
+            <label {% if product.has_only_default_variant %}class="visually-hidden"{% endif %}>
+              <input type="radio" name="id" value="{{ variant.id }}" data-available="{{ variant.available }}"
+                data-price="{{ variant.price | money | escape }}" data-sku="{{ variant.sku | escape }}"
+                {% if variant.id == active_variant.id %}checked{% endif %}>
+              {% if variant.available %}<span>{{ variant.title | escape }}</span>
+              {% else %}<span><s>{{ variant.title | escape }}</s> · Sold out</span>{% endif %}
+            </label>
+          {% endfor %}
+        </fieldset>
+      {% endif %}
+      <p class="product-sku" {% if active_variant.sku == blank %}hidden{% endif %}>SKU <span data-sku>{{ active_variant.sku | escape }}</span></p>
+      <div class="product-buy">
+        <p data-variant-price>{{ active_variant.price | default: product.price | money }}</p>
+        <button type="submit" class="btn" data-add-piece {% unless active_variant.available %}disabled{% endunless %}>
+          {% if active_variant.available %}Add to bag{% else %}Sold out{% endif %}
+        </button>
+      </div>
+    {% endform %}
+    <div class="catalog-actions product-actions">
+      <button type="button" class="btn btn-outline" data-favorite aria-pressed="false" hidden>Save to favorites</button>
+      <button type="button" class="btn btn-outline" data-waitlist hidden>Notify me when available</button>
+      {% if section.settings.support_url != blank %}
+        <a class="text-link" href="{{ section.settings.support_url | escape }}" data-support-piece="{{ product.handle | escape }}" target="_blank" rel="noopener noreferrer">Ask about this piece</a>
+      {% endif %}
+    </div>
+    <p data-product-feedback role="status"></p>
     <div class="prose" data-editorial>{{ product.description }}</div>
+    {% if product.metafields.orfate.specifications.value != blank %}
+      <section class="product-info"><h2 class="t-h3">Specifications</h2>{{ product.metafields.orfate.specifications | metafield_tag }}</section>
+    {% endif %}
+    {% if product.metafields.orfate.size_guide.value != blank %}
+      <details class="product-info"><summary>Size guide</summary>{{ product.metafields.orfate.size_guide | metafield_tag }}</details>
+    {% endif %}
+    {% if product.metafields.orfate.care.value != blank %}
+      <details class="product-info"><summary>Care</summary>{{ product.metafields.orfate.care | metafield_tag }}</details>
+    {% endif %}
+    <section class="product-info" data-element-about hidden><h2 class="t-h3"></h2><p></p></section>
     {% for block in section.blocks %}{% render block %}{% endfor %}
   </div>
+  {% render 'shopping-people' %}
 </article>
-{% schema %}{"name":"Product","blocks":[{"type":"@app"}]}{% endschema %}
+{% schema %}
+{
+  "name": "Product",
+  "settings": [{"type":"url","id":"support_url","label":"Product support URL"}],
+  "blocks": [{"type":"@app"}]
+}
+{% endschema %}

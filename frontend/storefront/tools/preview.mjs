@@ -35,20 +35,32 @@ const aboutLinks = [link("About Orfate", "/pages/about"), link("How it works", "
 const helpLinks = [link("Frequently asked questions", "/pages/faq"), link("Store policy", "/pages/policy")];
 const routes = {
   root_url: "/", all_products_collection_url: "/collections/all", search_url: "/search",
-  predictive_search_url: "/search/suggest", cart_url: "/cart", account_url: "/account",
+  predictive_search_url: "/search/suggest", cart_url: "/cart", cart_add_url: "/cart/add", account_url: "/account",
   storefront_login_url: "/customer_authentication/login?return_to=%2F",
 };
 const picture = {url:"/preview/hero.webp"};
 const hasPicture = existsSync(new URL("../preview/hero.webp", import.meta.url));
-const piece = {title:"Stone Study",url:"/products/stone-study",price:8800,available:true,
-  description:"<p>A sample listing for the theme preview.</p>",object_type:"product",
-  ...(hasPicture ? {featured_image:picture} : {})};
+const pieces = [
+  {title:"Stone Study", handle:"stone-study", code:"DEMO-STONE", base:100, price:8800},
+  {title:"Ember Study", handle:"ember-study", code:"DEMO-EMBER", base:200, price:9600},
+  {title:"Ribbon Wrap", handle:"ribbon-wrap", code:"DEMO-RIBBON", base:300, price:2400},
+].map(({title,handle,code,base,price}) => {
+  const variants = [
+    {id:base + 1, title:"Small", price, sku:`${code}-1`, available:true},
+    {id:base + 2, title:"Large", price:price + 400, sku:`${code}-2`, available:false},
+  ];
+  return {title,handle,url:`/products/${handle}`,price,available:true,
+    metafields:{orfate:{product_code:{value:code}}}, variants, selected_or_first_available_variant:variants[0],
+    description:"<p>A sample listing for the theme preview.</p>",object_type:"product",
+    ...(hasPicture ? {featured_image:picture,images:[picture]} : {})};
+});
 const story = {title:"Notes on stone",url:"/blogs/journal/notes-on-stone",published_at:"2026-01-10",
   excerpt_or_content:"A closer look at the surfaces, shapes and colors of natural stone.",object_type:"article",
   content:'<p style="color:red;font:200 4rem serif"><font color="red">Natural stone carries its own variation.</font></p><h2>Texture and light</h2><p>Light changes the way a polished surface reads.</p>',
   ...(hasPicture ? {image:picture} : {}), metafields:{orfate:{subtitle:{value:"Texture, light and quiet color"},elements:{value:["Earth","Metal"]}}}};
 const faq = {title:"Frequently asked questions",url:"/pages/faq",object_type:"page",content:""};
 const allPages = {
+  "/pages/reading":{title:"Discover my elements",url:"/pages/reading"},
   "/pages/about":{title:"About Orfate",content:"<p>Orfate explores jewelry through the traditional language of the five elements.</p>"},
   "/pages/our-world":{title:"Our world",content:"<p>Explore the materials and ideas behind Orfate.</p>"},
   "/pages/how-it-works":{title:"How it works",content:"<p>Wood, fire, earth, metal and water provide a vocabulary for color and material.</p>"},
@@ -56,7 +68,8 @@ const allPages = {
   "/pages/faq":faq,
 };
 const templates = {
-  "/":"index", "/search":"search", "/collections/all":"collection", "/products/stone-study":"product",
+  "/":"index", "/search":"search", "/collections/all":"collection",
+  ...Object.fromEntries(pieces.map(item => [item.url,"product"])),
   "/blogs/journal":"blog", "/blogs/journal/notes-on-stone":"article", "/blogs/journal/gallery":"article.gallery",
   "/blogs/journal/interview":"article.interview", "/cart":"cart", "/pages/about":"page.about",
   "/pages/our-world":"page.our-world", "/pages/how-it-works":"page.how-it-works", "/pages/policy":"page.policy", "/pages/faq":"page.faq",
@@ -95,6 +108,8 @@ async function renderSections(config, context, templateName) {
     }
     const text = read(`sections/${schema.type}.liquid`)
       .replace(/\{%\s*schema\s*%\}[\s\S]*?\{%\s*endschema\s*%\}/g, "")
+      .replace(/\{%\s*form\s+'product'[^%]+%\}([\s\S]*?)\{%\s*endform\s*%\}/g,
+        '<form action="{{ routes.cart_add_url }}" method="post" class="shopify-product-form">$1</form>')
       .replace(/\{%\s*(?:paginate\s+[^%]+|endpaginate)\s*%\}/g, "");
     result.push(await liquid.parseAndRender(text, {...context,
       section:{id,index:position + 1,settings:settingsFor(schema.type,schema.settings ?? {},templateName),blocks}}));
@@ -102,17 +117,17 @@ async function renderSections(config, context, templateName) {
   return result.join("\n");
 }
 
-const suggestions = q => [piece,story,faq].filter(item => item.title.toLowerCase().includes(q.toLowerCase()));
+const suggestions = q => [...pieces,story,faq].filter(item => item.title.toLowerCase().includes(q.toLowerCase()));
 export async function renderPage(url) {
   const name = templates[url.pathname] ?? "404";
   const q = url.searchParams.get("q") ?? "";
   const matches = suggestions(q);
   const page = allPages[url.pathname] ?? {};
   const context = {
-    routes, page, product:piece, collection:{title:"All pieces",products:[piece]},
+    routes, page, product:pieces.find(item => item.url === url.pathname), collection:{handle:"all",title:"All pieces",products:pieces},
     article:story, blog:{title:"Journal",articles:[story]},
     shop:{name:"Orfate",customer_accounts_enabled:true,policies:[{url:"/pages/policy",title:"Store policy"}]},
-    pages:{"how-it-works":{url:"/pages/how-it-works"},faq},
+    pages:{"how-it-works":{url:"/pages/how-it-works"},reading:allPages["/pages/reading"],faq},
     request:{locale:{iso_code:"en"},page_type:typeByTemplate[name] ?? name.split(".")[0]},
     template:{suffix:name.split(".")[1]}, search:{performed:url.searchParams.has("q"),terms:q,results:matches,results_count:matches.length},
     cart:{item_count:0,items:[]}, canonical_url:url.href, page_title:page.title ?? (name === "index" ? "Orfate" : name.split(".")[0]),
@@ -133,7 +148,7 @@ async function previewProxy(req, res, url) {
     res.end(JSON.stringify({error:{code:"service_paused"}}));
     return;
   }
-  if (!["GET", "PATCH", "POST"].includes(req.method)) {
+  if (!["GET", "PATCH", "POST", "PUT"].includes(req.method)) {
     res.statusCode = 405;
     res.end();
     return;
@@ -143,11 +158,16 @@ async function previewProxy(req, res, url) {
     path_prefix:"/apps/orfate", shop:"orfate-preview.myshopify.com",
     timestamp:String(Math.floor(Date.now() / 1000)),
   });
-  for (const name of ["q", "country", "parent", "after", "generation"]) {
-    if (url.searchParams.has(name)) fields.set(name, url.searchParams.get(name));
+  const allowed = new Set([
+    "q", "country", "parent", "after", "generation", "mode", "profile_id", "reading_id", "period",
+    "sort", "category", "categories", "materials", "series", "attributes", "price_min", "price_max",
+    "in_stock", "on_sale", "from_unmatched",
+  ]);
+  for (const [name, value] of url.searchParams) {
+    if (allowed.has(name)) fields.append(name, value);
   }
   fields.sort();
-  const message = [...fields].map(([key, value]) => `${key}=${value}`).join("");
+  const message = [...new Set(fields.keys())].map(key => `${key}=${fields.getAll(key).join(",")}`).join("");
   fields.set("signature", createHmac("sha256", secret).update(message).digest("hex"));
   const headers = {Accept:"application/json"};
   const key = req.headers["idempotency-key"];
@@ -176,7 +196,8 @@ export function startPreview(port = Number(process.env.PORT ?? 4178)) {
   return createServer(async (req,res) => {
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
     try {
-      if (/^\/apps\/orfate\/v1\/(?:me|places|reading-relationships|readings(?:\/[A-Za-z0-9-]+(?:\/text)?)?|profiles\/[A-Za-z0-9_-]+\/recalc)$/.test(url.pathname)) {
+      const localProxy = /^\/apps\/orfate\/v1\/(?:me|places|reading-relationships|readings(?:\/[A-Za-z0-9-]+(?:\/text)?)?|profiles\/[A-Za-z0-9_-]+\/recalc|listing(?:\/people)?|products\/(?:cards|context|[A-Za-z0-9_-]+\/(?:context|favorite|waitlist)))$/;
+      if (localProxy.test(url.pathname)) {
         await previewProxy(req, res, url);
         return;
       }

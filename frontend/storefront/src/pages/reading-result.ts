@@ -1,3 +1,7 @@
+import {request} from "../api";
+import {batch, remember} from "./catalog-context";
+import type {Card, Listing} from "./catalog-context";
+
 const elements = ["wood", "fire", "earth", "metal", "water"] as const;
 type ElementName = typeof elements[number];
 type Vector = Record<ElementName, number>;
@@ -150,6 +154,47 @@ export function renderReading(host: HTMLElement, result: ReadingResult, catalog:
   const browse = append(products, "a", "Browse all pieces");
   browse.href = catalog;
   if (data.no_recommendation) append(products, "p", "You can browse freely while your birth time is uncertain.");
+  else if (result.profile_id) {
+    const recommended = append(products, "p");
+    const link = append(recommended, "a", "See pieces in this reading");
+    link.href = catalog;
+    link.addEventListener("click", () => remember({
+      mode:"other", profile:result.profile_id, period:data.current_demand ? "current" : "lifetime",
+    }));
+  } else if (result.guest_code) {
+    const button = append(products, "button", "See pieces in this reading");
+    button.className = "btn btn-outline";
+    const selection = append(products, "div");
+    selection.setAttribute("aria-live", "polite");
+    const code = result.guest_code;
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      selection.textContent = "Finding pieces…";
+      try {
+        const query = new URLSearchParams({mode:"self", reading_id:result.reading_id,
+          period:data.current_demand ? "current" : "lifetime"});
+        const listing = await request<Listing>(`/listing?${query}`, {guestCode:code, redirectOnLogin:false});
+        const items = (listing.sections.recommended ?? []).slice(0, 6);
+        const cards = await batch<{cards: Record<string, Card>}>("/products/cards", items.map(item => item.code));
+        const entries = new Map(cards.flatMap(entry => Object.entries(entry.cards)));
+        selection.textContent = "";
+        if (!entries.size) {
+          selection.textContent = "No pieces are currently listed for this reading.";
+          return;
+        }
+        const list = append(selection, "ul");
+        const root = new URL(catalog, location.origin).pathname.split("/collections/")[0];
+        for (const item of items) {
+          const card = entries.get(item.code);
+          if (!card) continue;
+          const link = append(append(list, "li"), "a", card.title);
+          link.href = `${root}/products/${encodeURIComponent(card.handle)}`;
+        }
+      } catch {
+        selection.textContent = "Recommendations are temporarily unavailable.";
+      } finally {button.disabled = false;}
+    });
+  }
 
   const save = section("Save your reading");
   if (result.guest_code) {

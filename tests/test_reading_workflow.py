@@ -10,6 +10,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from psycopg.conninfo import conninfo_to_dict
+from psycopg.types.json import Jsonb
 
 from app.reading_ai import workflow as interpretation
 from app.storefront import app
@@ -319,6 +320,7 @@ def test_interpretation_stream_is_durable_and_private(readings, database, monkey
 
     assert interpretation.run_one(provider_factory=lambda _: Provider())
     assert not interpretation.run_one()
+
     assert readings(path, code=guest, after=2, generation=1).json()["text"] == "B"
     assert readings(path, code=guest).json()["text"] == "A" + chr(128512) + "B"
     with psycopg.connect(database, user="role_worker") as connection:
@@ -353,3 +355,146 @@ def test_interpretation_timeout_replaces_partial_copy(readings, database, monkey
         ).fetchone()
     assert outcome == "timeout"
     assert not interpretation.run_one()
+
+
+def test_catalog_signed_routes_and_private_projection(readings, database, monkeypatch):
+    monkeypatch.setenv("ORFATE_STOREFRONT_CATALOG_ENABLED", "true")
+    customer = onboard(readings)
+    friend = readings(
+        "/readings",
+        values={"birth": BIRTH, "subject": "other", "name": "Sam", "authorized": True},
+        customer=customer,
+    ).json()
+    profile = friend["profile_id"]
+    private_code = f"CAT-{uuid4().hex[:8]}"
+    tag = f"Series-{uuid4().hex[:8]}"
+    visible, neutral, hidden = (
+        f"{private_code}-{suffix}" for suffix in ("A", "N", "H")
+    )
+    vector = {
+        item: 100 if tier == "yong" else 0
+        for item, tier in friend["reading"]["judgement"]["tiers_display"].items()
+    }
+    amounts = tuple(vector[k] for k in ("wood", "fire", "earth", "metal", "water"))
+    variant = str(uuid4().int)[:18]
+    with psycopg.connect(database, user="postgres") as db:
+        category = db.execute(
+            "INSERT INTO categories(name) VALUES (%s) RETURNING id", (tag,)
+        ).fetchone()[0]
+        for code, blank, status in [
+            (visible, False, "ACTIVE"),
+            (neutral, True, "ACTIVE"),
+            (hidden, False, "DRAFT"),
+        ]:
+            gid = "gid://shopify/Product/" + code
+            product = db.execute(
+                """
+                INSERT INTO products (product_code,shopify_product_id,category_id,attributeless,published)
+                VALUES (%s,%s,%s,%s,true) RETURNING id
+                """,
+                (code, gid, category, blank),
+            ).fetchone()[0]
+            db.execute(
+                "INSERT INTO shopify_mirror_products(shopify_id,payload,fetched_at) VALUES (%s,%s,now())",
+                (
+                    gid,
+                    Jsonb(
+                        {
+                            "status": status,
+                            "title": "Stone",
+                            "handle": code.lower(),
+                            "tags": ["material:Copper", "series:" + tag],
+                        }
+                    ),
+                ),
+            )
+            if code == visible:
+                comp = db.execute(
+                    """
+                    INSERT INTO product_compositions (product_id,wood,fire,earth,metal,water,structure,code_version,computed_at)
+                    VALUES (%s,%s,%s,%s,%s,%s,'{}','fixture',now()) RETURNING id
+                    """,
+                    (product, *amounts),
+                ).fetchone()[0]
+                db.execute(
+                    "UPDATE products SET composition_id=%s WHERE id=%s", (comp, product)
+                )
+                db.execute(
+                    """
+                    INSERT INTO variants (sku,product_id,shopify_variant_id,price_minor,currency,available_quantity)
+                    VALUES (%s,%s,%s,8800,'USD',0)
+                    """,
+                    (code, product, f"gid://shopify/ProductVariant/{variant}"),
+                )
+        db.execute(
+            """
+            INSERT INTO promo_rules (rule_config,public_settings,status,built_in)
+            VALUES ('{"internal":123}',%s,'active',false)
+            """,
+            (
+                Jsonb(
+                    {
+                        "product_codes": [visible],
+                        "title": "Early access",
+                        "condition": "Online only",
+                    }
+                ),
+            ),
+        )
+
+    lookup = {"mode": "other", "profile_id": profile, "category": tag}
+    denied = readings("/listing", customer=str(uuid4().int), **lookup)
+    assert denied.status_code == 404, denied.json()
+    result = readings("/listing", customer=customer, **lookup)
+    assert result.status_code == 200, result.json()
+    sections = result.json()["sections"]
+    assert [item["code"] for item in sections["recommended"]] == [visible]
+    assert [item["code"] for item in sections["attributeless"]] == [neutral]
+    assert set(sections["recommended"][0]) == {"code", "attributes", "recommendation"}
+    assert "fit" not in result.text and "composition" not in result.text
+    assert "Copper" in result.json()["filters"]["materials"]
+    filtered = readings("/listing", customer=customer, in_stock="true", **lookup)
+    assert filtered.json()["sections"] == {
+        "recommended": [],
+        "attributeless": [],
+        "unmatched": [],
+    }
+    for route in ("cards", "context"):
+        result = readings(
+            f"/products/{route}", values={"codes": [visible, hidden]}, customer=customer
+        )
+        assert result.status_code == 200, result.json()
+        assert set(next(iter(result.json().values()))) == {visible}
+    assert (
+        readings("/products/context", values={"codes": [visible] * 61}).status_code
+        == 422
+    )
+    path = f"/products/{visible}"
+    choice = {"customer": customer, "profile_id": profile}
+    result = readings(f"{path}/context", mode="other", from_unmatched="true", **choice)
+    assert result.status_code == 200, result.json()
+    assert result.json()["recommendation"] == []
+    assert result.json()["promotions"] == [
+        {"title": "Early access", "condition": "Online only", "ends_at": None}
+    ]
+    assert (
+        readings(
+            f"{path}/favorite", method="PUT", values={"saved": True}, **choice
+        ).status_code
+        == 200
+    )
+    assert readings(f"{path}/context", mode="other", **choice).json()["saved"] is True
+    assert readings(f"{path}/context", customer=customer).json()["saved"] is False
+    for _ in range(2):
+        assert (
+            readings(
+                f"{path}/waitlist",
+                method="PUT",
+                values={"variant": variant},
+                customer=customer,
+            ).status_code
+            == 200
+        )
+    assert readings(f"{path}/context", customer=customer).json()[
+        "waitlisted_variants"
+    ] == [variant]

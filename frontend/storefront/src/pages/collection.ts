@@ -1,0 +1,341 @@
+import {request, StorefrontError} from "../api";
+import {setThemeElement} from "../appearance";
+import {
+  attachEntry, batch, context, elementLabel, label, markerLabel, matched, money, people,
+  personQuery, preparePeople, remember,
+} from "./catalog-context";
+import type {Card, CatalogItem, Context, Listing, Mode, Person} from "./catalog-context";
+import {paginate, pageShape} from "./catalog-pages";
+import type {Block} from "./catalog-pages";
+
+type Order = "system" | "price_asc" | "price_desc" | "sales_desc";
+const orderLabels: Record<Order, string> = {
+  system:"Price", price_asc:"Price ↑", price_desc:"Price ↓", sales_desc:"Price",
+};
+const priceOrder: Record<Order, Order> = {
+  system:"price_asc", price_asc:"price_desc", price_desc:"system", sales_desc:"price_asc",
+};
+
+function choice(group: HTMLElement, name: string, value: string) {
+  const wrapper = document.createElement("label");
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.name = name;
+  input.value = value;
+  wrapper.append(input, document.createTextNode(label(value)));
+  group.append(wrapper);
+}
+
+function productCard(item: CatalogItem, details: Card, unmatched: boolean, listingRoot: string) {
+  const article = document.createElement("article");
+  article.className = "product-card";
+  article.dataset.productCode = item.code;
+  const link = document.createElement("a");
+  link.href = `${listingRoot}products/${encodeURIComponent(details.handle)}`;
+  link.className = "product-card-link";
+  attachEntry(link, item.code, unmatched);
+  if (details.images.length) {
+    const frame = document.createElement("div");
+    frame.className = "product-image catalog-card-image";
+    for (const source of details.images) {
+      const image = document.createElement("img");
+      image.src = source;
+      image.loading = "lazy";
+      image.alt = "";
+      frame.append(image);
+    }
+    link.append(frame);
+  }
+  const title = document.createElement("h3");
+  title.textContent = details.title;
+  link.append(title);
+  const price = document.createElement("p");
+  price.className = "product-price";
+  price.textContent = [money(details.price_minor, details.currency), details.in_stock ? "" : "Sold out"].filter(Boolean).join(" · ");
+  const attrs = document.createElement("div");
+  attrs.className = "piece-attributes";
+  elementLabel(attrs, item.attributes);
+  const marker = document.createElement("p");
+  marker.className = "piece-marker";
+  marker.textContent = markerLabel(item.recommendation);
+  marker.hidden = !marker.textContent;
+  article.append(link, price, attrs, marker);
+  return article;
+}
+
+const blocksFor = (result: Listing, expanded: boolean): Block[] => {
+  if (result.sections.pieces) return [{key:"pieces", items:result.sections.pieces}];
+  const blocks: Block[] = [
+    {key:"recommended", items:result.sections.recommended ?? []},
+    {key:"attributeless", title:"Pieces without an element", items:result.sections.attributeless ?? []},
+  ];
+  if (result.sections.unmatched?.length) {
+    blocks.push({key:"unmatched", disclosure:true, items:expanded ? result.sections.unmatched : []});
+  }
+  return blocks;
+};
+
+export async function initCollection() {
+  const section = document.querySelector<HTMLElement>("[data-catalog]");
+  if (!section) return;
+  const host = section;
+  const controls = host.querySelector<HTMLElement>("[data-catalog-controls]")!;
+  const output = host.querySelector<HTMLElement>("[data-catalog-results]")!;
+  const fallback = host.querySelector<HTMLElement>("[data-catalog-native]")!;
+  const status = host.querySelector<HTMLElement>("[data-catalog-status]")!;
+  const chips = host.querySelector<HTMLElement>("[data-catalog-chips]")!;
+  const pageNav = host.querySelector<HTMLElement>("[data-catalog-pages]")!;
+  const period = host.querySelector<HTMLElement>("[data-period]")!;
+  const drawer = host.querySelector<HTMLDialogElement>("[data-catalog-options]")!;
+  const peopleDialog = host.querySelector<HTMLDialogElement>("[data-shopping-people]")!;
+  const form = drawer.querySelector<HTMLFormElement>(".catalog-filters")!;
+  drawer.querySelector<HTMLButtonElement>("[data-close]")!.onclick = () => drawer.close();
+  const price = form.querySelector<HTMLButtonElement>("[data-price-order]")!;
+  const root = host.dataset.storeRoot ?? "/";
+  const orderButtons = [...form.querySelectorAll<HTMLButtonElement>("[data-sort]")];
+  const groups = [...form.querySelectorAll<HTMLElement>("[data-facets]")];
+  const modeButtons = [...controls.querySelectorAll<HTMLButtonElement>("[data-mode]")];
+  const periodButtons = [...period.querySelectorAll<HTMLButtonElement>("[data-value]")];
+  const knownPeople = await people().catch((): Person[] => []);
+  const self = knownPeople.find(person => person.self);
+  const saved = context();
+  const pending = saved?.profile ? knownPeople.find(person => person.id === saved.profile) : null;
+  let current: Context = pending
+    ? {...saved!, mode:pending.self ? "self" : "other"}
+    : saved && (saved.mode === "all_attributed" || saved.mode === "all_attributeless")
+      ? saved : {mode:self ? "self" : "all_attributed", period:self?.current_available ? "current" : "lifetime"};
+  let result: Listing | null = null;
+  let page = 0;
+  let expanded = false;
+  let list = false;
+  let sort: Order = "system";
+  let listingRequest: AbortController | undefined;
+  let cardRequest: AbortController | undefined;
+  const cardCache = new Map<string, Card>();
+  let activeFilters = new URLSearchParams();
+  let facetKey = "";
+
+  function goToTop() {
+    controls.scrollIntoView({block:"start"});
+    controls.querySelector<HTMLButtonElement>(`[data-mode="${current.mode}"]`)?.focus({preventScroll:true});
+  }
+
+  async function render(focus = false) {
+    if (!result) return;
+    cardRequest?.abort();
+    const controller = new AbortController();
+    cardRequest = controller;
+    const {columns, rows} = pageShape(window.innerWidth, list);
+    const pages = paginate(blocksFor(result, expanded), columns, rows);
+    page = Math.min(page, pages.length - 1);
+    const parts = pages[page] ?? [];
+    const codes = parts.flatMap(part => part.items.map(item => item.code)).filter(code => !cardCache.has(code));
+    try {
+      const result = await batch<{cards: Record<string, Card>}>("/products/cards", codes, controller.signal);
+      if (controller.signal.aborted) return;
+      for (const entry of result) for (const [code, card] of Object.entries(entry.cards)) cardCache.set(code, card);
+    } catch {
+      if (!controller.signal.aborted) status.textContent = "Some pieces are temporarily unavailable.";
+      return;
+    }
+    const content = document.createDocumentFragment();
+    for (const part of parts) {
+      if (part.title) {
+        const heading = document.createElement("h2");
+        heading.className = "catalog-divider";
+        heading.textContent = part.title;
+        content.append(heading);
+      }
+      if (part.disclosure) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "catalog-divider text-link";
+        button.setAttribute("aria-expanded", String(expanded));
+        button.textContent = expanded ? "Hide other pieces" : "Browse other pieces";
+        button.onclick = () => {
+          expanded = !expanded;
+          void render().then(() => output.querySelector<HTMLElement>("[aria-expanded]")?.focus());
+        };
+        content.append(button);
+      }
+      if (!part.items.length) continue;
+      const grid = document.createElement("div");
+      grid.className = list ? "catalog-list" : "product-grid";
+      for (const item of part.items) {
+        const detail = cardCache.get(item.code);
+        if (detail) grid.append(productCard(item, detail, part.key === "unmatched", root));
+      }
+      content.append(grid);
+    }
+    output.replaceChildren(content);
+    pageNav.replaceChildren();
+    if (pages.length > 1) {
+      const move = (text: string, offset: number, disabled: boolean) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "btn btn-outline";
+        button.disabled = disabled;
+        button.textContent = text;
+        button.onclick = () => {page += offset; void render(true);};
+        pageNav.append(button);
+      };
+      move("Previous", -1, page === 0);
+      const count = document.createElement("span");
+      count.textContent = `Page ${page + 1} of ${pages.length}`;
+      pageNav.append(count);
+      move("Next", 1, page === pages.length - 1);
+    }
+    if (focus) goToTop();
+  }
+
+  function syncFacets(facets: Listing["filters"]) {
+    const available = JSON.stringify(facets);
+    if (facetKey !== available) {
+      for (const group of groups) {
+        const key = group.dataset.facets as keyof Listing["filters"];
+        const legend = group.querySelector("legend")!;
+        group.replaceChildren(legend);
+        for (const value of facets[key]) choice(group, key, value);
+        group.hidden = !facets[key].length || (key === "categories" && host.dataset.overall !== "true");
+      }
+      facetKey = available;
+    }
+    form.querySelector<HTMLElement>("[data-elements]")!.hidden = current.mode === "all_attributeless";
+    if (!drawer.open) {
+      for (const input of form.querySelectorAll<HTMLInputElement>("input")) {
+        if (input.type === "checkbox") input.checked = activeFilters.getAll(input.name).includes(input.value);
+        else if (input.name) input.value = activeFilters.has(input.name) ? String(Number(activeFilters.get(input.name)) / 100) : "";
+      }
+    }
+    chips.replaceChildren();
+    for (const [key, value] of activeFilters) {
+      const chip = document.createElement("button");
+      chip.className = "btn btn-outline";
+      chip.type = "button";
+      const descriptions: Record<string, string> = {
+        price_min:`From ${Number(value) / 100}`, price_max:`Up to ${Number(value) / 100}`,
+        in_stock:"In stock", on_sale:"On offer",
+      };
+      const title = descriptions[key] ?? label(value);
+      chip.textContent = `${title} ×`;
+      chip.setAttribute("aria-label", `Remove ${title} filter`);
+      chip.onclick = () => {activeFilters.delete(key, value); void refresh();};
+      chips.append(chip);
+    }
+    if (activeFilters.size) {
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "text-link";
+      clear.textContent = "Clear all";
+      clear.onclick = () => {activeFilters = new URLSearchParams(); void refresh();};
+      chips.append(clear);
+    }
+  }
+
+  async function refresh() {
+    listingRequest?.abort();
+    cardRequest?.abort();
+    const controller = new AbortController();
+    listingRequest = controller;
+    page = 0;
+    status.textContent = "Loading pieces…";
+    const query = personQuery(current);
+    query.set("sort", sort);
+    if (host.dataset.category) query.set("category", host.dataset.category);
+    for (const [key, value] of activeFilters) query.append(key, value);
+    try {
+      const reply = await request<Listing>(`/listing?${query}`, {redirectOnLogin:false, signal:controller.signal});
+      if (controller.signal.aborted) return;
+      result = reply;
+      current.period = reply.period;
+      remember(current);
+      controls.hidden = false;
+      fallback.hidden = true;
+      output.hidden = false;
+      status.textContent = reply.no_recommendation
+        ? "This birth-time range is too broad for reliable recommendations. You can still explore pieces without an element."
+        : matched(current.mode) && !reply.reading_available
+          ? "Create a reading to see pieces for you."
+          : Object.values(reply.sections).some(items => items.length) ? "" : "No pieces match these filters.";
+      const readingLink = controls.querySelector<HTMLElement>("[data-catalog-reading]");
+      if (readingLink) readingLink.hidden = !matched(current.mode) || reply.reading_available;
+      for (const button of modeButtons) button.setAttribute("aria-pressed", String(button.dataset.mode === current.mode));
+      period.hidden = !matched(current.mode) || !reply.reading_available;
+      for (const button of periodButtons) {
+        button.disabled = button.dataset.value === "current" && !reply.current_available;
+        button.setAttribute("aria-pressed", String(button.dataset.value === current.period));
+      }
+      period.querySelector<HTMLElement>("[data-period-note]")!.hidden = reply.current_available;
+      price.textContent = orderLabels[sort];
+      price.setAttribute("aria-pressed", String(sort.startsWith("price")));
+      for (const button of orderButtons) button.setAttribute("aria-pressed", String(button.dataset.sort === sort));
+      syncFacets(reply.filters);
+      setThemeElement(reply.element);
+      await render();
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      status.textContent = result
+        ? error instanceof StorefrontError ? error.message : "Pieces are temporarily unavailable."
+        : "";
+    }
+  }
+
+  function changeMode(mode: Mode, person?: Person) {
+    if (mode === current.mode && person?.id === current.profile) return;
+    expanded = false;
+    current = {mode, profile:person?.id, period:person?.current_available ? "current" : "lifetime"};
+    if (mode === "all_attributeless") activeFilters.delete("attributes");
+    void refresh();
+  }
+
+  preparePeople(peopleDialog, knownPeople, person => changeMode("other", person), false);
+  for (const button of modeButtons) button.onclick = () => {
+    const mode = button.dataset.mode as Mode;
+    if (mode === "other") peopleDialog.showModal();
+    else changeMode(mode, mode === "self" ? self : undefined);
+  };
+  for (const button of periodButtons) button.onclick = () => {
+    current.period = button.dataset.value === "current" ? "current" : "lifetime";
+    void refresh();
+  };
+  for (const button of orderButtons) button.onclick = () => {
+    sort = button.dataset.sort === "sales_desc" ? "sales_desc" : "system";
+    void refresh();
+  };
+  price.onclick = () => {sort = priceOrder[sort]; void refresh();};
+  form.querySelectorAll<HTMLButtonElement>("[data-view]").forEach(button => {
+    button.onclick = () => {
+      list = button.dataset.view === "list";
+      form.querySelectorAll<HTMLButtonElement>("[data-view]").forEach(option => option.setAttribute("aria-pressed", String(option === button)));
+      page = 0;
+      void render();
+    };
+  });
+  form.onsubmit = event => {
+    event.preventDefault();
+    const values = new FormData(form);
+    const min = form.elements.namedItem("price_min") as HTMLInputElement;
+    const max = form.elements.namedItem("price_max") as HTMLInputElement;
+    max.setCustomValidity(min.value && max.value && Number(min.value) > Number(max.value) ? "Enter a maximum at least as large as the minimum." : "");
+    if (!form.reportValidity()) return;
+    const updated = new URLSearchParams();
+    for (const [key, raw] of values) {
+      if (typeof raw === "string" && raw.trim()) {
+        updated.append(key, key.startsWith("price_") ? String(Math.round(Number(raw) * 100)) : raw);
+      }
+    }
+    activeFilters = updated;
+    if (drawer.open) drawer.close();
+    void refresh();
+  };
+  drawer.addEventListener("close", () => {
+    if (result) syncFacets(result.filters);
+  });
+  for (const field of form.querySelectorAll("input[type=number]")) field.addEventListener("input", () => {
+    (form.elements.namedItem("price_max") as HTMLInputElement).setCustomValidity("");
+  });
+  for (const width of [640, 899, 1199]) {
+    matchMedia(`(max-width: ${width}px)`).addEventListener("change", () => {page = 0; void render();});
+  }
+  await refresh();
+}
