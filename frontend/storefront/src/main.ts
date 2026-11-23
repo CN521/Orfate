@@ -95,6 +95,9 @@ if (document.querySelector("[data-orders],[data-order-lookup]")) {
 if (document.querySelector("[data-aftersales-content]")) {
   void import("./pages/aftersales").then(module => module.initAfterSales());
 }
+if (document.querySelector("[data-email-preferences]")) {
+  void import("./pages/email-preferences").then(module => module.initEmailPreferences());
+}
 if (document.querySelector("[data-holdings-page]")) {
   void import("./pages/holdings").then(module => module.initHoldings());
 }

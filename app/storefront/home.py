@@ -4,7 +4,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from psycopg.types.json import Jsonb
 
+from app.algorithms.engine_adapter import reading
 from app.core.errors import ApiError
+from app.outreach import config as outreach_config
+from app.outreach import consents, current
 from app.storefront import home_store as store
 from app.storefront import readings_store as readings
 from app.storefront.accounts import KEY, connect, signed_customer
@@ -48,16 +51,25 @@ def change(request, customer, key, payload, action):
 
 @router.get("/profiles")
 def profile_list(request: Request, customer: Customer):
-    return read(
-        request,
-        customer,
-        lambda db, crypto, owner, now: {
+    def listing(db, crypto, owner, now):
+        if outreach_config.enabled():
+            current.refresh_customer(
+                db,
+                crypto,
+                owner,
+                now,
+                lambda birth, at: request.app.state.algorithm_pool.run(
+                    reading, birth, at
+                ),
+            )
+        return {
             "profiles": store.profile_views(db, crypto, owner, now),
             "groups": [store.group_view(item) for item in store.groups(db, owner)],
             "recycle_bin": store.recycle_bin(db, owner, now),
             "limit": store.PROFILE_LIMIT,
-        },
-    )
+        }
+
+    return read(request, customer, listing)
 
 
 @router.get("/profiles/groups")
@@ -349,6 +361,15 @@ def update_preferences(
                 now,
             ),
         )
+        if outreach_config.enabled():
+            consents.from_account(
+                db,
+                owner,
+                old["notifications"],
+                notifications,
+                patch.get("notifications", {}),
+                now,
+            )
         return merged | {"notifications": notifications}
 
     return change(request, customer, key, body, update)

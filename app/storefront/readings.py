@@ -11,6 +11,8 @@ from redis.exceptions import RedisError
 from app.algorithms.engine_adapter import EngineInputError, reading
 from app.core.errors import ApiError
 from app.core.reading_crypto import configured_crypto
+from app.outreach import config as outreach_config
+from app.outreach import current
 from app.reading_ai import workflow as interpretation
 from app.shopify.routes import proxy_identity
 from app.storefront import readings_store as store
@@ -248,11 +250,48 @@ def read_reading(
     request: Request, identity: Identity, reading_id: UUID, guest_code: GuestCode = None
 ):
     crypto = ready()
-    limit_queries(crypto, client_scope(request, identity, crypto), now_utc())
+    now = now_utc()
+    limit_queries(crypto, client_scope(request, identity, crypto), now)
     with connect() as connection:
-        result = store.reading_view(
-            connection, crypto, reading_id, identity, guest_code, now_utc()
+        row = store.accessible_reading(
+            connection, crypto, reading_id, identity, guest_code, now
         )
+        if row["profile_no"]:
+            if (
+                outreach_config.enabled()
+                and row["valid_until"]
+                and row["valid_until"] <= now
+            ):
+                current.refresh(
+                    connection,
+                    crypto,
+                    row["profile_id"],
+                    now,
+                    lambda birth, at: request.app.state.algorithm_pool.run(
+                        reading, birth, at
+                    ),
+                    on_read=True,
+                )
+                result = store.current_reading(
+                    connection,
+                    crypto,
+                    {
+                        "id": row["profile_id"],
+                        "profile_no": row["profile_no"],
+                    },
+                )
+            else:
+                result = store.view(crypto, row, profile_id=row["profile_no"])
+        else:
+            result = store.view(
+                crypto, row, guest_expires_at=row["expires_at"].isoformat()
+            )
+            if (
+                outreach_config.enabled()
+                and row["valid_until"]
+                and row["valid_until"] <= now
+            ):
+                result["reading"]["current_demand"] = None
     return response(result)
 
 

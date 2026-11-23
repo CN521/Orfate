@@ -1,5 +1,5 @@
 import hmac
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 from psycopg.types.json import Jsonb
@@ -38,7 +38,7 @@ def view(crypto, row, **metadata):
 def accessible_reading(connection, crypto, public_id, shopify_id, code, now):
     row = connection.execute(
         """
-        SELECT r.id, r.public_id, r.result_enc, p.profile_no,
+        SELECT r.id, r.public_id, r.result_enc,r.valid_until,p.id AS profile_id,p.profile_no,
                c.id IS NOT NULL AS owns_local_profile, g.claim_status, g.expires_at,
                g.reading_no_hash, g.deleted_at AS guest_deleted
         FROM readings r
@@ -66,13 +66,6 @@ def accessible_reading(connection, crypto, public_id, shopify_id, code, now):
     ):
         return row
     raise ApiError("not_found")
-
-
-def reading_view(connection, crypto, public_id, shopify_id, code, now):
-    row = accessible_reading(connection, crypto, public_id, shopify_id, code, now)
-    if row["profile_no"]:
-        return view(crypto, row, profile_id=row["profile_no"])
-    return view(crypto, row, guest_expires_at=row["expires_at"].isoformat())
 
 
 def guest_digest(crypto, value):
@@ -234,7 +227,11 @@ def retire_reading(connection, profile, now):
     )
 
 
-def store_reading(connection, crypto, result, profile, now, *, for_self):
+def validity(value):
+    return datetime.fromisoformat(value) if isinstance(value, str) else value
+
+
+def store_reading(connection, crypto, result, profile, now, *, for_self, when=None):
     public_id = uuid4()
     current = result["current_demand"]
     encrypted = crypto.encrypt("reading", "readings", "result_enc", public_id, result)
@@ -252,7 +249,7 @@ def store_reading(connection, crypto, result, profile, now, *, for_self):
             profile["id"] if profile else None,
             ENGINE_VERSION,
             now,
-            now,
+            when or now,
             encrypted,
             result["mode"],
             result["no_recommendation"],

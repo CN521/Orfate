@@ -282,11 +282,26 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 
 ## E6 售后与退款
 
-- 在本地测试库运行 `alembic upgrade head` 并确认版本为 `0022`。沿用 E2–E5 配置。店铺 API、管理 API 和 Worker 设置 `ORFATE_LOCAL_AFTERSALES_ENABLED=true`，本地店铺预览设置 `ORFATE_PREVIEW_AFTERSALES_ENABLED=true`。两端构建后，使用一笔已签收的测试订单验收。
+- 在本地测试库运行 `alembic upgrade head`，包含 `0022` 售后迁移。沿用 E2–E5 配置。店铺 API、管理 API 和 Worker 设置 `ORFATE_LOCAL_AFTERSALES_ENABLED=true`，本地店铺预览设置 `ORFATE_PREVIEW_AFTERSALES_ENABLED=true`。两端构建后，使用一笔已签收的测试订单验收。
 - 店铺登录后，从「Orders」打开测试订单，在作品下选择「Request service」。运输中的作品可以报告运输问题，并上传至少一张照片。签收后的现货支持退货、换货、维修和运输问题。定制售后有独立的申请类型，随定制订单、发货和政策接入验收。「Returns and support」展示申请、处理通知、退回或寄出的单号与退款金额。
 - 管理端「售后」可审核、登记退货运单、确认收到、录入检验和处置。完好或修复后可再售的作品回到可售库存。拆解时填写所回收物料的批次和数量，数量计入生产库存。报损记入库存流水。退换件撤销作品卡和持有。维修寄回原作品并保留作品卡及持有。选择换货时生成零元同 SKU 订单，由「订单」发货后回到原售后单确认结案。
 - 本地样例用签收后 30 天、90 天内超过 3 次触发人工核查、大于 200 美元由另一名有权限的人员确认退款。天数、次数和退款阈值可通过 `.env.example` 的 `ORFATE_LOCAL_AFTERSALE_*` 项配置。退款以作品实付加按行分摊的税额计算，运费由正式政策确定。退款经本地 Shopify 模拟适配器，退货运单可生成本地测试编号。[Shopify 退款接口](https://shopify.dev/docs/api/admin-graphql/latest/mutations/refundCreate)
 - 照片与 MP4 附件加密存在私有测试库，按登录身份和售后权限读取。访问链接有效期为 15 分钟，附件默认保留 90 天，由 Worker 定时清理。申请和处理通知随状态变更写入同一事务，顾客可在售后页查看进度。
+
+## E7 元素变化邮件
+
+- 在独立本地测试库运行 `alembic upgrade head`，包含 `0023` 邮件偏好与提醒迁移。店铺 API 和 Worker 设 `ORFATE_LOCAL_ELEMENT_EMAIL_ENABLED=true`。店铺预览设 `ORFATE_PREVIEW_ELEMENT_EMAIL_ENABLED=true`，构建主题，并把实际环回地址填入 `ORFATE_LOCAL_ELEMENT_EMAIL_ORIGIN`。内部演示使用 `ORFATE_LOCAL_READING_KEY` 与前序共用，店铺与 Worker 需用同一个本地密钥。
+- 在已完成建档的测试账号保存一份有当期需求的本人解读，并在「Notifications」勾选「Element changes → Email」。开启亲友卡片的元素变化提醒后，邮件由账户主人收取。同一批次的本人和亲友提醒合为一封。Worker 每天筛选 7 天内到期的解读，用到期后一天预算，预测不改动当前解读。邮件只列日期及调高、调低的元素名称。实际无变化时跳过。
+- 本地以滚动 7 天、30 天分别计数，默认最多 1 封和 4 封营销邮件。触及上限的提醒在仍有效时顺延，到期则记为拦下。Worker 每 5 分钟扫描过期解读，以到期后 5 分钟重算并保留历史。过期的已保存档案在读取时也会重算当前结果。
+- 测试接入仅使用 `.test` 地址。设置 `ORFATE_ELEMENT_EMAIL_TEST_DATABASE_URL` 为具有测试造数权限的环回数据库连接，然后执行下面三条命令。把 `10001` 改为预览使用的测试客户 ID。模拟命令将该测试客户的提醒推进到预告窗口。邮件及档案同步结果写入加密的本地记录。真实邮箱投递、订阅写入和流配置等到 Klaviyo 开发联调。[Klaviyo 档案接口](https://developers.klaviyo.com/en/reference/create_or_update_profile) · [Klaviyo 事件接口](https://developers.klaviyo.com/en/reference/events_api_overview)
+
+  ```powershell
+  python -m tools.local_element_email --customer 10001 contact --email developer@example.test
+  python -m tools.local_element_email --customer 10001 simulate
+  python -m tools.local_element_email --customer 10001 show
+  ```
+
+- 打开 `show` 输出的管理链接，在 30 天内可免登录修改邮箱主题或关闭营销邮件。令牌通过页面片段与请求正文传递，邮件退订保留短信设置。测试退订 webhook 时设置 `ORFATE_KLAVIYO_WEBHOOK_SECRET` 和 `ORFATE_KLAVIYO_WEBHOOK_ACCOUNT`，通过 `/webhooks/klaviyo` 校验签名、去重并记录撤回。开发联调前需确认账户具备系统 webhook 资格。[Klaviyo 系统 webhook](https://developers.klaviyo.com/en/docs/working_with_system_webhooks)
 
 ## 待处理事项
 
@@ -304,6 +319,7 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 | E4 发货联调 | 已接入本地拣货、绑卡、运单、实拍图和模拟发货回执 | 实机验收相机、扫码枪和打印。开发店验收 Shopify 发货与运单，D24 选型后接入录像系统 |
 | E5 签收与持有联调 | 本地支持签收、自动加入持有、认领与卡片处理 | 验证真实承运商回传并确定兜底天数，验收实体补发卡 |
 | E6 售后与退款联调 | 本地支持售后申请、私有附件、审核处置、换货与模拟退款 | 在开发店验证 Shopify 原交易退款、运单与 App Proxy。确认 D25 退换货政策和补差价，随定制流程验收定制售后，并接入 D31 事务邮件 |
+| E7 邮件联调 | 本地完成元素变化提醒、当期重算、模拟 Klaviyo 事件和退订回写 | 接入已核验的账号邮箱、真实 Klaviyo 档案与订阅同步、发送流和系统 webhook |
 | 管理工具的后续接入 | 现有库接入了编号检索、联系方式和随机码查验接口、待审批、告警与备份 | 待办、工单提及、任务结果与审批结果通知随业务模块接入。作品和客户数据写入上线时共同验证查找格式 |
 
 ## GitHub 与 AWS

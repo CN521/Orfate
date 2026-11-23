@@ -40,6 +40,9 @@
   <section data-home-panel="notifications" hidden class="home-pane">
     <h2 class="t-h2">Notifications</h2>
     <form data-notification-form class="home-stack">
+      {% if settings.orfate_element_email_enabled %}
+        <p>Select the topics you want to receive by marketing email. You can unsubscribe in your account or through the link in each email.</p>
+      {% endif %}
       {% assign topics = 'Element changes,New pieces for you,Offers and holidays' | split: ',' %}
       {% assign topic_keys = 'element_changes,new_pieces,promotions' | split: ',' %}
       {% for topic in topics %}

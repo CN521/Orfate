@@ -5,6 +5,7 @@ from app.storefront.aftersales import router as aftersales
 from app.storefront.bag import router as bag
 from app.storefront.catalog import router as catalog
 from app.storefront.checkout import router as checkout
+from app.storefront.email_preferences import router as email_preferences
 from app.storefront.holdings import router as holdings
 from app.storefront.home import router as home
 from app.storefront.orders import router as orders
@@ -23,3 +24,4 @@ app.include_router(checkout)
 app.include_router(orders)
 app.include_router(holdings)
 app.include_router(aftersales)
+app.include_router(email_preferences)

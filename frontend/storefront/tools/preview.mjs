@@ -68,6 +68,7 @@ const allPages = {
   "/pages/checkout":{title:"Checkout",url:"/pages/checkout"},
   "/pages/orders":{title:"Orders",url:"/pages/orders"},
   "/pages/aftersales":{title:"Returns and support",url:"/pages/aftersales"},
+  "/pages/email-preferences":{title:"Email preferences",url:"/pages/email-preferences"},
   "/pages/my-pieces":{title:"My pieces",url:"/pages/my-pieces"},
   "/pages/order-lookup":{title:"Find an order",url:"/pages/order-lookup"},
   "/pages/payment-preview":{title:"Payment preview",url:"/pages/payment-preview"},
@@ -90,6 +91,7 @@ const templates = {
   "/pages/checkout":"page.checkout",
   "/pages/orders":"page.orders",
   "/pages/aftersales":"page.aftersales",
+  "/pages/email-preferences":"page.email-preferences",
   "/pages/my-pieces":"page.my-pieces",
   "/pages/order-lookup":"page.order-lookup",
   "/pages/payment-preview":"page.payment-preview",
@@ -156,6 +158,7 @@ export async function renderPage(url) {
       orfate_checkout_enabled:process.env.ORFATE_PREVIEW_CHECKOUT_ENABLED === "true",
       orfate_orders_enabled:process.env.ORFATE_PREVIEW_ORDERS_ENABLED === "true",
       orfate_aftersales_enabled:process.env.ORFATE_PREVIEW_AFTERSALES_ENABLED === "true",
+      orfate_element_email_enabled:process.env.ORFATE_PREVIEW_ELEMENT_EMAIL_ENABLED === "true",
       orfate_holdings_enabled:process.env.ORFATE_PREVIEW_HOLDINGS_ENABLED === "true"},
     request:{locale:{iso_code:"en"},page_type:typeByTemplate[name] ?? name.split(".")[0]},
     template:{suffix:name.split(".")[1]}, search:{performed:url.searchParams.has("q"),terms:q,results:matches,results_count:matches.length},
@@ -235,7 +238,7 @@ export function startPreview(port = Number(process.env.PORT ?? 4178)) {
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
     try {
       const localProxy = /^\/apps\/orfate\/v1\/(?:me|places|reading-relationships|readings(?:\/[A-Za-z0-9-]+(?:\/text)?)?|listing(?:\/people)?|products\/(?:cards|context|[A-Za-z0-9_-]+\/(?:context|favorite|waitlist)))$/;
-      const profileProxy = /^\/apps\/orfate\/v1\/(?:preferences|profiles(?:\/[A-Za-z0-9_-]+(?:\/(?:[A-Za-z0-9_-]+|addresses\/[a-z0-9-]+(?:\/default)?))?)?)$/;
+      const profileProxy = /^\/apps\/orfate\/v1\/(?:preferences(?:\/email-link)?|profiles(?:\/[A-Za-z0-9_-]+(?:\/(?:[A-Za-z0-9_-]+|addresses\/[a-z0-9-]+(?:\/default)?))?)?)$/;
       const verificationProxy = /^\/apps\/orfate\/v1\/verify(?:\/photo)?$/;
       const bagProxy = /^\/apps\/orfate\/v1\/(?:cart(?:\/session)?|wishlist(?:\/status)?|checkout(?:\/(?:quote|addresses|preview))?)$/;
       const orderProxy = /^\/apps\/orfate\/v1\/orders(?:\/(?:lookup|OF-[A-F0-9]{32}(?:\/(?:cancel|holding|photos\/[0-9]+|items\/[0-9]+\/(?:card|holding)))?))?$/;

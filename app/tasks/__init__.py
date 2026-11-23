@@ -14,12 +14,17 @@ from app.admin_system.approvals import ApprovalService
 from app.admin_system.governance import approval_service
 from app.algorithms.reference import verify_startup
 from app.core.config import celery_broker_url
+from app.core.errors import ApiError
 from app.core.logging import protect_logging
+from app.core.reading_crypto import configured_crypto
 from app.orders.aftersales import enabled as local_aftersales_enabled
 from app.orders.delivery import carrier_update, due_deliveries, fallback_days
 from app.orders.holdings import enabled as local_holdings_enabled
 from app.orders.lifecycle import enabled as local_orders_enabled
 from app.orders.lifecycle import expire_pending, local_paid_event
+from app.outreach import config as outreach_config
+from app.outreach import current as current_demand
+from app.outreach import reminders as element_email
 from app.reading_ai import workflow as reading_ai
 from app.shopify.client import MAX_ATTEMPTS, ShopifyError, configured_client
 from app.shopify.mirror import handle_event, mirror_inventory
@@ -84,6 +89,18 @@ app.conf.beat_schedule = {
     "after-sales-evidence-retention": {
         "task": "app.tasks.purge_expired_aftersale_evidence",
         "schedule": crontab(hour=10, minute=40),
+    },
+    "current-demand-refresh": {
+        "task": "app.tasks.refresh_current_demand",
+        "schedule": crontab(minute="*/5"),
+    },
+    "element-change-scan": {
+        "task": "app.tasks.scan_element_reminders",
+        "schedule": crontab(hour=10, minute=5),
+    },
+    "element-change-email": {
+        "task": "app.tasks.deliver_element_reminders",
+        "schedule": crontab(minute="*/10"),
     },
     "reading-interpretation": {
         "task": reading_ai.TASK_NAME,
@@ -232,6 +249,61 @@ def confirm_local_deliveries():
         with engine.begin() as connection:
             if due_deliveries(connection, now, days) < 50:
                 return
+
+
+@app.task(name="app.tasks.refresh_current_demand", ignore_result=True)
+def refresh_current_demand():
+    if not outreach_config.enabled() or not os.environ.get(
+        "ORFATE_WORKER_DATABASE_URL"
+    ):
+        return
+    now = datetime.now(UTC)
+    crypto = configured_crypto()
+    with reading_ai.connect_worker() as db:
+        due = current_demand.backlog(db, now)
+    for profile_id in due:
+        try:
+            with reading_ai.connect_worker() as db:
+                current_demand.refresh(db, crypto, profile_id, now)
+        except ApiError as error:
+            logging.getLogger(__name__).warning(
+                "current_demand.refresh_failed %s", error.code
+            )
+
+
+@app.task(name="app.tasks.scan_element_reminders", ignore_result=True)
+def scan_element_reminders():
+    if not outreach_config.enabled() or not os.environ.get(
+        "ORFATE_WORKER_DATABASE_URL"
+    ):
+        return
+    now = datetime.now(UTC)
+    for _ in range(10):
+        with reading_ai.connect_worker() as db:
+            if element_email.scan(db, now) < element_email.MAX_BATCH:
+                return
+
+
+@app.task(name="app.tasks.deliver_element_reminders", ignore_result=True)
+def deliver_element_reminders():
+    if not outreach_config.enabled() or not os.environ.get(
+        "ORFATE_WORKER_DATABASE_URL"
+    ):
+        return
+    now = datetime.now(UTC)
+    crypto = configured_crypto()
+    with reading_ai.connect_worker() as db:
+        element_email.sync_contacts(db, crypto, now)
+        owners = element_email.recipients(db, now)
+    for owner in owners:
+        try:
+            with reading_ai.connect_worker() as db:
+                element_email.deliver(db, crypto, owner, now)
+        except (ApiError, ValueError) as error:
+            logging.getLogger(__name__).warning(
+                "element_email.delivery_failed %s",
+                getattr(error, "code", type(error).__name__),
+            )
 
 
 @app.task(name="app.tasks.approval_jobs")

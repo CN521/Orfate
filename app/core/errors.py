@@ -7,6 +7,10 @@ from starlette.exceptions import HTTPException
 
 ERRORS = {
     "login_required": (401, "Sign in is required."),
+    "email_preferences_link_invalid": (
+        403,
+        "This email preference link is invalid or has expired.",
+    ),
     "profile_incomplete": (403, "Complete your account profile."),
     "forbidden": (403, "Access is not allowed."),
     "not_found": (404, "The requested resource was not found."),

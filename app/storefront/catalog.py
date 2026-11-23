@@ -5,8 +5,10 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field, StringConstraints
 
-from app.algorithms.engine_adapter import recommend_en
+from app.algorithms.engine_adapter import reading, recommend_en
 from app.core.errors import ApiError
+from app.outreach import config as outreach_config
+from app.outreach import current
 from app.storefront import catalog_data as data
 from app.storefront import readings_store
 from app.storefront.accounts import connect
@@ -69,6 +71,32 @@ def people(connection, identity):
     return connection.execute(PEOPLE, (identity,)).fetchall() if identity else []
 
 
+def fresh_person(db, request, crypto, identity, person, now):
+    if (
+        person
+        and outreach_config.enabled()
+        and person["valid_until"]
+        and person["valid_until"] <= now
+    ):
+        current.refresh(
+            db,
+            crypto,
+            person["person_pk"],
+            now,
+            lambda birth, at: request.app.state.algorithm_pool.run(reading, birth, at),
+            on_read=True,
+        )
+        return next(
+            (
+                row
+                for row in people(db, identity)
+                if row["person_pk"] == person["person_pk"]
+            ),
+            None,
+        )
+    return person
+
+
 def subject(
     connection, request, identity, mode, profile_id, reading_id, guest_code, now
 ):
@@ -81,7 +109,7 @@ def subject(
             connection, crypto, reading_id, identity, guest_code, now
         )
         if row["profile_no"]:
-            return next(
+            person = next(
                 (
                     person
                     for person in people(connection, identity)
@@ -89,6 +117,7 @@ def subject(
                 ),
                 None,
             )
+            return fresh_person(connection, request, crypto, identity, person, now)
         return connection.execute(
             """
             SELECT no_recommendation,tiers_exclusion,tiers_display,natal_demand,
@@ -106,7 +135,7 @@ def subject(
         if (mode == "self" and row["is_self"]) or (
             mode == "other" and not row["is_self"] and row["profile_no"] == profile_id
         ):
-            return row
+            return fresh_person(connection, request, crypto, identity, row, now)
     if mode == "other":
         raise ApiError("not_found")
     return None

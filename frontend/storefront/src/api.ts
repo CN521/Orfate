@@ -2,6 +2,7 @@ const PROXY = "/apps/orfate/v1";
 const signedKeys = new Set(["logged_in_customer_id", "customer_id", "shop", "signature", "timestamp", "path_prefix"]);
 const messages: Record<string, string> = {
   login_required: "Sign in to continue.",
+  email_preferences_link_invalid: "This email preference link is invalid or has expired.",
   profile_incomplete: "Complete your account details to continue.",
   handle_taken: "This custom ID is already in use.",
   name_change_limit: "You’ve used all three changes for this field this year.",

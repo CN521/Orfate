@@ -1,0 +1,30 @@
+<section class="container-page section-space">
+  <div class="container-text checkout-page">
+    <h1 class="t-h1">Email preferences</h1>
+    {% if settings.orfate_element_email_enabled %}
+      <p data-email-preferences-status role="status">Loading your preferences…</p>
+      <form data-email-preferences hidden class="home-stack">
+        <fieldset class="home-card">
+          <legend>Marketing emails</legend>
+          <div class="home-stack">
+            <label><input type="checkbox" name="element_changes"> Element changes</label>
+            <label><input type="checkbox" name="new_pieces"> New pieces for you</label>
+            <label><input type="checkbox" name="promotions"> Offers and holidays</label>
+          </div>
+          <div class="checkout-actions">
+            <button type="submit" class="btn">Save email preferences</button>
+            <button type="button" class="btn btn-outline" data-disable-email>Stop all marketing emails</button>
+          </div>
+        </fieldset>
+      </form>
+      <p>Order and account notifications are always on.</p>
+      <noscript><p>Enable JavaScript to manage preferences with this email link.</p></noscript>
+    {% else %}
+      <p>Email preferences are currently unavailable.</p>
+    {% endif %}
+    <a class="text-link checkout-return" href="{{ pages['my-home'].url | default: '/pages/my-home' | escape }}">Manage preferences in your account</a>
+  </div>
+</section>
+{% schema %}
+{"name":"Email preferences"}
+{% endschema %}
