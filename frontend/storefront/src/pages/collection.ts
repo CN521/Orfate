@@ -1,5 +1,5 @@
 import {request, StorefrontError} from "../api";
-import {setThemeElement} from "../appearance";
+import {listingView, setThemeElement} from "../appearance";
 import {
   attachEntry, batch, context, elementLabel, label, markerLabel, matched, money, people,
   personQuery, preparePeople, remember,
@@ -76,7 +76,7 @@ const blocksFor = (result: Listing, expanded: boolean): Block[] => {
 };
 
 export async function initCollection() {
-  const section = document.querySelector<HTMLElement>("[data-catalog]");
+  const section = document.querySelector<HTMLElement>("[data-catalog][data-overall]");
   if (!section) return;
   const host = section;
   const controls = host.querySelector<HTMLElement>("[data-catalog-controls]")!;
@@ -107,7 +107,7 @@ export async function initCollection() {
   let result: Listing | null = null;
   let page = 0;
   let expanded = false;
-  let list = false;
+  let list = listingView() === "list";
   let sort: Order = "system";
   let listingRequest: AbortController | undefined;
   let cardRequest: AbortController | undefined;
@@ -303,10 +303,22 @@ export async function initCollection() {
     void refresh();
   };
   price.onclick = () => {sort = priceOrder[sort]; void refresh();};
-  form.querySelectorAll<HTMLButtonElement>("[data-view]").forEach(button => {
+  const viewButtons = [...form.querySelectorAll<HTMLButtonElement>("[data-view]")];
+  function chooseView(view: string) {
+    list = view === "list";
+    viewButtons.forEach(option => option.setAttribute("aria-pressed", String(option.dataset.view === view)));
+  }
+  chooseView(listingView());
+  window.addEventListener("orfate:listing-view", () => {
+    const preferred = listingView();
+    if (list === (preferred === "list")) return;
+    chooseView(preferred);
+    page = 0;
+    void render();
+  });
+  viewButtons.forEach(button => {
     button.onclick = () => {
-      list = button.dataset.view === "list";
-      form.querySelectorAll<HTMLButtonElement>("[data-view]").forEach(option => option.setAttribute("aria-pressed", String(option === button)));
+      chooseView(button.dataset.view ?? "grid");
       page = 0;
       void render();
     };

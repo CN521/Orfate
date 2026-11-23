@@ -90,11 +90,21 @@ def response(value):
     return JSONResponse(value, headers={"Cache-Control": "no-store"})
 
 
-def write(request, identity, request_key, route, payload, operation):
+def write(
+    request,
+    identity,
+    request_key,
+    route,
+    payload,
+    operation,
+    *,
+    queue_interpretation=True,
+):
     crypto = ready()
     scope = client_scope(request, identity, crypto)
     receipt = f"{scope.hex()}:{request_key}"
-    fingerprint = crypto.digest("reading_request", [route, payload.model_dump()])
+    values = payload if isinstance(payload, dict) else payload.model_dump()
+    fingerprint = crypto.digest("reading_request", [route, values])
     with connect() as connection:
         connection.execute(
             "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (receipt,)
@@ -131,7 +141,7 @@ def write(request, identity, request_key, route, payload, operation):
                 "INSERT INTO reading_requests VALUES (%s,%s,%s,%s,%s)",
                 (scope, request_key, fingerprint, encoded, now + timedelta(hours=24)),
             )
-    if not saved:
+    if not saved and queue_interpretation:
         interpretation.kick()
     return response(value)
 

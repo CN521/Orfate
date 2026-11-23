@@ -51,6 +51,10 @@ app.conf.beat_schedule = {
         "task": "app.tasks.purge_expired_readings",
         "schedule": crontab(hour=10, minute=15),
     },
+    "profile-recycle-retention": {
+        "task": "app.tasks.purge_expired_profiles",
+        "schedule": crontab(hour=10, minute=20),
+    },
     "reading-interpretation": {
         "task": reading_ai.TASK_NAME,
         "schedule": 5.0,
@@ -88,6 +92,19 @@ def purge_expired_readings():
         return
     with webhook_inbox(worker=True).engine.begin() as connection:
         connection.execute(text("SELECT public.purge_expired_readings()"))
+
+
+@app.task(
+    name="app.tasks.purge_expired_profiles",
+    autoretry_for=(OperationalError,),
+    retry_backoff=True,
+    ignore_result=True,
+)
+def purge_expired_profiles():
+    if not os.environ.get("ORFATE_WORKER_DATABASE_URL"):
+        return
+    with webhook_inbox(worker=True).engine.begin() as connection:
+        connection.execute(text("SELECT public.purge_expired_profiles()"))
 
 
 @app.task(name="app.tasks.approval_jobs")

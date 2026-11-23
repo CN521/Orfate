@@ -1,6 +1,7 @@
-<section class="container-page section-space" data-account-details>
+<section class="container-page section-space" data-account-details data-account-home="{{ pages['my-home'].url | default: '/pages/my-home' | escape }}">
   <div class="container-text account-details">
     <h1 class="t-h1">Account details</h1>
+    {% if pages['my-home'] != blank %}<p><a href="{{ pages['my-home'].url }}">Back to my account</a></p>{% endif %}
     <p data-account-load aria-live="polite">Loading account details…</p>
     <button type="button" class="btn" data-account-retry hidden>Try again</button>
     <div data-account-inline>

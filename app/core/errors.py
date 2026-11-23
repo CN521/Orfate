@@ -20,6 +20,8 @@ ERRORS = {
     "gender_invalid": (422, "Gender is invalid."),
     "place_unresolved": (422, "The location could not be resolved."),
     "profile_limit_reached": (409, "The profile limit has been reached."),
+    "address_limit_reached": (409, "The address limit has been reached."),
+    "group_name_taken": (409, "A group with this name already exists."),
     "duplicate_profile": (409, "A matching profile already exists."),
     "profile_replace_confirmation_required": (
         409,

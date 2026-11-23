@@ -12,7 +12,7 @@
     {{ content_for_header }}
   </head>
   <body data-page="{{ request.page_type | escape }}" data-login-url="{{ routes.storefront_login_url | default: routes.account_login_url | escape }}"
-        data-theme-scope="{% if request.page_type == 'product' or request.page_type == 'collection' %}context{% else %}public{% endif %}">
+        data-theme-scope="{% if request.page_type == 'product' or request.page_type == 'collection' or template.suffix == 'my-home' %}context{% else %}public{% endif %}"{% if customer %} data-signed-shopify-customer{% endif %}>
     <a class="skip-link" href="#MainContent">Skip to content</a>
     <div class="site-chrome">{% sections 'header-group' %}</div>
     <main id="MainContent" tabindex="-1">

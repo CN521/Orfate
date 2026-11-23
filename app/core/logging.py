@@ -4,7 +4,7 @@ import traceback
 
 SENSITIVE_FIELDS = re.compile(
     r"birth|email|phone|address|recipient|random_code|piece_code|fingerprint|secret|token|"
-    r"password|payload|result_enc|display_name|handle|remark|giver_note|body|contact|"
+    r"password|payload|result_enc|display_name|subject_name|handle|remark|giver_note|body|contact|"
     r"engraving|preferences|details|visibility|content|snapshot|_enc$|_hash$|"
     r"出生|生日|邮箱|电话|地址|随机码",
     re.IGNORECASE,

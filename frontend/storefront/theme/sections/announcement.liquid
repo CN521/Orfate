@@ -1,5 +1,5 @@
 {% if section.settings.enabled and section.settings.message != blank %}
-  <div class="announcement">
+  <div class="announcement" role="region" aria-label="Store announcement">
     {% if section.settings.link != blank %}<a href="{{ section.settings.link }}">{% endif %}
     {{ section.settings.message | escape }}
     {% if section.settings.link != blank %}</a>{% endif %}

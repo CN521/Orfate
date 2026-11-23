@@ -26,7 +26,13 @@ class LocalMaster:
 class LocalReadingKeys:
     def __init__(self, master, root):
         self.keys = {}
-        for purpose in ("data:birth", "data:reading", "data:receipt", "hash"):
+        for purpose in (
+            "data:birth",
+            "data:reading",
+            "data:receipt",
+            "data:address",
+            "hash",
+        ):
             key_id = uuid5(NAMESPACE_URL, f"urn:orfate:local-reading:v1:{purpose}")
             key = WrappedKey(key_id, purpose, b"")
             raw = hmac.digest(root, purpose.encode(), "sha256")

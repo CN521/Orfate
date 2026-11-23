@@ -12,6 +12,7 @@ from app.reading_ai.workflow import prepare
 from app.storefront.accounts import lock_customer
 
 MONTHLY_LIMIT = 3
+PROFILE_LIMIT = 10
 
 
 def owner(connection, shopify_id):
@@ -110,7 +111,7 @@ def candidates(connection, crypto, customer, submission):
         SELECT p.id, p.profile_no, b.birth_enc
         FROM profiles p JOIN births b ON b.profile_id=p.id
         WHERE p.owner_customer_id=%s AND NOT p.is_self AND p.deleted_at IS NULL
-          AND p.remark=%s AND p.birth_md=%s AND p.source='local'
+          AND COALESCE(p.subject_name,p.remark)=%s AND p.birth_md=%s AND p.source='local'
         ORDER BY p.id
     """,
         (customer, submission.name, month_day(birth)),
@@ -140,20 +141,21 @@ def create_profile(connection, customer, submission):
         "SELECT count(*) AS total FROM profiles WHERE owner_customer_id=%s AND deleted_at IS NULL",
         (customer,),
     ).fetchone()["total"]
-    if count >= 10:
+    if count >= PROFILE_LIMIT:
         raise ApiError("profile_limit_reached")
     return connection.execute(
         """
         INSERT INTO profiles
-            (profile_no, owner_customer_id, is_self, remark, relation_tag, source,
+            (profile_no, owner_customer_id, is_self, remark, subject_name, relation_tag, source,
              reminder_birthday, reminder_change, birth_md)
-        VALUES (%s,%s,%s,%s,%s,'local',false,false,%s)
+        VALUES (%s,%s,%s,%s,%s,%s,'local',false,false,%s)
         RETURNING id,profile_no
     """,
         (
             f"pr_{uuid4().hex}",
             customer,
             submission.subject == "self",
+            submission.name if submission.subject == "other" else None,
             submission.name if submission.subject == "other" else None,
             submission.relation if submission.subject == "other" else None,
             month_day(submission.birth),

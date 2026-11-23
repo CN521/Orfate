@@ -29,6 +29,8 @@ export function initAccount() {
     handle: form.querySelector<HTMLElement>("[data-account-handle-changes]")!,
   };
   const keys = ["display_name", "handle"] as const;
+  const returnTo = new URLSearchParams(location.search).get("return_to");
+  const accountHome = new URL(root.dataset.accountHome || "/pages/my-home", location.origin);
   let current: Profile;
   let pending: {payload: string; key: string} | undefined;
 
@@ -92,7 +94,11 @@ export function initAccount() {
     submit.disabled = true;
     keys.forEach(field => { fields[field].readOnly = true; });
     try {
-      show(await request<Profile>("/me", {method:"PATCH", body, idempotencyKey:pending.key}));
+      const result = await request<Profile>("/me", {method:"PATCH", body, idempotencyKey:pending.key});
+      show(result);
+      if (result.complete && accountHome.origin === location.origin && returnTo === accountHome.pathname) {
+        location.assign(accountHome.pathname);
+      }
       pending = undefined;
       saved.textContent = "Account details saved.";
     } catch (error) {

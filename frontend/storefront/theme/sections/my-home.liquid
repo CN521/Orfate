@@ -1,0 +1,126 @@
+{% assign reading_page = pages.reading.url | default: '/pages/reading' %}
+{% assign details_page = pages['account-details'].url | default: '/pages/account-details' %}
+<section class="container-page section-space my-home" data-my-home
+  data-reading="{{ reading_page | escape }}" data-account="{{ details_page | escape }}"
+  data-catalog-url="{{ routes.all_products_collection_url | escape }}">
+  <h1 class="t-h1">My account</h1>
+  <p data-home-status role="status">Loading your account…</p>
+  <button type="button" class="btn btn-outline" data-home-retry hidden>Try again</button>
+  <nav class="home-tabs" data-home-nav aria-label="Account pages" hidden>
+    <button type="button" class="btn btn-outline" data-tab="profiles" aria-pressed="true">Five-element profiles</button>
+    <button type="button" class="btn btn-outline" data-tab="notifications" aria-pressed="false">Notifications</button>
+    <button type="button" class="btn btn-outline" data-tab="display" aria-pressed="false">Display</button>
+    <a class="btn btn-outline" href="{{ details_page }}">Account details</a>
+  </nav>
+  <section data-home-panel="profiles" hidden>
+    <div class="home-heading">
+      <h2 class="t-h2">Five-element profiles</h2>
+      <div class="home-actions">
+        <a class="btn" data-add-profile href="{{ reading_page }}">Add a profile</a>
+        <button type="button" class="btn btn-outline" data-open-groups>Organize</button>
+      </div>
+    </div>
+    <p data-profile-limit class="home-quiet"></p>
+    <div data-home-profiles class="home-stack"></div>
+    <details class="home-card home-recycle" data-home-recycle hidden>
+      <summary>Recently deleted</summary>
+      <div data-home-trash class="home-stack"></div>
+    </details>
+  </section>
+  <section data-home-panel="notifications" hidden class="home-pane">
+    <h2 class="t-h2">Notifications</h2>
+    <form data-notification-form class="home-stack">
+      {% assign topics = 'Element changes,New pieces for you,Offers and holidays' | split: ',' %}
+      {% assign topic_keys = 'element_changes,new_pieces,promotions' | split: ',' %}
+      {% for topic in topics %}
+        {% assign key = topic_keys[forloop.index0] %}
+        <fieldset class="home-card">
+          <legend>{{ topic }}</legend>
+          <label><input type="checkbox" name="{{ key }}.email"> Email</label>
+          <label><input type="checkbox" name="{{ key }}.sms"> Text message</label>
+        </fieldset>
+      {% endfor %}
+      <p>Order and account notifications are always on.</p>
+      <div><button type="submit" class="btn">Save notification preferences</button></div>
+    </form>
+  </section>
+  <section data-home-panel="display" hidden class="home-pane">
+    <h2 class="t-h2">Display</h2>
+    <form data-display-form class="home-stack">
+      <label for="HomePalette">Page colors</label>
+      <select id="HomePalette" name="palette"><option value="element">Follow my element</option><option value="original">Original colors</option></select>
+      <label for="HomeAppearance">Appearance</label>
+      <select id="HomeAppearance" name="appearance"><option value="system">Follow device</option><option value="light">Light</option><option value="dark">Dark</option></select>
+      <label for="HomeView">Product listing view</label>
+      <select id="HomeView" name="view"><option value="grid">Grid</option><option value="list">List</option></select>
+      <div><button type="submit" class="btn">Save display preferences</button></div>
+    </form>
+  </section>
+
+  <dialog class="account-dialog home-dialog" data-profile-editor aria-labelledby="ProfileEditTitle">
+    <h2 class="t-h2" id="ProfileEditTitle">Edit profile</h2>
+    <form class="home-stack" data-edit-profile>
+      <label for="HomeRemark">My name for them</label>
+      <input id="HomeRemark" name="remark" maxlength="64">
+      <label for="HomeRelation">Relationship</label>
+      <input id="HomeRelation" name="relation_tag" maxlength="12">
+      <label for="HomeGroup">Group</label>
+      <select id="HomeGroup" name="group_id"></select>
+      <div class="home-actions">
+        <button type="submit" class="btn">Save profile</button>
+        <button type="button" class="btn btn-outline" data-close-home-dialog>Cancel</button>
+      </div>
+      <p data-dialog-status role="status"></p>
+    </form>
+  </dialog>
+  <dialog class="account-dialog home-dialog" data-groups-editor aria-labelledby="GroupsTitle">
+    <div class="home-heading">
+      <h2 class="t-h2" id="GroupsTitle">Organize groups</h2>
+      <button type="button" class="icon-button" data-close-home-dialog aria-label="Close groups">{% render 'icon', name: 'close' %}</button>
+    </div>
+    <label><input type="checkbox" data-grouped> Group profiles on this page</label>
+    <div class="home-stack" data-group-list></div>
+    <form class="home-stack" data-new-group>
+      <label for="NewGroupName">New group name</label>
+      <input id="NewGroupName" name="name" maxlength="64" required>
+      <div><button type="submit" class="btn">Add group</button></div>
+    </form>
+    <p data-dialog-status role="status"></p>
+  </dialog>
+  <dialog class="account-dialog home-dialog" data-address-editor aria-labelledby="AddressesTitle">
+    <div class="home-heading">
+      <h2 class="t-h2" id="AddressesTitle">Shipping addresses</h2>
+      <button type="button" class="icon-button" data-close-home-dialog aria-label="Close addresses">{% render 'icon', name: 'close' %}</button>
+    </div>
+    <p data-address-limit class="home-quiet"></p>
+    <div class="home-stack" data-address-list></div>
+    <button type="button" class="btn btn-outline" data-add-address hidden>Add an address</button>
+    <form class="home-stack" data-address-form hidden>
+      <label for="ShippingLabel">Label</label><input id="ShippingLabel" name="label" maxlength="64" required>
+      <label for="ShippingRecipient">Recipient</label><input id="ShippingRecipient" name="recipient" autocomplete="shipping name" maxlength="100" required>
+      <label for="ShippingLine1">Street address</label><input id="ShippingLine1" name="line1" autocomplete="shipping address-line1" maxlength="120" required>
+      <label for="ShippingLine2">Apartment, suite or unit</label><input id="ShippingLine2" name="line2" autocomplete="shipping address-line2" maxlength="120">
+      <label for="ShippingCity">City</label><input id="ShippingCity" name="city" autocomplete="shipping address-level2" maxlength="100" required>
+      <label for="ShippingState">State or province</label><input id="ShippingState" name="state" autocomplete="shipping address-level1" maxlength="100">
+      <label for="ShippingZip">ZIP or postal code</label><input id="ShippingZip" name="postal_code" autocomplete="shipping postal-code" maxlength="20" required>
+      <label for="ShippingCountry">Country code</label><input id="ShippingCountry" name="country" autocomplete="shipping country" autocapitalize="characters" pattern="[A-Za-z]{2}" maxlength="2" placeholder="US" required>
+      <label for="ShippingPhone">Phone</label><input id="ShippingPhone" type="tel" name="phone" autocomplete="shipping tel" maxlength="30">
+      <div class="home-actions">
+        <button type="submit" class="btn">Save address</button>
+        <button type="button" class="btn btn-outline" data-cancel-address>Cancel</button>
+      </div>
+    </form>
+    <p data-dialog-status role="status"></p>
+  </dialog>
+  <dialog class="account-dialog home-dialog" data-home-confirm aria-labelledby="HomeConfirmTitle">
+    <h2 class="t-h2" id="HomeConfirmTitle">Confirm removal</h2>
+    <p data-confirm-message></p>
+    <form class="home-actions" method="dialog">
+      <button type="submit" value="cancel" class="btn btn-outline">Cancel</button>
+      <button type="submit" value="confirm" class="btn">Remove</button>
+    </form>
+  </dialog>
+</section>
+{% schema %}
+{"name":"My account"}
+{% endschema %}

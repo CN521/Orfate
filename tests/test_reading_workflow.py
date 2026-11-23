@@ -3,6 +3,7 @@ import hmac
 import os
 import secrets
 import time
+from importlib import import_module
 from urllib.parse import urlencode
 from uuid import uuid4
 
@@ -217,7 +218,10 @@ def test_duplicates_recalculation_and_link_guard(readings, database):
     )
 
 
-def test_guest_rate_and_retention(readings, database):
+def test_guest_rate_and_retention(readings, database, monkeypatch):
+    routes = import_module("app.storefront.readings")
+    now = routes.now_utc()
+    monkeypatch.setattr(routes, "now_utc", lambda: now)
     retained = [readings("/readings", values={"birth": BIRTH}) for _ in range(3)]
     assert all(item.status_code == 200 for item in retained)
     assert (
@@ -498,3 +502,230 @@ def test_catalog_signed_routes_and_private_projection(readings, database, monkey
     assert readings(f"{path}/context", customer=customer).json()[
         "waitlisted_variants"
     ] == [variant]
+
+
+def test_profile_home_permissions_address_limit_and_recycle_bin(readings, database):
+    customer = onboard(readings)
+    stranger = onboard(readings)
+    assert readings("/profiles").status_code == 401
+    created = readings("/readings", values={"birth": BIRTH}, customer=customer).json()
+    friend_body = {
+        "birth": BIRTH,
+        "subject": "other",
+        "name": "Mira",
+        "authorized": True,
+    }
+    friend = readings("/readings", values=friend_body, customer=customer).json()
+    own = created["profile_id"]
+    peer = friend["profile_id"]
+    path = f"/profiles/{peer}"
+    listed = readings("/profiles", customer=customer).json()
+    assert [item["id"] for item in listed["profiles"]] == [own, peer]
+    assert listed["profiles"][1]["birthday"] == "0612"
+    assert listed["profiles"][0]["chart"]["pillars"]
+    assert (
+        "birth" not in listed["profiles"][1] and "lifetime" not in listed["profiles"][1]
+    )
+    assert readings(path, customer=stranger).status_code == 404
+    assert (
+        readings(f"/profiles/{own}", customer=customer, method="DELETE").status_code
+        == 403
+    )
+    group_payload = {"name": "Family"}
+    response = readings(
+        "/profiles/groups", customer=customer, values=group_payload, key="create-group"
+    )
+    assert response.status_code == 200, response.json()
+    group = response.json()["id"]
+    replay = readings(
+        "/profiles/groups", customer=customer, values=group_payload, key="create-group"
+    )
+    assert replay.json() == response.json()
+    assert (
+        readings(
+            "/profiles/groups", customer=customer, values={"name": "family"}
+        ).status_code
+        == 409
+    )
+    stranger_group = readings(
+        "/profiles/groups", customer=stranger, values={"name": "Stranger"}
+    ).json()["id"]
+    assert (
+        readings(
+            path, customer=customer, method="PATCH", values={"group_id": stranger_group}
+        ).status_code
+        == 404
+    )
+    patch = {
+        "group_id": group,
+        "remark": "My cousin",
+        "relation_tag": "Cousin",
+        "reminder_birthday": True,
+    }
+    updated = readings(
+        path, customer=customer, method="PATCH", values=patch, key="update-peer"
+    )
+    assert updated.status_code == 200, updated.json()
+    assert updated.json()["name"] == "My cousin"
+    assert updated.json()["subject_name"] == "Mira"
+    assert updated.json()["reminder_birthday"] is True
+    assert updated.json()["group_id"] == group
+    duplicate = readings("/readings", values=friend_body, customer=customer)
+    assert duplicate.json()["error"]["code"] == "duplicate_profile"
+    assert (
+        readings(
+            "/profiles/groups/" + group, customer=customer, method="DELETE"
+        ).status_code
+        == 200
+    )
+    assert readings(path, customer=customer).json()["group_id"] is None
+
+    address_base = f"{path}/addresses"
+    address = {
+        "label": "Home",
+        "recipient": "Synthetic Recipient",
+        "line1": "742 Fixture Street",
+        "city": "New York",
+        "state": "NY",
+        "postal_code": "10001",
+        "country": "US",
+    }
+    ids = []
+    for index in range(5):
+        result = readings(
+            address_base,
+            customer=customer,
+            values=address | {"label": f"Address {index}"},
+        )
+        assert result.status_code == 200, result.json()
+        ids.append(result.json()["id"])
+        assert result.json()["is_default"] is (index == 0)
+    assert (
+        readings(address_base, customer=customer, values=address).json()["error"][
+            "code"
+        ]
+        == "address_limit_reached"
+    )
+    second = f"{address_base}/{ids[1]}"
+    assert (
+        readings(second, customer=stranger, values=address, method="PATCH").status_code
+        == 404
+    )
+    assert (
+        readings(second + "/default", customer=customer, method="PUT").json()[
+            "is_default"
+        ]
+        is True
+    )
+    entries = readings(address_base, customer=customer).json()["addresses"]
+    assert [item["id"] for item in entries if item["is_default"]] == [ids[1]]
+    result = readings(
+        second,
+        customer=customer,
+        method="PATCH",
+        values=address | {"line2": "Fixture Unit"},
+    )
+    assert result.json()["line2"] == "Fixture Unit"
+    assert readings(second, customer=customer, method="DELETE").status_code == 200
+    entries = readings(address_base, customer=customer).json()["addresses"]
+    assert [item["id"] for item in entries if item["is_default"]] == [ids[0]]
+    with psycopg.connect(database, user="postgres") as db:
+        stored = db.execute(
+            "SELECT address_enc FROM addresses WHERE public_id=%s", (ids[0],)
+        ).fetchone()[0]
+        assert (
+            b"742 Fixture Street" not in stored and b"Synthetic Recipient" not in stored
+        )
+
+    assert readings(path, customer=customer, method="DELETE").status_code == 200
+    assert readings(path, customer=customer).status_code == 404
+    assert readings(address_base, customer=customer).status_code == 404
+    assert (
+        readings(f"/readings/{friend['reading_id']}", customer=customer).status_code
+        == 404
+    )
+    assert (
+        readings("/profiles", customer=customer).json()["recycle_bin"][0]["id"] == peer
+    )
+    assert (
+        readings(path + "/restore", customer=stranger, method="POST").status_code == 404
+    )
+    assert (
+        readings(path + "/restore", customer=customer, method="POST").status_code == 200
+    )
+    assert len(readings(address_base, customer=customer).json()["addresses"]) == 4
+    assert readings(path, customer=customer, method="DELETE").status_code == 200
+    with psycopg.connect(database, user="postgres") as db:
+        db.execute(
+            "UPDATE profiles SET deleted_at=now()-interval '31 days' WHERE profile_no=%s",
+            (peer,),
+        )
+    with psycopg.connect(database, user="role_worker") as db:
+        db.execute("SELECT purge_expired_profiles()")
+    with psycopg.connect(database, user="postgres") as db:
+        assert (
+            db.execute("SELECT 1 FROM profiles WHERE profile_no=%s", (peer,)).fetchone()
+            is None
+        )
+        assert (
+            db.execute(
+                "SELECT 1 FROM addresses WHERE public_id=%s", (ids[0],)
+            ).fetchone()
+            is None
+        )
+        assert (
+            db.execute(
+                "SELECT 1 FROM readings WHERE public_id=%s", (friend["reading_id"],)
+            ).fetchone()
+            is None
+        )
+
+
+def test_home_preferences_patch_is_owned_and_preserves_other_channels(readings):
+    customer = onboard(readings)
+    stranger = onboard(readings)
+    defaults = readings("/preferences", customer=customer).json()
+    assert defaults["appearance"] == "system" and defaults["view"] == "grid"
+    assert defaults["notifications"]["new_pieces"] == {"email": False, "sms": False}
+    response = readings(
+        "/preferences",
+        customer=customer,
+        method="PATCH",
+        key="prefs",
+        values={
+            "appearance": "dark",
+            "view": "list",
+            "notifications": {"new_pieces": {"email": True}},
+        },
+    )
+    assert response.status_code == 200, response.json()
+    second = readings(
+        "/preferences",
+        customer=customer,
+        method="PATCH",
+        values={"grouped": False, "notifications": {"new_pieces": {"sms": True}}},
+    ).json()
+    assert (
+        second["appearance"] == "dark"
+        and second["view"] == "list"
+        and second["grouped"] is False
+    )
+    assert second["notifications"]["new_pieces"] == {"email": True, "sms": True}
+    assert readings("/preferences", customer=stranger).json() == defaults
+    assert (
+        readings(
+            "/preferences",
+            customer=customer,
+            method="PATCH",
+            key="prefs",
+            values={"appearance": "light"},
+        ).status_code
+        == 409
+    )
+    response = readings(
+        "/preferences",
+        customer=customer,
+        method="PATCH",
+        values={"notifications": {"transactional": {"email": False}}},
+    )
+    assert response.status_code == 422

@@ -64,10 +64,13 @@ if (document.querySelector("[data-editorial],.shopify-policy__body")) {
 if (document.querySelector("[data-account-details]")) {
   void import("./pages/account").then(module => module.initAccount());
 }
+if (document.querySelector("[data-my-home]")) {
+  void import("./pages/my-home").then(module => module.initHome());
+}
 if (document.querySelector("[data-reading-workflow]")) {
   void import("./pages/reading").then(module => module.initReading());
 }
-if (document.querySelector("[data-catalog]")) {
+if (document.querySelector("[data-catalog][data-overall]")) {
   void import("./pages/collection").then(module => module.initCollection());
 }
 if (document.querySelector("[data-product-detail]")) {

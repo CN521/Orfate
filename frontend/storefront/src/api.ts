@@ -11,6 +11,8 @@ const messages: Record<string, string> = {
   duplicate_profile: "A matching profile already exists.",
   recalc_limit_reached: "This profile has used its three recalculations for the month.",
   profile_limit_reached: "Your account has reached its ten-profile limit.",
+  address_limit_reached: "This profile already has five addresses.",
+  group_name_taken: "Use a different group name.",
   profile_linked: "This linked profile cannot be recalculated.",
   profile_replace_confirmation_required: "Confirm that you want to replace your existing reading.",
   validation_failed: "Check the highlighted information and try again.",

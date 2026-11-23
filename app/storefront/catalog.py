@@ -34,7 +34,7 @@ TextFilters = Annotated[
 Price = Annotated[int | None, Query(ge=0, le=100_000_000)]
 
 PEOPLE = """
-SELECT p.id AS person_pk,p.profile_no,p.is_self,p.remark,c.id AS customer_pk,c.display_name,
+SELECT p.id AS person_pk,p.profile_no,p.is_self,COALESCE(p.remark,p.subject_name) AS remark,c.id AS customer_pk,c.display_name,
        r.id AS reading_pk,r.no_recommendation,r.tiers_exclusion,r.tiers_display,
        r.natal_demand,r.current_demand,r.valid_until
 FROM customers c
