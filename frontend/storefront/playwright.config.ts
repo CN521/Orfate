@@ -5,5 +5,5 @@ export default defineConfig({
   testDir: "./tests",
   testMatch: "**/*.spec.ts",
   use: {baseURL, channel: "chrome"},
-  webServer: {command: "npm run preview:local", url: baseURL, env: {PORT: "4180"}},
+  webServer: {command: "npm run preview:local", url: baseURL, env: {PORT: "4180", ORFATE_PREVIEW_BAG_ENABLED:"true"}},
 });

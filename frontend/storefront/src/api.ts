@@ -12,6 +12,7 @@ const messages: Record<string, string> = {
   recalc_limit_reached: "This profile has used its three recalculations for the month.",
   profile_limit_reached: "Your account has reached its ten-profile limit.",
   address_limit_reached: "This profile already has five addresses.",
+  cart_token_invalid: "Your guest bag session ended. You can start a new bag.",
   group_name_taken: "Use a different group name.",
   profile_linked: "This linked profile cannot be recalculated.",
   profile_replace_confirmation_required: "Confirm that you want to replace your existing reading.",
@@ -66,15 +67,17 @@ type APIOptions = {
   idempotencyKey?: string;
   redirectOnLogin?: boolean;
   guestCode?: string;
+  cartToken?: string;
 };
 
 export const newRequestKey = () => crypto.randomUUID();
 
 export async function request<T>(path: string, options: APIOptions = {}): Promise<T> {
-  const {method = "GET", body, signal, idempotencyKey, redirectOnLogin = true, guestCode} = options;
+  const {method = "GET", body, signal, idempotencyKey, redirectOnLogin = true, guestCode, cartToken} = options;
   const url = proxyUrl(path);
   const headers = new Headers({Accept: "application/json"});
   if (guestCode) headers.set("X-Orfate-Guest-Code", guestCode);
+  if (cartToken) headers.set("X-Orfate-Cart-Token", cartToken);
   if (method !== "GET") headers.set("Idempotency-Key", idempotencyKey ?? newRequestKey());
   if (body !== undefined) {
     if (method === "GET") throw new TypeError("GET cannot contain a body");

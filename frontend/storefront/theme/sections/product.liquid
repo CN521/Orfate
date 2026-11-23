@@ -50,7 +50,7 @@
       <p class="product-sku" {% if active_variant.sku == blank %}hidden{% endif %}>SKU <span data-sku>{{ active_variant.sku | escape }}</span></p>
       <div class="product-buy">
         <p data-variant-price>{{ active_variant.price | default: product.price | money }}</p>
-        <button type="submit" class="btn" data-add-piece {% unless active_variant.available %}disabled{% endunless %}>
+        <button type="submit" class="btn" data-add-piece {% if settings.orfate_bag_enabled %}disabled{% else %}{% unless active_variant.available %}disabled{% endunless %}{% endif %}>
           {% if active_variant.available %}Add to bag{% else %}Sold out{% endif %}
         </button>
       </div>

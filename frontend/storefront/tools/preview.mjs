@@ -64,6 +64,7 @@ const allPages = {
   "/pages/my-home":{title:"My account",url:"/pages/my-home"},
   "/pages/account-details":{title:"Account details",url:"/pages/account-details"},
   "/pages/verify":{title:"Verify a piece",url:"/pages/verify"},
+  "/pages/wishlist":{title:"Favorites",url:"/pages/wishlist"},
   "/pages/about":{title:"About Orfate",content:"<p>Orfate explores jewelry through the traditional language of the five elements.</p>"},
   "/pages/our-world":{title:"Our world",content:"<p>Explore the materials and ideas behind Orfate.</p>"},
   "/pages/how-it-works":{title:"How it works",content:"<p>Wood, fire, earth, metal and water provide a vocabulary for color and material.</p>"},
@@ -79,6 +80,7 @@ const templates = {
   "/pages/account-details":"page.account-details",
   "/pages/my-home":"page.my-home",
   "/pages/verify":"page.verify",
+  "/pages/wishlist":"page.wishlist",
   "/pages/reading":"page.reading",
 };
 const typeByTemplate = {index:"index","404":"404"};
@@ -135,7 +137,8 @@ export async function renderPage(url) {
     shop:{name:"Orfate",customer_accounts_enabled:true,policies:[{url:"/pages/policy",title:"Store policy"}]},
     pages:{"how-it-works":{url:"/pages/how-it-works"},reading:allPages["/pages/reading"],faq,
       "my-home":allPages["/pages/my-home"],"account-details":allPages["/pages/account-details"],
-      verify:allPages["/pages/verify"]},
+      verify:allPages["/pages/verify"],wishlist:allPages["/pages/wishlist"]},
+    settings:{orfate_bag_enabled:process.env.ORFATE_PREVIEW_BAG_ENABLED === "true"},
     request:{locale:{iso_code:"en"},page_type:typeByTemplate[name] ?? name.split(".")[0]},
     template:{suffix:name.split(".")[1]}, search:{performed:url.searchParams.has("q"),terms:q,results:matches,results_count:matches.length},
     cart:{item_count:0,items:[]}, canonical_url:name === "page.verify" ? url.origin + url.pathname : url.href,
@@ -170,7 +173,7 @@ async function previewProxy(req, res, url) {
   const allowed = new Set([
     "q", "country", "parent", "after", "generation", "mode", "profile_id", "reading_id", "period",
     "sort", "category", "categories", "materials", "series", "attributes", "price_min", "price_max",
-    "in_stock", "on_sale", "from_unmatched", "ticket",
+    "in_stock", "on_sale", "from_unmatched", "ticket", "product_code",
   ]);
   for (const [name, value] of url.searchParams) {
     if (allowed.has(name)) fields.append(name, value);
@@ -183,6 +186,8 @@ async function previewProxy(req, res, url) {
   if (typeof key === "string") headers["Idempotency-Key"] = key;
   const guestCode = req.headers["x-orfate-guest-code"];
   if (typeof guestCode === "string") headers["X-Orfate-Guest-Code"] = guestCode;
+  const cartToken = req.headers["x-orfate-cart-token"];
+  if (typeof cartToken === "string") headers["X-Orfate-Cart-Token"] = cartToken;
   const options = {method:req.method, headers, redirect:"error"};
   if (req.method !== "GET") {
     headers["Content-Type"] = "application/json";
@@ -209,7 +214,8 @@ export function startPreview(port = Number(process.env.PORT ?? 4178)) {
       const localProxy = /^\/apps\/orfate\/v1\/(?:me|places|reading-relationships|readings(?:\/[A-Za-z0-9-]+(?:\/text)?)?|listing(?:\/people)?|products\/(?:cards|context|[A-Za-z0-9_-]+\/(?:context|favorite|waitlist)))$/;
       const profileProxy = /^\/apps\/orfate\/v1\/(?:preferences|profiles(?:\/[A-Za-z0-9_-]+(?:\/(?:[A-Za-z0-9_-]+|addresses\/[a-z0-9-]+(?:\/default)?))?)?)$/;
       const verificationProxy = /^\/apps\/orfate\/v1\/verify(?:\/photo)?$/;
-      if (localProxy.test(url.pathname) || profileProxy.test(url.pathname) || verificationProxy.test(url.pathname)) {
+      const bagProxy = /^\/apps\/orfate\/v1\/(?:cart(?:\/session)?|wishlist(?:\/status)?)$/;
+      if (localProxy.test(url.pathname) || profileProxy.test(url.pathname) || verificationProxy.test(url.pathname) || bagProxy.test(url.pathname)) {
         await previewProxy(req, res, url);
         return;
       }

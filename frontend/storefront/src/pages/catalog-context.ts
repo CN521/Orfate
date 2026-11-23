@@ -5,7 +5,7 @@ export const elements = ["wood", "fire", "earth", "metal", "water"] as const;
 export type Mode = typeof modes[number];
 export type Period = "current" | "lifetime";
 export type Context = {mode: Mode; profile?: string; period: Period};
-export type Person = {id: string; name: string; self: boolean; current_available: boolean};
+export type Person = {id: string; name: string; self: boolean; current_available: boolean; group?:string | null; element?:string | null};
 export type ProductContext = {attributes: string[]; recommendation: Period[]};
 export type CatalogItem = ProductContext & {code: string};
 export type Card = {title: string; handle: string; images: string[]; price_minor: number | null; currency: string | null; in_stock: boolean};
@@ -68,15 +68,37 @@ export function elementLabel(container: HTMLElement, attributes: string[]) {
   container.hidden = !attributes.length;
 }
 
-export function preparePeople(dialog: HTMLDialogElement, entries: Person[], select: (person: Person) => void, includeSelf: boolean) {
+export function preparePeople(dialog: HTMLDialogElement, entries: Person[], select: (person: Person) => void, includeSelf: boolean, clear?: () => void) {
   const list = dialog.querySelector<HTMLElement>("[data-people-options]")!;
   const available = entries.filter(person => includeSelf || !person.self);
   list.replaceChildren();
+  if (clear) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn btn-outline";
+    button.textContent = "No recipient";
+    button.onclick = () => {dialog.close(); clear();};
+    list.append(button);
+  }
+  let previousGroup: string | null = null;
+  const grouped = available.some(person => person.group);
   for (const person of available) {
+    const group = person.self || !grouped ? null : person.group || "Ungrouped";
+    if (group && group !== previousGroup) {
+      const heading = document.createElement("p");
+      heading.className = "people-group-name";
+      heading.textContent = group;
+      list.append(heading);
+    }
+    previousGroup = group;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "btn btn-outline";
     button.textContent = person.self ? `${person.name} (me)` : person.name;
+    if (person.element && elements.some(element => person.element === element)) {
+      button.classList.add("attribute-chip");
+      button.dataset.element = person.element;
+    }
     button.onclick = () => {
       dialog.close();
       select(person);

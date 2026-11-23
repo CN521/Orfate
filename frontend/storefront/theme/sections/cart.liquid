@@ -1,6 +1,7 @@
-<section class="container-page section-space"><div class="container-text">
+<section class="container-page section-space" {% if settings.orfate_bag_enabled %}data-bag-page data-root="{{ routes.root_url | escape }}"{% endif %}><div class="container-text">
   <h1 class="t-h1">Shopping bag</h1>
-  {% if cart.item_count == 0 %}<p>Your bag is empty.</p>
+  {% if settings.orfate_bag_enabled %}{% render 'bag-content' %}
+  {% elsif cart.item_count == 0 %}<p>Your bag is empty.</p>
   {% else %}<ul>{% for item in cart.items %}<li><a href="{{ item.url }}">{{ item.title | escape }}</a> · {{ item.quantity }} · {{ item.final_line_price | money }}</li>{% endfor %}</ul>{% endif %}
   <a class="btn" href="{{ routes.all_products_collection_url }}">Continue exploring</a>
 </div></section>

@@ -1,5 +1,4 @@
 import os
-from datetime import timedelta
 from functools import lru_cache
 from typing import Annotated
 from uuid import UUID
@@ -23,6 +22,7 @@ from app.storefront.reading_inputs import (
     now_utc,
     place_results,
 )
+from app.storefront.receipts import once
 
 router = APIRouter(prefix="/proxy/v1")
 Identity = Annotated[str | None, Depends(proxy_identity)]
@@ -102,46 +102,19 @@ def write(
 ):
     crypto = ready()
     scope = client_scope(request, identity, crypto)
-    receipt = f"{scope.hex()}:{request_key}"
     values = payload if isinstance(payload, dict) else payload.model_dump()
-    fingerprint = crypto.digest("reading_request", [route, values])
     with connect() as connection:
-        connection.execute(
-            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (receipt,)
-        )
         customer = store.owner(connection, identity) if identity else None
         now = now_utc()
-        connection.execute(
-            "DELETE FROM reading_requests WHERE scope=%s AND expires_at<=%s",
-            (scope, now),
-        )
-        saved = connection.execute(
-            """
-            SELECT fingerprint,response_enc FROM reading_requests WHERE scope=%s AND request_key=%s
-        """,
-            (scope, request_key),
-        ).fetchone()
-        if saved:
-            if saved["fingerprint"] != fingerprint:
-                raise ApiError("idempotency_conflict")
-            value = crypto.decrypt(
-                "receipt",
-                "reading_requests",
-                "response_enc",
-                receipt,
-                saved["response_enc"],
-            )
-        else:
+
+        def act():
             limit_queries(crypto, scope, now)
-            value = operation(connection, crypto, customer, scope, now)
-            encoded = crypto.encrypt(
-                "receipt", "reading_requests", "response_enc", receipt, value
-            )
-            connection.execute(
-                "INSERT INTO reading_requests VALUES (%s,%s,%s,%s,%s)",
-                (scope, request_key, fingerprint, encoded, now + timedelta(hours=24)),
-            )
-    if not saved and queue_interpretation:
+            return operation(connection, crypto, customer, scope, now)
+
+        value, replayed = once(
+            connection, crypto, scope, request_key, route, values, now, act
+        )
+    if not replayed and queue_interpretation:
         interpretation.kick()
     return response(value)
 

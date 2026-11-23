@@ -1,0 +1,260 @@
+import {loginReturnUrl, request, StorefrontError} from "../api";
+import {money, remember} from "./catalog-context";
+import {add, busy, button, link, message, mutations} from "./home-controls";
+import {bagToken, mutateBag, readBag} from "./bag-client";
+import type {Bag, BagItem, Favorites, Recipient, SavedItem} from "./bag-client";
+
+type Group<T> = {heading:string;items:T[]};
+
+function groupedItems<T extends SavedItem>(items: T[], recipients: Recipient[]) {
+  const groups = new Map<string,Group<T>>();
+  for (const item of items) {
+    const key = item.recipient_unavailable ? "unavailable" : item.profile_id ?? "";
+    const recipient = recipients.find(person => person.id === item.profile_id);
+    if (!groups.has(key)) {
+      const heading = item.recipient_unavailable ? "Recipient needs updating"
+        : recipient?.self ? "For me" : recipient ? `For ${recipient.name}` : "No recipient";
+      groups.set(key,{heading,items:[]});
+    }
+    groups.get(key)!.items.push(item);
+  }
+  return groups.values();
+}
+
+function recipientSelect(recipients: Recipient[], current: string | null) {
+  const select = document.createElement("select");
+  select.append(new Option("No recipient",""));
+  const groups = new Map<string,HTMLOptGroupElement>();
+  for (const person of recipients) {
+    const option = new Option(person.self ? "For me" : person.name,person.id);
+    const name = person.group;
+    if (name && !person.self) {
+      let group = groups.get(name);
+      if (!group) {
+        group = document.createElement("optgroup");
+        group.label = name;
+        groups.set(name,group);
+        select.append(group);
+      }
+      group.append(option);
+    } else select.append(option);
+  }
+  select.value = current ?? "";
+  return select;
+}
+
+function showItem(parent: HTMLElement, root: HTMLElement, item: SavedItem, known: Recipient[]) {
+  const row = add(parent,"article","","bag-line");
+  const rootUrl = root.dataset.root ?? "/";
+  const info = add(row,"div","","bag-line-info");
+  if (item.image) {
+    const image = add(info,"img");
+    image.src = item.image;
+    image.alt = "";
+    image.loading = "lazy";
+    image.width = 64;
+    image.height = 80;
+  }
+  const caption = add(info,"div");
+  const title = add(caption,root.hasAttribute("data-bag-drawer") ? "h4" : "h3",undefined,"bag-line-title");
+  if (item.handle) {
+    const anchor = link(title,item.title,`${rootUrl}products/${encodeURIComponent(item.handle)}`);
+    anchor.onclick = () => {
+      const recipient = known.find(person => person.id === item.profile_id);
+      remember(recipient
+        ? {mode:recipient.self ? "self" : "other",profile:recipient.id,period:"current"}
+        : {mode:"all_attributed",period:"lifetime"});
+    };
+  } else title.textContent = item.title;
+  return {row,caption};
+}
+
+function recipientEditor(row: HTMLElement, item: SavedItem, people: Recipient[], status: HTMLElement, change: (profile: string | null, units?: number) => Promise<void>, quantity = 1) {
+  if (!people.length && !item.recipient_unavailable) return;
+  const editor = add(row,"details","","bag-recipient-edit");
+  add(editor,"summary","Change recipient");
+  const form = add(editor,"form","","bag-edit-form");
+  const label = add(form,"label","Recipient");
+  const select = recipientSelect(people,item.profile_id);
+  label.append(select);
+  let units: HTMLInputElement | undefined;
+  if (quantity > 1) {
+    const amount = add(form,"label","Quantity to move");
+    units = add(amount,"input");
+    units.type = "number";
+    units.min = "1";
+    units.max = String(quantity);
+    units.step = "1";
+    units.value = String(quantity);
+    units.required = true;
+  }
+  const save = add(form,"button","Save recipient","btn btn-outline");
+  save.type = "submit";
+  form.onsubmit = event => {
+    event.preventDefault();
+    void busy(save,status,() => change(select.value || null,units ? Number(units.value) : undefined));
+  };
+}
+
+function drawBag(root: HTMLElement, bag: Bag) {
+  const items = root.querySelector<HTMLElement>("[data-bag-items]")!;
+  const status = root.querySelector<HTMLElement>("[data-bag-status]")!;
+  const summary = root.querySelector<HTMLElement>("[data-bag-summary]")!;
+  items.replaceChildren();
+  summary.replaceChildren();
+  status.textContent = bag.count ? "" : "Your bag is empty.";
+  for (const group of groupedItems(bag.items,bag.recipients)) {
+    const section = add(items,"section","","bag-group");
+    add(section,root.hasAttribute("data-bag-drawer") ? "h3" : "h2",group.heading,"t-h3");
+    for (const item of group.items) drawBagItem(section,root,item,status,bag);
+  }
+  for (const total of bag.totals) {
+    const formatted = money(total.amount_minor,total.currency);
+    if (formatted) {
+      const line = add(summary,"p");
+      add(line,"span","Subtotal");
+      add(line,"strong",formatted);
+    }
+  }
+  summary.hidden = !summary.childElementCount;
+}
+
+function drawBagItem(section: HTMLElement, root: HTMLElement, item: BagItem, status: HTMLElement, bag: Bag) {
+  const {row,caption} = showItem(section,root,item,bag.recipients);
+  if (item.variant_title && item.variant_title !== "Default Title") add(caption,"p",item.variant_title);
+  const price = money(item.quantity * item.price_minor,item.currency);
+  if (price) add(caption,"p",price);
+  if (!item.available) add(caption,"p","Currently unavailable.");
+  const form = add(row,"form","","bag-edit-form bag-quantity");
+  const label = add(form,"label","Quantity");
+  const amount = add(label,"input");
+  amount.type = "number";
+  amount.min = "1";
+  amount.max = "2147483647";
+  amount.step = "1";
+  amount.value = String(item.quantity);
+  amount.required = true;
+  const update = add(form,"button","Update quantity","btn btn-outline");
+  update.type = "submit";
+  form.onsubmit = event => {
+    event.preventDefault();
+    const quantity = Number(amount.value);
+    if (quantity === item.quantity) return;
+    void busy(update,status,async () => {await mutateBag("PATCH",{id:item.id,quantity});});
+  };
+  recipientEditor(row,item,bag.recipients,status,async (profile,units) => {
+    await mutateBag("PATCH",{id:item.id,profile_id:profile,...(units ? {move_quantity:units} : {})});
+    status.textContent = "Recipient updated.";
+  },item.quantity);
+  const remove = button(row,"Remove",() => void busy(remove,status,async () => {
+    await mutateBag("DELETE",{id:item.id});
+  }));
+  remove.setAttribute("aria-label",`Remove ${item.title} from bag`);
+}
+
+function initFavorites(root: HTMLElement) {
+  const items = root.querySelector<HTMLElement>("[data-bag-items]")!;
+  const status = root.querySelector<HTMLElement>("[data-bag-status]")!;
+  const mutate = mutations();
+
+  function draw(data: Favorites) {
+    items.replaceChildren();
+    status.textContent = data.items.length ? "" : "You haven’t saved any pieces yet.";
+    for (const group of groupedItems(data.items,data.recipients)) {
+      const section = add(items,"section","","bag-group");
+      add(section,"h2",group.heading,"t-h3");
+      for (const item of group.items) {
+        const {row,caption} = showItem(section,root,item,data.recipients);
+        if (!item.handle) add(caption,"p","Currently unavailable.");
+        recipientEditor(row,item,data.recipients,status,async profile => {
+          draw(await mutate<Favorites>("PATCH","/wishlist",{id:item.id,profile_id:profile}));
+          status.textContent = "Recipient updated.";
+        });
+        const remove = button(row,"Remove",() => void busy(remove,status,async () => {
+          draw(await mutate<Favorites>("DELETE","/wishlist",{id:item.id}));
+        }));
+        remove.setAttribute("aria-label",`Remove ${item.title} from favorites`);
+      }
+    }
+  }
+
+  function load() {
+    items.replaceChildren();
+    status.textContent = "Loading your favorites…";
+    void request<Favorites>("/wishlist",{redirectOnLogin:false}).then(draw).catch(error => {
+      status.textContent = message(error);
+      if (error instanceof StorefrontError && error.code === "login_required") {
+        const login = loginReturnUrl(document.body.dataset.loginUrl ?? "",new URL(location.href));
+        if (login) link(items,"Sign in",login,"btn");
+      } else button(items,"Try again",load);
+    });
+  }
+  load();
+}
+
+export function initShoppingBag() {
+  const drawer = document.querySelector<HTMLDialogElement>("[data-bag-drawer]");
+  const page = document.querySelector<HTMLElement>("[data-bag-page]");
+  const triggers = [...document.querySelectorAll<HTMLAnchorElement>("[data-open-bag]")];
+  const surfaces = [drawer,page].filter((root): root is HTMLElement => root !== null);
+  let revision = 0;
+  let opener: HTMLElement | null = null;
+
+  function render(bag: Bag) {
+    revision++;
+    for (const trigger of triggers) {
+      const badge = trigger.querySelector<HTMLElement>("[data-bag-count]");
+      if (badge) {
+        badge.hidden = !bag.count;
+        badge.textContent = String(bag.count);
+      }
+      trigger.setAttribute("aria-label",`Shopping bag, ${bag.count} ${bag.count === 1 ? "item" : "items"}`);
+    }
+    for (const root of surfaces) drawBag(root,bag);
+  }
+
+  async function load() {
+    const generation = ++revision;
+    try {
+      const bag = await readBag();
+      if (generation === revision) render(bag);
+    } catch (error) {
+      if (generation !== revision) return;
+      for (const root of surfaces) {
+        const status = root.querySelector<HTMLElement>("[data-bag-status]")!;
+        status.textContent = message(error) + " ";
+        button(status,"Try again",() => void load());
+      }
+    }
+  }
+
+  function open(trigger: HTMLElement | null, reload: boolean) {
+    if (!drawer) return;
+    if (!drawer.open) {
+      opener = trigger;
+      drawer.showModal();
+    }
+    if (reload) void load();
+  }
+
+  for (const trigger of triggers) {
+    trigger.addEventListener("click",event => {
+      if (!drawer || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      open(trigger,true);
+    });
+  }
+  drawer?.addEventListener("close",() => opener?.focus());
+  window.addEventListener("orfate:bag-change",event => {
+    if (event instanceof CustomEvent) render(event.detail as Bag);
+  });
+  window.addEventListener("orfate:open-bag",event => {
+    open(event instanceof CustomEvent && event.detail instanceof HTMLElement ? event.detail : null,false);
+  });
+  window.addEventListener("storage",event => {
+    if (event.key === "orfate.guest-bag.v1") void load();
+  });
+  if (page || bagToken() || document.body.hasAttribute("data-signed-shopify-customer")) void load();
+  const favorites = document.querySelector<HTMLElement>("[data-wishlist-page]");
+  if (favorites) initFavorites(favorites);
+}

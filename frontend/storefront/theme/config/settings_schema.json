@@ -6,5 +6,11 @@
     "theme_version": "0.1.0",
     "theme_documentation_url": "https://shopify.dev/docs/storefronts/themes/architecture",
     "theme_support_url": "https://help.shopify.com/"
+  },
+  {
+    "name": "Shopping bag",
+    "settings": [
+      {"type":"checkbox","id":"orfate_bag_enabled","label":"Enable Orfate shopping bag and favorites","default":false}
+    ]
   }
 ]

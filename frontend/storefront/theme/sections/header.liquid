@@ -1,5 +1,7 @@
 <header class="store-header" data-site-header>
   {% assign account_url = section.settings.my_home_url | default: pages['my-home'].url | default: section.settings.account_details_url | default: routes.account_url %}
+  {% assign wishlist_url = section.settings.wishlist_url %}
+  {% if settings.orfate_bag_enabled %}{% assign wishlist_url = wishlist_url | default: pages.wishlist.url %}{% endif %}
   <div class="nav-row">
     <nav class="nav-left" aria-label="Primary navigation">
       <button class="icon-button" type="button" data-open-dialog="nav-drawer" aria-label="Open menu" aria-haspopup="dialog">{% render 'icon', name: 'menu' %}</button>
@@ -17,10 +19,12 @@
     </a>
     <nav class="nav-actions" aria-label="Store tools">
       <div class="desktop-search">{% render 'search-form', input_id: 'DesktopSearch', search_url: routes.search_url, suggest_url: routes.predictive_search_url, terms: search.terms %}</div>
-      {% if section.settings.wishlist_url != blank %}<a href="{{ section.settings.wishlist_url }}" class="icon-button" aria-label="Favorites">{% render 'icon', name: 'heart' %}</a>{% endif %}
+      {% if wishlist_url != blank %}<a href="{{ wishlist_url }}" class="icon-button" aria-label="Favorites">{% render 'icon', name: 'heart' %}</a>{% endif %}
       <button class="icon-button mobile-search" type="button" data-open-dialog="search-drawer" aria-haspopup="dialog" aria-label="Open search">{% render 'icon', name: 'search' %}</button>
-      <a class="icon-button bag-link" href="{{ routes.cart_url }}" aria-label="Shopping bag, {{ cart.item_count }} items">
-        {% render 'icon', name: 'bag' %}{% if cart.item_count > 0 %}<span aria-hidden="true">{{ cart.item_count }}</span>{% endif %}
+      <a class="icon-button bag-link" href="{{ routes.cart_url }}" {% if settings.orfate_bag_enabled %}data-open-bag aria-haspopup="dialog" aria-label="Shopping bag"{% else %}aria-label="Shopping bag, {{ cart.item_count }} items"{% endif %}>
+        {% render 'icon', name: 'bag' %}
+        {% if settings.orfate_bag_enabled %}<span data-bag-count aria-hidden="true" hidden></span>
+        {% elsif cart.item_count > 0 %}<span aria-hidden="true">{{ cart.item_count }}</span>{% endif %}
       </a>
       {% if shop.customer_accounts_enabled %}<a class="icon-button desktop-account" href="{{ account_url }}" aria-label="My account">{% render 'icon', name: 'account' %}</a>{% endif %}
     </nav>
@@ -49,6 +53,15 @@
     <div class="drawer-bar"><h2 id="search-title" class="t-h2">Search</h2><form method="dialog"><button class="icon-button" aria-label="Close search">{% render 'icon', name: 'close' %}</button></form></div>
     <div class="drawer-content">{% render 'search-form', input_id: 'MobileSearch', search_url: routes.search_url, suggest_url: routes.predictive_search_url, terms: search.terms %}</div>
   </dialog>
+  {% if settings.orfate_bag_enabled %}
+    <dialog class="drawer bag-drawer" data-bag-drawer data-root="{{ routes.root_url | escape }}" aria-labelledby="bag-drawer-title">
+      <div class="drawer-bar"><h2 id="bag-drawer-title" class="t-h2">Shopping bag</h2><form method="dialog"><button class="icon-button" aria-label="Close bag">{% render 'icon', name: 'close' %}</button></form></div>
+      <div class="drawer-content">
+        {% render 'bag-content' %}
+        <a class="btn" href="{{ routes.cart_url }}">View shopping bag</a>
+      </div>
+    </dialog>
+  {% endif %}
 </header>
 {% schema %}
 {"name":"Header","settings":[{"type":"image_picker","id":"logo","label":"Logo"},{"type":"link_list","id":"shop_menu","label":"Shop menu"},{"type":"link_list","id":"about_menu","label":"About menu"},{"type":"link_list","id":"help_menu","label":"Help menu"},{"type":"url","id":"discover_url","label":"Discovery page"},{"type":"url","id":"wishlist_url","label":"Favorites page"},{"type":"url","id":"my_home_url","label":"Orfate account home"},{"type":"url","id":"account_details_url","label":"Orfate account details page"}]}

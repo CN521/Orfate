@@ -57,7 +57,15 @@ def readings(database, monkeypatch):
     client = TestClient(app)
 
     def call(
-        path, *, values=None, customer="", key=None, method=None, code=None, **params
+        path,
+        *,
+        values=None,
+        customer="",
+        key=None,
+        method=None,
+        code=None,
+        cart_token=None,
+        **params,
     ):
         fields = dict(
             params,
@@ -71,6 +79,8 @@ def readings(database, monkeypatch):
         headers = {"Idempotency-Key": key or uuid4().hex}
         if code:
             headers["X-Orfate-Guest-Code"] = code
+        if cart_token:
+            headers["X-Orfate-Cart-Token"] = cart_token
         return client.request(
             method or ("GET" if values is None else "POST"),
             f"/proxy/v1{path}?{urlencode(fields)}",

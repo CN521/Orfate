@@ -10,6 +10,8 @@ from app.core.errors import ApiError
 from app.storefront import catalog_data as data
 from app.storefront import readings_store
 from app.storefront.accounts import connect
+from app.storefront.bag_inputs import Code
+from app.storefront.bag_store import set_saved
 from app.storefront.catalog_order import sections
 from app.storefront.reading_inputs import now_utc
 from app.storefront.readings import (
@@ -22,7 +24,6 @@ from app.storefront.readings import (
 )
 
 router = APIRouter(prefix="/proxy/v1")
-Code = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,80}$")]
 ProfileNo = Annotated[str | None, Query(max_length=40)]
 Mode = Literal["self", "other", "all_attributed", "all_attributeless"]
 Period = Literal["current", "lifetime"]
@@ -36,13 +37,14 @@ Price = Annotated[int | None, Query(ge=0, le=100_000_000)]
 PEOPLE = """
 SELECT p.id AS person_pk,p.profile_no,p.is_self,COALESCE(p.remark,p.subject_name) AS remark,c.id AS customer_pk,c.display_name,
        r.id AS reading_pk,r.no_recommendation,r.tiers_exclusion,r.tiers_display,
-       r.natal_demand,r.current_demand,r.valid_until
+       r.natal_demand,r.current_demand,r.valid_until,g.name AS group_name
 FROM customers c
 JOIN profiles p ON p.owner_customer_id=c.id AND p.deleted_at IS NULL AND p.source='local'
 JOIN readings r ON r.profile_id=p.id AND r.is_current
+LEFT JOIN profile_groups g ON g.id=p.group_id AND g.customer_id=c.id AND g.deleted_at IS NULL
 WHERE c.shopify_customer_id=%s AND c.status='active' AND c.deleted_at IS NULL
   AND c.onboarded_at IS NOT NULL AND c.handle IS NOT NULL AND c.display_name IS NOT NULL
-ORDER BY p.is_self DESC,p.id
+ORDER BY p.is_self DESC,g.sort_order NULLS LAST,p.id
 """
 
 
@@ -189,6 +191,8 @@ def listing_people(identity: Identity):
                 else row["remark"] or "Saved profile",
                 "self": row["is_self"],
                 "current_available": has_current(row, now),
+                "group": row["group_name"],
+                "element": display_element(row),
             }
             for row in people(connection, identity)
         ]
@@ -466,22 +470,7 @@ def favorite(identity: Identity, code: Code, body: Saved, profile_id: ProfileNo 
         if profile and profile["source"] != "local":
             raise ApiError("not_found")
         person = profile["id"] if profile and not profile["is_self"] else None
-        current = connection.execute(
-            """
-            SELECT id FROM wishlists WHERE customer_id=%s AND product_id=%s
-            AND for_profile_id IS NOT DISTINCT FROM %s AND deleted_at IS NULL
-            """,
-            (customer, product["id"], person),
-        ).fetchone()
-        if body.saved and not current:
-            connection.execute(
-                "INSERT INTO wishlists(customer_id,product_id,for_profile_id) VALUES (%s,%s,%s)",
-                (customer, product["id"], person),
-            )
-        if not body.saved and current:
-            connection.execute(
-                "UPDATE wishlists SET deleted_at=now() WHERE id=%s", (current["id"],)
-            )
+        set_saved(connection, customer, product["id"], person, body.saved, now_utc())
     return response({"saved": body.saved})
 
 

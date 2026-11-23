@@ -83,6 +83,9 @@ if (document.querySelector("[data-catalog][data-overall]")) {
 if (document.querySelector("[data-product-detail]")) {
   void import("./pages/product").then(module => module.initProduct());
 }
+if (document.body.hasAttribute("data-orfate-bag")) {
+  void import("./pages/shopping-bag").then(module => module.initShoppingBag());
+}
 if (document.querySelector("[data-page-search]")) {
   void import("./pages/search").then(module => module.initSearch());
   void import("./pages/catalog-search").then(module => module.initCatalogSearch());

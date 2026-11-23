@@ -1,5 +1,6 @@
 import {request, StorefrontError} from "../api";
 import {setThemeElement} from "../appearance";
+import {mutateBag, openBag, orfateBagEnabled} from "./bag-client";
 import {context, elementLabel, label, markerLabel, matched, people, personQuery, preparePeople, remember} from "./catalog-context";
 import type {Context, Person, ProductContext} from "./catalog-context";
 
@@ -56,6 +57,9 @@ export async function initProduct() {
   const dialog = host.querySelector<HTMLDialogElement>("[data-shopping-people]")!;
   const chooser = host.querySelector<HTMLButtonElement>("[data-change-subject]")!;
   const code = host.dataset.productCode ?? "";
+  const commerce = orfateBagEnabled();
+  let adding = false;
+  let buyReady = !commerce;
   let detail: ProductDetails | null = null;
 
   const variant = () => form?.querySelector<HTMLInputElement>("input[name=id]:checked");
@@ -67,8 +71,8 @@ export async function initProduct() {
     sku.parentElement!.hidden = !sku.textContent;
     const soldOut = choice.dataset.available !== "true";
     if (add) {
-      add.disabled = soldOut;
-      add.textContent = soldOut ? "Sold out" : "Add to bag";
+      add.disabled = soldOut || adding || !buyReady;
+      add.textContent = soldOut ? "Sold out" : adding ? "Adding to bag…" : "Add to bag";
     }
     waitlist.hidden = !soldOut || !detail;
     const registered = !!detail?.waitlisted_variants.includes(choice.value);
@@ -83,10 +87,12 @@ export async function initProduct() {
   const own = knownPeople.find(person => person.self);
   const saved = context();
   const other = saved?.mode === "other" ? knownPeople.find(person => person.id === saved.profile && !person.self) : undefined;
-  let selected: Person | undefined = other ?? own;
+  let selected: Person | undefined = other ?? (commerce && saved?.mode !== "self" ? undefined : own);
   let current: Context = other
     ? {mode:"other", profile:other.id, period:saved!.period}
-    : {mode:"self", profile:own?.id, period:saved?.period ?? "current"};
+    : selected || !commerce
+      ? {mode:"self", profile:own?.id, period:saved?.period ?? "current"}
+      : {mode:"all_attributed", period:"lifetime"};
   const fromUnmatched = location.hash === "#from-other-pieces";
   let pending: AbortController | undefined;
 
@@ -134,16 +140,24 @@ export async function initProduct() {
     pending = controller;
     const query = personQuery(current);
     if (fromUnmatched) query.set("from_unmatched", "true");
-    subjectLabel.textContent = selected?.self || !selected ? "Shopping for me" : `Shopping for ${selected.name}`;
+    subjectLabel.textContent = selected?.self || (!selected && !commerce)
+      ? "Shopping for me" : selected ? `Shopping for ${selected.name}` : "Shopping without a recipient";
     detail = null;
     save.hidden = true;
     waitlist.hidden = true;
     feedback.textContent = "";
     try {
-      const result = await request<ProductDetails>(`/products/${encodeURIComponent(code)}/context?${query}`, {
+      const details = request<ProductDetails>(`/products/${encodeURIComponent(code)}/context?${query}`, {
         redirectOnLogin:false, signal:controller.signal,
       });
+      const favoriteQuery = new URLSearchParams({product_code:code});
+      if (selected) favoriteQuery.set("profile_id",selected.id);
+      const status = commerce
+        ? request<{saved:boolean}>(`/wishlist/status?${favoriteQuery}`,{redirectOnLogin:false,signal:controller.signal}).catch(() => null)
+        : Promise.resolve(null);
+      const [result, favoriteStatus] = await Promise.all([details,status]);
       if (controller.signal.aborted) return;
+      if (commerce) result.saved = favoriteStatus?.saved ?? false;
       detail = result;
       showDetail(result);
       subjectLabel.parentElement!.hidden = false;
@@ -158,7 +172,12 @@ export async function initProduct() {
     current = {mode:person.self ? "self" : "other", profile:person.id, period:person.current_available ? "current" : "lifetime"};
     remember(current);
     void refresh();
-  }, true);
+  }, true, commerce ? () => {
+    selected = undefined;
+    current = {mode:"all_attributed", period:"lifetime"};
+    remember(current);
+    void refresh();
+  } : undefined);
   chooser.onclick = () => {
     dialog.showModal();
     dialog.addEventListener("close", () => chooser.focus(), {once:true});
@@ -170,9 +189,11 @@ export async function initProduct() {
     if (current.mode === "other" && current.profile) query.set("profile_id", current.profile);
     save.disabled = true;
     try {
-      const answer = await request<{saved:boolean}>(`/products/${encodeURIComponent(code)}/favorite?${query}`, {
-        method:"PUT", body:{saved:!target.saved},
-      });
+      const answer = commerce
+        ? await request<{saved:boolean}>("/wishlist", {method:"PUT",body:{saved:!target.saved,product_code:code,profile_id:selected?.id ?? null}})
+        : await request<{saved:boolean}>(`/products/${encodeURIComponent(code)}/favorite?${query}`, {
+          method:"PUT", body:{saved:!target.saved},
+        });
       if (target === detail) {
         target.saved = answer.saved;
         showDetail(target);
@@ -192,10 +213,31 @@ export async function initProduct() {
     } catch (error) {feedback.textContent = error instanceof StorefrontError ? error.message : "Unable to join the restock list.";}
     finally {showVariant();}
   };
-  form?.addEventListener("submit", event => {
-    if (!variant() || variant()?.dataset.available !== "true") event.preventDefault();
-    // Preserve the recipient on this tab to support the Orfate cart handoff.
+  form?.addEventListener("submit", async event => {
+    const choice = variant();
+    if (!choice || choice.dataset.available !== "true") {
+      event.preventDefault();
+      return;
+    }
     if (matched(current.mode) && selected) remember(current);
+    if (!commerce) return;
+    event.preventDefault();
+    if (adding) return;
+    adding = true;
+    feedback.textContent = "";
+    showVariant();
+    try {
+      await mutateBag("POST", {product_code:code,variant_id:choice.value,quantity:1,profile_id:selected?.id ?? null});
+      feedback.textContent = "Added to your bag.";
+      openBag(add ?? undefined);
+    } catch (error) {
+      feedback.textContent = error instanceof StorefrontError ? error.message : "Unable to add this piece to your bag.";
+    } finally {
+      adding = false;
+      showVariant();
+    }
   });
+  buyReady = true;
+  showVariant();
   await refresh();
 }

@@ -243,6 +243,14 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 
 - 在另一个终端沿用 D2 的主题预览启动方式，打开 `http://127.0.0.1:4178/pages/verify`。同一个测试库重启时复用原查验密钥。开发店联调需核实短时照片转发及受信代理后的真实客户端 IP。Shopify App Proxy 通过 `X-Forwarded-For` 转发客户端地址。[Shopify App Proxy 认证](https://shopify.dev/docs/apps/build/online-store/app-proxies/authenticate-app-proxies)
 
+## E1 购物袋与收藏
+
+- 迁移 `0017`。通过 `/v1/cart` 管理商品、数量和选购对象。同一规格按对象分行，可把一行中的部分数量改给另一人。加袋、改数量和登录合并均不会预留或扣减库存，库存校验与预留由 E2 接入。
+- 访客令牌由服务器签发，30 天有效，浏览器仅保存令牌。登录后在同一事务合并到该账户的购物袋并停用旧令牌。本人、亲友与未标注的分行分别保留。Shopify App Proxy 不转发用于此用途的 Cookie，预览和主题通过 `X-Orfate-Cart-Token` 传递令牌。[Shopify App Proxy 认证](https://shopify.dev/docs/apps/build/online-store/app-proxies/authenticate-app-proxies)
+- `/v1/wishlist` 按商品和选购对象保存账户收藏。商品页继承本次浏览的对象，全部作品模式及手动选择 **No recipient** 时不标注。购物袋抽屉、独立页与收藏页都从服务器读取数据。
+- 在本地测试库运行 `alembic upgrade head`。沿用 D2–D5 的 API、Redis、签名预览和样品数据。在 API 终端设置 `ORFATE_STOREFRONT_BAG_ENABLED=true`，在主题预览终端设置 `ORFATE_PREVIEW_BAG_ENABLED=true`。本地入口为 `/products/stone-study`、`/cart` 和 `/pages/wishlist`。
+- 验证登录合并时，先在主题预览终端设置 `ORFATE_PREVIEW_GUEST=true` 并添加样品。保留浏览器和端口，将该值改为 `false` 后重启同一个预览，再刷新购物袋。预览使用固定的模拟客户。开发店需确认代理转发令牌头，并在主题设置中启用 Orfate 购物袋及为收藏页分配 `wishlist` 模板。
+
 ## 待处理事项
 
 | 项目 | 当前结果 | 后续处理 |
@@ -253,6 +261,7 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 | D5 店铺联调 | 列表、详情和搜索已接入本地预览 | 开发店 App Proxy、真实商品资料、原生加袋、客服链接和促销配置联调。到货邮件在 D31 接入，购物袋档案绑定在 E 阶段接入 |
 | D6 账户生命周期 | 主页、本人及亲友档案、地址和偏好已接入本地流程 | 邮箱、手机与找回等待 D11 和 D31 接入。整账户销户等待订单匿名化、审计脱敏及 Shopify 合规删数联调。持有与为亲友购买的数据随 E 阶段接入 |
 | D7 查验联调 | 访客查验、限频锁定和短时照片链接已接入本地流程 | 开发店 App Proxy、真实客户端 IP 和托管查验密钥联合验收。实际绑卡、发货实拍关联、认领及换卡随 E 阶段接入 |
+| E1 购物袋联调 | 加袋、数量、选购标注、访客合并和收藏已接入本地 | 开发店真实登录与代理令牌头联调，结账、库存预留与付款随 E2 接入 |
 | 管理工具的后续接入 | 现有库接入了编号检索、联系方式和随机码查验接口、待审批、告警与备份 | 待办、工单提及、任务结果与审批结果通知随业务模块接入。作品和客户数据写入上线时共同验证查找格式 |
 
 ## GitHub 与 AWS
