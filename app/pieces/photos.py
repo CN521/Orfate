@@ -7,7 +7,7 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
 from app.core.errors import ApiError
-from app.intake.images import MAX_JPEG_BYTES
+from app.core.media import MAX_JPEG_BYTES
 
 UUID_PATH = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 PIECE_PATH = re.compile(rf"intake/piece-photos/{UUID_PATH}/{UUID_PATH}\.jpg")

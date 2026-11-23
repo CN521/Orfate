@@ -1,3 +1,4 @@
+import hmac
 import re
 import secrets
 
@@ -33,3 +34,9 @@ def valid_code(code, length):
 def generate_code(length):
     payload = "".join(secrets.choice(ALPHABET) for _ in range(length - 1))
     return payload + check_character(payload)
+
+
+def piece_code_hash(key, formatted):
+    if len(key) != 32:
+        raise ValueError("A hash key must have 32 bytes")
+    return hmac.digest(key, formatted.encode(), "sha256")

@@ -333,4 +333,18 @@ body[data-theme-ready],body[data-theme-ready] :is(.site-chrome,.store-header,.dr
   .my-home :is(.home-tabs,.home-actions) .btn{padding-inline:1rem}
   .home-reminders>label{min-height:40px}
 }
+
+.verify-fields{display:grid;gap:.5rem;max-width:32rem;margin-top:var(--space-lg)}
+.verify-fields label{font-weight:600}
+.verify-fields input{width:100%;font:inherit;padding:.65rem .75rem;border:1px solid var(--color-border);color:var(--color-text-primary);background:var(--color-bg-primary)}
+.verify-fields input+label,.verify-fields>div{margin-top:.6rem}
+.verify-fields input[aria-invalid=true]{border-color:currentColor}
+.verify-fields button[disabled]{opacity:.65}
+[data-verify-status]:not(:empty){margin-top:.75rem}
+.verify-result{margin-top:var(--space-lg);border-top:1px solid var(--color-border);padding-top:var(--space-md)}
+.verify-images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-md);margin-top:var(--space-md)}
+.verify-images figure{margin:0;min-width:0}
+.verify-images img{width:100%;height:auto}
+.verify-images figcaption{margin-top:.35rem;color:var(--color-text-secondary)}
+@media(max-width:480px){.verify-images{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

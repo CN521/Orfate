@@ -63,6 +63,7 @@ const allPages = {
   "/pages/reading":{title:"Discover my elements",url:"/pages/reading"},
   "/pages/my-home":{title:"My account",url:"/pages/my-home"},
   "/pages/account-details":{title:"Account details",url:"/pages/account-details"},
+  "/pages/verify":{title:"Verify a piece",url:"/pages/verify"},
   "/pages/about":{title:"About Orfate",content:"<p>Orfate explores jewelry through the traditional language of the five elements.</p>"},
   "/pages/our-world":{title:"Our world",content:"<p>Explore the materials and ideas behind Orfate.</p>"},
   "/pages/how-it-works":{title:"How it works",content:"<p>Wood, fire, earth, metal and water provide a vocabulary for color and material.</p>"},
@@ -77,6 +78,7 @@ const templates = {
   "/pages/our-world":"page.our-world", "/pages/how-it-works":"page.how-it-works", "/pages/policy":"page.policy", "/pages/faq":"page.faq",
   "/pages/account-details":"page.account-details",
   "/pages/my-home":"page.my-home",
+  "/pages/verify":"page.verify",
   "/pages/reading":"page.reading",
 };
 const typeByTemplate = {index:"index","404":"404"};
@@ -132,10 +134,12 @@ export async function renderPage(url) {
     article:story, blog:{title:"Journal",articles:[story]},
     shop:{name:"Orfate",customer_accounts_enabled:true,policies:[{url:"/pages/policy",title:"Store policy"}]},
     pages:{"how-it-works":{url:"/pages/how-it-works"},reading:allPages["/pages/reading"],faq,
-      "my-home":allPages["/pages/my-home"],"account-details":allPages["/pages/account-details"]},
+      "my-home":allPages["/pages/my-home"],"account-details":allPages["/pages/account-details"],
+      verify:allPages["/pages/verify"]},
     request:{locale:{iso_code:"en"},page_type:typeByTemplate[name] ?? name.split(".")[0]},
     template:{suffix:name.split(".")[1]}, search:{performed:url.searchParams.has("q"),terms:q,results:matches,results_count:matches.length},
-    cart:{item_count:0,items:[]}, canonical_url:url.href, page_title:page.title ?? (name === "index" ? "Orfate" : name.split(".")[0]),
+    cart:{item_count:0,items:[]}, canonical_url:name === "page.verify" ? url.origin + url.pathname : url.href,
+    page_title:page.title ?? (name === "index" ? "Orfate" : name.split(".")[0]),
     page_description:"Local storefront theme preview", content_for_header:"",
   };
   context.content_for_layout = await renderSections(data(`templates/${name}.json`), context, name);
@@ -166,7 +170,7 @@ async function previewProxy(req, res, url) {
   const allowed = new Set([
     "q", "country", "parent", "after", "generation", "mode", "profile_id", "reading_id", "period",
     "sort", "category", "categories", "materials", "series", "attributes", "price_min", "price_max",
-    "in_stock", "on_sale", "from_unmatched",
+    "in_stock", "on_sale", "from_unmatched", "ticket",
   ]);
   for (const [name, value] of url.searchParams) {
     if (allowed.has(name)) fields.append(name, value);
@@ -190,7 +194,8 @@ async function previewProxy(req, res, url) {
     const reply = await fetch(`http://127.0.0.1:${port}/proxy${path}?${fields}`, options);
     res.statusCode = reply.status;
     res.setHeader("cache-control", "no-store");
-    res.end(await reply.text());
+    res.setHeader("content-type",reply.headers.get("content-type") ?? "application/json");
+    res.end(Buffer.from(await reply.arrayBuffer()));
   } catch {
     res.statusCode = 503;
     res.end(JSON.stringify({error:{code:"service_paused"}}));
@@ -203,7 +208,8 @@ export function startPreview(port = Number(process.env.PORT ?? 4178)) {
     try {
       const localProxy = /^\/apps\/orfate\/v1\/(?:me|places|reading-relationships|readings(?:\/[A-Za-z0-9-]+(?:\/text)?)?|listing(?:\/people)?|products\/(?:cards|context|[A-Za-z0-9_-]+\/(?:context|favorite|waitlist)))$/;
       const profileProxy = /^\/apps\/orfate\/v1\/(?:preferences|profiles(?:\/[A-Za-z0-9_-]+(?:\/(?:[A-Za-z0-9_-]+|addresses\/[a-z0-9-]+(?:\/default)?))?)?)$/;
-      if (localProxy.test(url.pathname) || profileProxy.test(url.pathname)) {
+      const verificationProxy = /^\/apps\/orfate\/v1\/verify(?:\/photo)?$/;
+      if (localProxy.test(url.pathname) || profileProxy.test(url.pathname) || verificationProxy.test(url.pathname)) {
         await previewProxy(req, res, url);
         return;
       }

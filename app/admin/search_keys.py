@@ -1,8 +1,13 @@
-import hmac
 import re
 
 from app.core.crypto import KeyedHasher
-from app.core.random_codes import POSITIONS, format_code, normalize_code, valid_code
+from app.core.random_codes import (
+    POSITIONS,
+    format_code,
+    normalize_code,
+    piece_code_hash,
+    valid_code,
+)
 
 EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
 PHONE = re.compile(r"\+[1-9][0-9]{6,14}")
@@ -39,7 +44,5 @@ class LookupKeys:
             raw = self.master.unwrap(
                 self.wrapped.ciphertext, context=self.wrapped.context
             )
-            if len(raw) != 32:
-                raise ValueError("A hash key must have 32 bytes")
-            return hmac.digest(raw, value, "sha256")
+            return piece_code_hash(raw, normalized)
         return self.contacts.digest(kind, value)

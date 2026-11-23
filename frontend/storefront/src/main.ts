@@ -1,6 +1,13 @@
 import { initAppearance, setThemeElement } from "./appearance";
+import {consumeQrCode} from "./pages/verify-code";
 
 const bound = new WeakSet<HTMLElement>();
+const verifyPage = document.querySelector<HTMLElement>("[data-verify-piece]");
+if (verifyPage) {
+  const qr = consumeQrCode(new URL(location.href));
+  if (qr) history.replaceState(history.state,"",qr.url);
+  void import("./pages/verification").then(module => module.initVerification(verifyPage, qr?.code));
+}
 
 function setupNavigation() {
   document.querySelectorAll<HTMLElement>("[data-open-dialog]").forEach(trigger => {

@@ -18,6 +18,7 @@ const messages: Record<string, string> = {
   validation_failed: "Check the highlighted information and try again.",
   forbidden: "This action isn’t available for your account.",
   not_found: "We couldn’t find that information.",
+  verify_failed: "We couldn’t verify the piece. Check the engraved number and the card code.",
   rate_limited: "Please wait a moment before trying again.",
   service_paused: "This feature is temporarily unavailable.",
   idempotency_conflict: "This request has already been used. Review the details and try again.",

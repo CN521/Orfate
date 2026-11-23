@@ -1,0 +1,30 @@
+<section class="container-page section-space" data-verify-piece>
+  <div class="container-text">
+    <h1 class="t-h1">Verify a piece</h1>
+    <p>Enter the number engraved on your piece and the code on its card.</p>
+    <form class="verify-fields" data-verify-form method="post" novalidate>
+      <label for="VerifyPieceNumber">Engraved piece number</label>
+      <input type="text" id="VerifyPieceNumber" name="piece_no" placeholder="OF-00000001" maxlength="100" spellcheck="false" autocapitalize="characters" autocomplete="off" required aria-describedby="VerifyStatus">
+      <label for="VerifyCardCode">Card code</label>
+      <input type="text" id="VerifyCardCode" name="random_code" placeholder="XXXX-XXXX-XXXX" maxlength="100" spellcheck="false" autocapitalize="characters" autocomplete="off" required aria-describedby="VerifyStatus">
+      <div><button type="submit" class="btn" disabled>Verify piece</button></div>
+    </form>
+    <p id="VerifyStatus" data-verify-status role="status"></p>
+    <noscript><p>Enable JavaScript to verify your piece.</p></noscript>
+    <section class="verify-result" aria-labelledby="VerifyPieceTitle" data-verify-result hidden>
+      <h2 class="t-h2" id="VerifyPieceTitle" tabindex="-1" data-verify-title></h2>
+      <p data-verify-ownership></p>
+      <div class="verify-images">
+        <figure data-verify-product-image hidden>
+          <figcaption>Product photo</figcaption>
+        </figure>
+        <figure data-verify-piece-photo hidden>
+          <figcaption>Photo of your piece</figcaption>
+        </figure>
+      </div>
+    </section>
+  </div>
+</section>
+{% schema %}
+{"name":"Verify a piece"}
+{% endschema %}

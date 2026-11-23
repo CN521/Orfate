@@ -40,6 +40,10 @@ ERRORS = {
     "revision_limit_reached": (409, "The revision limit has been reached."),
     "quote_expired": (409, "The quote has expired."),
     "already_held": (409, "This piece already has a registered owner."),
+    "verify_failed": (
+        404,
+        "We couldn’t verify the piece. Check the number and card code.",
+    ),
     "rate_limited": (429, "Try again later."),
     "idempotency_conflict": (409, "This request key was used for a different request."),
     "service_paused": (503, "This service is temporarily paused."),

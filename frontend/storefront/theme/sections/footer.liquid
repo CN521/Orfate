@@ -9,6 +9,9 @@
           {% elsif block.settings.heading == 'Shop' %}<a href="{{ routes.all_products_collection_url }}">All pieces</a>
           {% elsif block.settings.heading == 'Learn' and pages['how-it-works'] != blank %}<a href="{{ pages['how-it-works'].url }}">How it works</a>
           {% elsif block.settings.heading == 'Service' and pages.faq != blank %}<a href="{{ pages.faq.url }}">Frequently asked questions</a>{% endif %}
+          {% if block.settings.heading == 'Service' and block.settings.menu.links.size == 0 and pages.verify != blank %}
+            <a href="{{ pages.verify.url }}">Verify a piece</a>
+          {% endif %}
         </div>
       {% endfor %}
     </div>

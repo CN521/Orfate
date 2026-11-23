@@ -27,6 +27,7 @@ SAFE_EVENTS = frozenset(
         "emergency.cache_sync_failed",
         "approval.jobs_unconfigured",
         "approval.job_failed",
+        "verification.metrics_failed",
     }
 )
 STANDARD_FIELDS = frozenset(logging.makeLogRecord({}).__dict__)

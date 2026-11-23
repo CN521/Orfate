@@ -225,6 +225,24 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 - 通知偏好保存邮件和短信选择，事务性通知始终启用。配色、外观和列表视图可在账户中保存。到货和亲友等通知的实际发送随 D31 接入。持有与赠购区保留空状态，数据随 E 阶段接入。
 - 开发店创建 My account 页面并分配 `my-home` 模板，在 Header 的 **Orfate account home** 选择该页面。开发店核实 App Proxy 的签名客户身份后再验收账户页面。
 
+## D7 作品查验
+
+- 迁移 `0016`。访客可在 `/pages/verify` 查验刻印编号和卡片随机码。页面自动纠正易混字符、按四位分组并检查校验位。二维码可用 `/pages/verify#code=…` 带入卡片码，也兼容 `?code=…`。页面读入后清除地址栏中的码。
+- 签名代理接口 `POST /v1/verify` 按编号核对当前有效卡片。编号不存在、码不匹配或作品已锁定都返回 `verify_failed`。每 IP 一分钟 10 次，一件作品一小时失败 5 次后锁定 1 小时。Redis 仅记录散列限频键和聚合计数。五分钟异常失败率由 `ORFATE_VERIFY_ALERT_MIN_ATTEMPTS` 和 `ORFATE_VERIFY_ALERT_FAILURE_PERCENT` 配置，初始值为 50 次和 80%。
+- 成功响应显示作品名、商品主图、该卡片对应发货批次的单件照片和持有状态。私有照片通过 15 分钟有效的加密链接获取，卡片作废后旧链接即失效。作品认领、发货绑卡及退换时换卡由 E 阶段接入。
+- 本地在临时测试库执行 `alembic upgrade head`，沿用 D2 的签名代理和本机 Redis。与 API 进程使用同一个本地数据目录和随机码查验密钥，运行以下命令生成一件带私有试验照片的样品。脚本会输出这张样例卡片的编号和随机码。
+
+```powershell
+$env:ORFATE_STOREFRONT_VERIFY_ENABLED = 'true'
+$env:ORFATE_LOCAL_PIECE_LOOKUP_KEY = (python -c 'import base64,secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())')
+$env:ORFATE_PREVIEW_CATALOG_DATABASE_URL = 'postgresql://postgres@127.0.0.1:5432/orfate_preview'
+$env:ORFATE_INTAKE_STAGING_DIR = (Join-Path (Get-Location) 'intake/workspace/verify-media')
+python -m tools.seed_verify_preview
+python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
+```
+
+- 在另一个终端沿用 D2 的主题预览启动方式，打开 `http://127.0.0.1:4178/pages/verify`。同一个测试库重启时复用原查验密钥。开发店联调需核实短时照片转发及受信代理后的真实客户端 IP。Shopify App Proxy 通过 `X-Forwarded-For` 转发客户端地址。[Shopify App Proxy 认证](https://shopify.dev/docs/apps/build/online-store/app-proxies/authenticate-app-proxies)
+
 ## 待处理事项
 
 | 项目 | 当前结果 | 后续处理 |
@@ -234,6 +252,7 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 | D4 AI 供应商与正文 | 生成链路及文案管理可用本地样例验收 | 确认真实模型、供应商的数据留存条款、隐私文案和开发店代理转发 |
 | D5 店铺联调 | 列表、详情和搜索已接入本地预览 | 开发店 App Proxy、真实商品资料、原生加袋、客服链接和促销配置联调。到货邮件在 D31 接入，购物袋档案绑定在 E 阶段接入 |
 | D6 账户生命周期 | 主页、本人及亲友档案、地址和偏好已接入本地流程 | 邮箱、手机与找回等待 D11 和 D31 接入。整账户销户等待订单匿名化、审计脱敏及 Shopify 合规删数联调。持有与为亲友购买的数据随 E 阶段接入 |
+| D7 查验联调 | 访客查验、限频锁定和短时照片链接已接入本地流程 | 开发店 App Proxy、真实客户端 IP 和托管查验密钥联合验收。实际绑卡、发货实拍关联、认领及换卡随 E 阶段接入 |
 | 管理工具的后续接入 | 现有库接入了编号检索、联系方式和随机码查验接口、待审批、告警与备份 | 待办、工单提及、任务结果与审批结果通知随业务模块接入。作品和客户数据写入上线时共同验证查找格式 |
 
 ## GitHub 与 AWS

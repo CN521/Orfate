@@ -2,6 +2,7 @@
 <html lang="{{ request.locale.iso_code | escape }}">
   <head>
     <meta charset="utf-8">
+    {% if template.suffix == 'verify' %}<meta name="referrer" content="no-referrer">{% endif %}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{{ page_title | escape }}{% unless page_title contains shop.name %} · {{ shop.name | escape }}{% endunless %}</title>
     {% if page_description != blank %}<meta name="description" content="{{ page_description | escape }}">{% endif %}

@@ -6,7 +6,7 @@ from pathlib import Path
 import boto3
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-MAX_JPEG_BYTES = 2_000_000
+from app.core.media import MAX_JPEG_BYTES
 
 
 def jpeg_preview(content, *, dimensions=1600):
