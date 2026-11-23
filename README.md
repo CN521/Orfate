@@ -303,6 +303,10 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 
 - 打开 `show` 输出的管理链接，在 30 天内可免登录修改邮箱主题或关闭营销邮件。令牌通过页面片段与请求正文传递，邮件退订保留短信设置。测试退订 webhook 时设置 `ORFATE_KLAVIYO_WEBHOOK_SECRET` 和 `ORFATE_KLAVIYO_WEBHOOK_ACCOUNT`，通过 `/webhooks/klaviyo` 校验签名、去重并记录撤回。开发联调前需确认账户具备系统 webhook 资格。[Klaviyo 系统 webhook](https://developers.klaviyo.com/en/docs/working_with_system_webhooks)
 
+## F1 上线前只读检查
+
+运行 `python -m tools.preflight` 核对配置、主题变量、商品与作品号段、权限及入口、凭证、备份、恢复和订单留存。迁移 `0024` 为 `role_readonly` 提供专用查询。测试与生产环境按本环境和候选提交附上证据，待核验和差异会返回非零退出码。见 [只读检查与证据准备](tools/preflight/README.md)。
+
 ## 待处理事项
 
 | 项目 | 当前结果 | 后续处理 |

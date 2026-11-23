@@ -1,0 +1,30 @@
+{
+  "environment": "staging",
+  "observed_at": "",
+  "revision": "",
+  "theme_sha256": "",
+  "runtime": {},
+  "network": {
+    "storefront_target_arn": "",
+    "listeners": [],
+    "security_groups": [],
+    "perimeter_review": {"completed": false, "other_public_services": null},
+    "public_probes": {
+      "/": null,
+      "/admin/v1": null,
+      "/intake/v1": null,
+      "/healthz": null,
+      "/openapi.json": null,
+      "/proxy/v1/me": null,
+      "/webhooks/shopify": null
+    }
+  },
+  "secrets": {},
+  "secret_scan": {"revision": "", "tool": "gitleaks", "scope": "git_history", "findings": null},
+  "offsite": {
+    "bucket": {},
+    "database": {"retention_class": "", "head": {}},
+    "media": {"retention_class": "media", "head": {}}
+  },
+  "restore_drill": {}
+}
