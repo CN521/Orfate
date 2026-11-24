@@ -315,6 +315,10 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 
 见 [验收记录与截图索引](acceptance/F3-acceptance.md)。本地截图覆盖 28 个主题模板及测算结果样例，记录设计变量、无障碍复测与各卷仍待实测的项目。
 
+## F4 回退准备
+
+见 [回退手册与本地演练](acceptance/F4-rollback.md)。本地已演练关闭功能、切回主题和服务器镜像、回退可逆迁移。AWS 与 Shopify 开发店的真实切回待测试环境验收。
+
 ## 待处理事项
 
 | 项目 | 当前结果 | 后续处理 |
