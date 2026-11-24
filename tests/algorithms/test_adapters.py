@@ -29,6 +29,7 @@ from app.algorithms.engine_adapter import (
 from app.algorithms.execution import AlgorithmPool
 from app.algorithms.public_projection import public_reading, public_recommendations
 from app.algorithms.reference import ENGINE_NAME, VENDOR
+from app.core.logging import RedactingFilter
 
 SIMPLE = {"wood": 100, "fire": 0, "earth": 0, "metal": 0, "water": 0}
 
@@ -166,7 +167,7 @@ def test_swatch_spot_check_threshold_is_independent_of_color_calculation():
     assert calculate_color(original, ["red"]) == before
 
 
-def test_pool_replaces_timed_out_worker():
+def test_pool_replaces_timed_out_worker(caplog):
     pool = AlgorithmPool(timeout=0.25)
     try:
         original = pool.run(os.getpid)
@@ -174,6 +175,14 @@ def test_pool_replaces_timed_out_worker():
         with pytest.raises(EngineInputError) as error:
             pool.run(time.sleep, 2)
         assert error.value.code == "engine_timeout"
+        (record,) = [
+            record
+            for record in caplog.records
+            if record.name == "app.algorithms.execution"
+        ]
+        assert RedactingFilter().filter(record)
+        assert record.getMessage() == "algorithm.pool_timeout"
+        assert record.args == ()
         assert pool.run(os.getpid) != original
     finally:
         pool.close()

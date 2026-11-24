@@ -24,6 +24,7 @@ INVENTORY_BATCH_KEY = re.compile(
 SAFE_EVENTS = frozenset(
     {
         "api.unhandled_error",
+        "algorithm.pool_timeout",
         "emergency.cache_sync_failed",
         "approval.jobs_unconfigured",
         "approval.job_failed",

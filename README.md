@@ -319,6 +319,10 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 
 见 [回退手册与本地演练](acceptance/F4-rollback.md)。本地已演练关闭功能、切回主题和服务器镜像、回退可逆迁移。AWS 与 Shopify 开发店的真实切回待测试环境验收。
 
+## F5 上线日准备
+
+见 [上线关口、执行顺序与 72 小时值守](acceptance/F5-launch.md)。日报工具和只读聚合已在本地验证，正式发布和运行数据待环境就绪。
+
 ## 待处理事项
 
 | 项目 | 当前结果 | 后续处理 |

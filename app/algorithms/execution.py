@@ -1,10 +1,13 @@
 import asyncio
+import logging
 import multiprocessing as mp
 from threading import Lock
 
 from app.algorithms.composition_adapter import color_model
 from app.algorithms.engine_adapter import EngineInputError
 from app.algorithms.reference import verify_startup
+
+logger = logging.getLogger(__name__)
 
 
 def _initialize() -> None:
@@ -44,6 +47,7 @@ class AlgorithmPool:
 
     def run(self, function, *args, **kwargs):
         if not self._lock.acquire(timeout=self.timeout):
+            logger.warning("algorithm.pool_timeout")
             raise EngineInputError("engine_timeout", "The calculation worker is busy")
         try:
             for _attempt in range(2):
@@ -53,6 +57,7 @@ class AlgorithmPool:
                     return result.get(timeout=self.timeout)
                 except mp.TimeoutError:
                     self._stop()
+            logger.warning("algorithm.pool_timeout")
             raise EngineInputError(
                 "engine_timeout", "The calculation did not finish in time"
             )
