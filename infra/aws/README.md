@@ -68,6 +68,8 @@
 
 ## 本地验证
 
+加密备份下载、空库恢复、附件版本重放和服务启动见 [本地恢复演练](../../acceptance/Recovery-drill.md)。
+
 ```powershell
 cfn-lint --regions us-east-1 us-east-2 us-west-1 us-west-2 --template infra/aws/staging-network.json infra/aws/foundation.json infra/aws/services.json infra/aws/operations.json
 docker build -t orfate-a6:local .
