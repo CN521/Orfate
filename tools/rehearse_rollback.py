@@ -416,7 +416,7 @@ class Rehearsal:
             previous_css = theme_probe(self.previous_theme, True, port)
         self.stop_apps()
 
-        self.migration(self.candidate, "upgrade", "head")
+        self.migration(self.candidate, "upgrade", "0024")
         self.psql(
             "INSERT INTO public.settings(setting_key,value,modified_at) "
             "VALUES ('f4.synthetic_candidate','{\"sample\":2}',now())"

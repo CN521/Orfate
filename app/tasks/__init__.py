@@ -27,6 +27,8 @@ from app.outreach import current as current_demand
 from app.outreach import reminders as element_email
 from app.reading_ai import workflow as reading_ai
 from app.shopify.client import MAX_ATTEMPTS, ShopifyError, configured_client
+from app.shopify.draft_dispatch import process_one as process_draft_dispatch
+from app.shopify.draft_orders import ShopifyDraftTransport
 from app.shopify.mirror import handle_event, mirror_inventory
 from app.shopify.outbox import alert, flush_one
 from app.shopify.reconcile import reconcile
@@ -45,6 +47,11 @@ app.conf.beat_schedule = {
     },
     "shopify-writes": {
         "task": "app.tasks.shopify_writes",
+        "schedule": 5.0,
+        "options": {"expires": 4},
+    },
+    "shopify-checkout-drafts": {
+        "task": "app.tasks.shopify_checkout_drafts",
         "schedule": 5.0,
         "options": {"expires": 4},
     },
@@ -407,6 +414,25 @@ def shopify_writes():
             ),
         ):
             break
+
+
+@app.task(name="app.tasks.shopify_checkout_drafts", ignore_result=True)
+def shopify_checkout_drafts():
+    if (
+        os.environ.get("ORFATE_SHOPIFY_DRAFT_WORKER_ENABLED") != "true"
+        or not os.environ.get("ORFATE_WORKER_DATABASE_URL")
+        or not shopify_configured()
+    ):
+        return
+    adapter = ShopifyDraftTransport(
+        configured_client(), invoice_host=os.environ.get("ORFATE_SHOPIFY_INVOICE_HOST")
+    )
+    process_draft_dispatch(
+        webhook_inbox(worker=True).engine,
+        adapter,
+        configured_crypto(),
+        shop=os.environ["ORFATE_SHOPIFY_SHOP_DOMAIN"],
+    )
 
 
 @app.task(name="app.tasks.shopify_reconcile", bind=True, max_retries=4)

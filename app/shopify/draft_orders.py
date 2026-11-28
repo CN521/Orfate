@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
-from app.shopify.client import ShopifyError
+from app.shopify.client import MAX_ATTEMPTS, ShopifyError
 from app.shopify.mutations import gid, usd_minor
 from app.shopify.topics import order_reference
 
@@ -45,6 +45,10 @@ class ShopifyDraft:
     id: str
     invoice_url: str = field(repr=False)
     reserved_until: datetime
+
+
+class DraftCalculationError(ShopifyError):
+    """Checkout preflight failed before a create mutation could be sent."""
 
 
 def _deadline(value):
@@ -111,9 +115,9 @@ class ShopifyDraftTransport:
         if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", self.invoice_host):
             raise ValueError("Invalid Shopify invoice host")
 
-    def calculate(self, payload, expected):
+    def calculate(self, payload, expected, *, attempts=MAX_ATTEMPTS):
         _validate_totals(payload, expected)
-        data = self.client.execute(CALCULATE, {"input": payload})
+        data = self.client.execute(CALCULATE, {"input": payload}, attempts=attempts)
         result = _payload(
             data,
             "draftOrderCalculate",
@@ -130,11 +134,16 @@ class ShopifyDraftTransport:
             raise ValueError("Expected a stable Orfate order tag")
         due = _deadline(payload.get("reserveInventoryUntil")).replace(microsecond=0)
         if due <= datetime.now(UTC):
-            raise ValueError("Inventory reservation deadline has passed")
+            raise DraftCalculationError("shopify_draft_reservation_expired")
         outgoing = payload | {"reserveInventoryUntil": due.isoformat()}
-        self.calculate(outgoing, expected)
+        try:
+            self.calculate(outgoing, expected, attempts=1)
+        except ShopifyError as error:
+            raise DraftCalculationError(
+                error.code, retryable=error.retryable, delay=error.delay
+            ) from error
         if due <= datetime.now(UTC):
-            raise ValueError("Inventory reservation deadline has passed")
+            raise DraftCalculationError("shopify_draft_reservation_expired")
         data = self._write(CREATE, outgoing, "shopify_draft_create_unconfirmed")
         draft = _payload(
             data,
@@ -146,13 +155,13 @@ class ShopifyDraftTransport:
             raise ShopifyError("shopify_draft_create_unconfirmed")
         return self._payable(draft, reference, expected, due)
 
-    def find_id(self, reference):
+    def find_id(self, reference, *, attempts=MAX_ATTEMPTS):
         """Find an exact order tag. An empty result cannot authorize another create."""
         if order_reference([reference]) != reference or not reference:
             raise ValueError("Invalid Orfate order reference")
-        connection = self.client.execute(LOOKUP, {"query": f"tag:{reference}"}).get(
-            "draftOrders"
-        )
+        connection = self.client.execute(
+            LOOKUP, {"query": f"tag:{reference}"}, attempts=attempts
+        ).get("draftOrders")
         try:
             if connection["pageInfo"]["hasNextPage"] is False:
                 matches = [
@@ -166,13 +175,13 @@ class ShopifyDraftTransport:
             raise ShopifyError("shopify_draft_response") from None
         raise ShopifyError("shopify_draft_lookup_ambiguous")
 
-    def read_for_checkout(self, draft_id, payload, expected):
+    def read_for_checkout(self, draft_id, payload, expected, *, attempts=MAX_ATTEMPTS):
         _validate_totals(payload, expected)
         reference = order_reference(payload.get("tags"))
         if not reference:
             raise ValueError("Expected a stable Orfate order tag")
         due = _deadline(payload.get("reserveInventoryUntil")).replace(microsecond=0)
-        draft = self._read(READ, draft_id)
+        draft = self._read(READ, draft_id, attempts=attempts)
         if draft is None:
             raise ShopifyError("shopify_draft_missing")
         return self._payable(draft, reference, expected, due)
@@ -195,8 +204,10 @@ class ShopifyDraftTransport:
             raise ShopifyError("shopify_draft_delete_unconfirmed")
         return True
 
-    def _read(self, query, draft_id):
-        data = self.client.execute(query, {"id": gid(draft_id, "DraftOrder")})
+    def _read(self, query, draft_id, *, attempts=MAX_ATTEMPTS):
+        data = self.client.execute(
+            query, {"id": gid(draft_id, "DraftOrder")}, attempts=attempts
+        )
         if "draftOrder" in data:
             draft = data["draftOrder"]
             if draft is None or (

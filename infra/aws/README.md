@@ -60,7 +60,9 @@
 
 ## Shopify 草稿订单接入
 
-草稿适配器先试算并逐项核对美元金额，创建后再次校验金额、付款链接域名和预留截止时间。首次发送前，Worker 需提交唯一的本地订单号和发送状态，供进程中断后查回远端草稿。遇到创建响应不明或创建后复核失败时，使用 `find_id` 按订单标签查询，再用 `read_for_checkout` 复核。标签暂时查不到时保留待核对状态，避免创建重复草稿。Shopify 的草稿创建接口未声明支持 `@idempotent`。[草稿试算](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderCalculate) · [创建草稿](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderCreate) · [幂等接口](https://shopify.dev/docs/apps/build/apis/graphql-admin/implementing-idempotency) · [按标签查询草稿](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/draftOrders)
+迁移 `0025` 增加草稿发送记录。异步结账入口接入时，在订单与库存预留的同一事务调用 `enqueue`，每笔订单仅入队一次，草稿请求以订单号为关联加密。Worker 在调用 Shopify 前提交 `sending` 状态。创建结果不明时按订单标签查询并核对草稿，最多尝试六次恢复。查询为空时继续等待，超过恢复次数后进入 `review` 并产生告警。只有已确认发生在创建前的暂时失败可以重新排队。Shopify 的草稿创建接口未声明支持 `@idempotent`。[Worker 实现](../../app/shopify/draft_dispatch.py) · [创建草稿](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderCreate) · [幂等接口](https://shopify.dev/docs/apps/build/apis/graphql-admin/implementing-idempotency) · [按标签查询草稿](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/draftOrders)
+
+草稿适配器在创建前试算，并在创建后核对金额、付款链接域名和预留截止时间。订单仍可付款时，Worker 将草稿 ID 和加密后的付款链接写入订单，同时清除草稿请求中的联系方式副本。订单状态或金额发生变化时保留找到的草稿 ID 供核对。紧急停写暂停创建。`ORFATE_SHOPIFY_DRAFT_WORKER_ENABLED` 默认关闭，模拟测试可复现发送、中断和恢复。异步结账、浏览器接收链接和待付款订单关闭仍需接入。[草稿试算](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderCalculate) · [本地测试](../../tests/test_draft_dispatch.py)
 
 接入时通过开发店核对 `read_draft_orders`、`write_draft_orders`、草稿转订单后的 `read_orders`、实际预留效果和付款链接域名。适配器在删除前读取草稿归属和付款状态。付款和删除并发或删除结果不明时，Worker 需重新查询远端状态，再决定本地取消和库存释放。[适配器](../../app/shopify/draft_orders.py) · [删除草稿](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderDelete)
 

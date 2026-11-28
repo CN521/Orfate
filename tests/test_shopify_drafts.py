@@ -168,6 +168,15 @@ def test_calculation_rejects_drift_before_creating(draft, change, code):
     assert [query for query, _ in calls] == [CALCULATE]
 
 
+def test_create_rejects_an_expired_reservation_before_sending(draft):
+    payload, _, _ = draft
+    payload["reserveInventoryUntil"] = "2000-01-01T00:00:00Z"
+    api, calls = transport({})
+    with pytest.raises(ShopifyError, match="shopify_draft_reservation_expired"):
+        api.create_once(payload, TOTALS)
+    assert calls == []
+
+
 @pytest.mark.parametrize(
     ("change", "code"),
     [
