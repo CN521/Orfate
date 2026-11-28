@@ -7,7 +7,7 @@ const types: Record<string, string> = {return:"退货", exchange:"换货", repai
   shipping_issue:"运输问题", custom:"定制售后"};
 const statuses: Record<string, string> = {submitted:"待审核", approved:"已批准", rejected:"已拒绝",
   awaiting_return:"待退回", received:"已收货", inspected:"已检验", disposed:"已处置",
-  replacement_pending:"待寄出替换件", complete:"已结案"};
+  replacement_pending:"待寄出替换件", refund_pending:"退款处理中", refund_review:"退款待核对", complete:"已结案"};
 const dispositions = {resellable:"完好可再售", repaired_resellable:"修复后可再售",
   dismantle:"拆解回收", writeoff:"报损"};
 const actions: Record<string, string> = {approve:"批准", reject:"拒绝", label:"登记退货运单",

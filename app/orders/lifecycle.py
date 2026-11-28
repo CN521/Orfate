@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from psycopg.rows import dict_row
 
 from app.core.errors import ApiError
+from app.shopify import refund_intents
 from app.shopify.drafts import LocalDraftTransport
 from app.shopify.outbox import alert
 
@@ -209,24 +210,59 @@ def cancel_order(db, order, owner, now, confirmed_fee):
     if order["status"] == "pending_payment":
         cancel_pending(db, order, now, "customer_requested")
         return
+    if order["paid_cancel_pending"]:
+        return
     if (
         order["status"] != "paid"
-        or managed_order(db, order["id"])
         or db.execute(
             "SELECT 1 FROM shipments WHERE order_id=%s AND shipped_at IS NOT NULL AND deleted_at IS NULL",
             (order["id"],),
         ).fetchone()
     ):
         raise ApiError("order_not_cancellable")
+    managed = managed_order(db, order["id"])
+    if managed and (not refund_intents.enabled() or order["refund_minor"]):
+        raise ApiError("order_not_cancellable")
     fee = paid_cancellation_fee(db, owner, order["total_minor"], now)
     if fee and fee != confirmed_fee:
         raise ApiError(
             "cancel_fee_required", {"fee_minor": fee, "currency": order["currency"]}
         )
+    refund = order["total_minor"] - fee
+    if managed:
+        try:
+            refund_intents.enqueue_intent(
+                db,
+                order["id"],
+                "paid-cancel",
+                refund,
+                shop=managed["shop"],
+                purpose="cancel",
+            )
+        except ValueError as error:
+            raise ApiError("order_not_cancellable") from error
+        db.execute(
+            """
+            UPDATE orders SET paid_cancel_pending=true,updated_at=%s,version=version+1 WHERE id=%s
+        """,
+            (now, order["id"]),
+        )
+    else:
+        reference = LocalDraftTransport().refund(order["shopify_order_id"], refund)
+        finish_paid_cancellation(db, order, now, refund, reference)
+    db.execute(
+        """
+        INSERT INTO cancel_counters(customer_id,month,count) VALUES (%s,%s,1)
+        ON CONFLICT (customer_id,month) DO UPDATE
+        SET count=cancel_counters.count+1,updated_at=%s,version=cancel_counters.version+1
+        """,
+        (owner, now.date().replace(day=1), now),
+    )
+
+
+def finish_paid_cancellation(db, order, now, refund, reference):
     if not apply_stock(db, order, restock=True):
         raise ApiError("service_paused")
-    refund = order["total_minor"] - fee
-    reference = LocalDraftTransport().refund(order["shopify_order_id"], refund)
     db.execute("SELECT public.release_local_packing(%s)", (order["id"],))
     record_cancellation(
         db,
@@ -236,14 +272,13 @@ def cancel_order(db, order, owner, now, confirmed_fee):
         refund=refund,
         refund_reference=reference,
     )
-    db.execute(
-        """
-        INSERT INTO cancel_counters(customer_id,month,count) VALUES (%s,%s,1)
-        ON CONFLICT (customer_id,month) DO UPDATE
-        SET count=cancel_counters.count+1,updated_at=%s,version=cancel_counters.version+1
+    if order["paid_cancel_pending"]:
+        db.execute(
+            """
+            UPDATE orders SET paid_cancel_pending=false WHERE id=%s
         """,
-        (owner, now.date().replace(day=1), now),
-    )
+            (order["id"],),
+        )
     for table in ("gift_notices", "ecards"):
         db.execute(
             f"""

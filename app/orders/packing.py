@@ -63,6 +63,8 @@ def shipment(db, order_id):
 
 
 def begin(db, current, staff):
+    if current["paid_cancel_pending"]:
+        raise ApiError("packing_order_unavailable")
     staged = shipment(db, current["id"])
     if staged:
         return staged
@@ -83,7 +85,12 @@ def begin(db, current, staff):
 
 def active_shipment(db, current):
     staged = shipment(db, current["id"])
-    if current["status"] != "paid" or not staged or staged["shipped_at"] is not None:
+    if (
+        current["status"] != "paid"
+        or current["paid_cancel_pending"]
+        or not staged
+        or staged["shipped_at"] is not None
+    ):
         raise ApiError("packing_order_unavailable")
     return staged
 

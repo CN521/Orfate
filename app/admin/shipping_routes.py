@@ -109,7 +109,9 @@ def view(db, current, grants, user):
         "no_price_slip": current["no_price_slip"],
         "items": items,
         "packing_started": staged is not None,
-        "can_write": workspace.allowed(user, grants, "orders", write=True),
+        "can_write": not current["paid_cancel_pending"]
+        and workspace.allowed(user, grants, "orders", write=True),
+        "cancellation_pending": current["paid_cancel_pending"],
         "carrier": staged["carrier"] if staged else None,
         "tracking": staged["tracking_no"] if staged else None,
         "fulfillment_id": staged["shopify_fulfillment_id"] if staged else None,

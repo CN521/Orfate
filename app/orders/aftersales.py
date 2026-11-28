@@ -5,6 +5,7 @@ from uuid import uuid4
 from app.core.errors import ApiError
 from app.orders import aftersale_media as media
 from app.orders.lifecycle import managed_order
+from app.shopify import refund_intents
 
 RECORDS = """
     FROM aftersales a JOIN order_items i ON i.id=a.order_item_id
@@ -68,9 +69,16 @@ def submit(db, crypto, owner, body, files, now):
         item["type"] == "custom"
     ) and body.type != "shipping_issue":
         raise ApiError("aftersale_unavailable")
+    managed = managed_order(db, item["order_id"])
     if (
         not item["local_checkout"]
-        or managed_order(db, item["order_id"])
+        or (
+            managed
+            and (
+                not refund_intents.enabled()
+                or body.type not in {"return", "shipping_issue"}
+            )
+        )
         or not item["paid_at"]
         or not item["shipped_at"]
         or not item["piece_id"]
@@ -156,7 +164,7 @@ def record(db, no, *, owner=None, lock=False):
         SUMMARY
         + """
         , a.reason_enc,a.decision_note_enc,a.inspection_note_enc,a.inspection_result,a.disposition,a.return_carrier,a.return_tracking,
-        a.outbound_carrier,a.outbound_tracking,a.resolution_ref,a.reviewed_by,a.issue_resolution,
+        a.outbound_carrier,a.outbound_tracking,a.resolution_ref,a.reviewed_by,a.issue_resolution,a.deferred_recovery,
         o.id AS order_id,o.customer_id,o.shopify_order_id,o.total_minor,o.tax_minor,
         o.subtotal_minor,o.refund_minor AS order_refund,o.group_no,o.shipping_address_enc,
         o.checkout_email_hash,o.checkout_email_enc,i.id AS item_id,i.piece_id,

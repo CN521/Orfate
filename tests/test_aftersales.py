@@ -225,6 +225,75 @@ def test_local_recommendation_purchase_and_return(
         assert all(row["order_no"] != order["order_no"] for row in findings(db))
 
 
+@pytest.mark.parametrize("succeeds", [True, False])
+def test_shopify_return_waits_for_refund_before_stock_and_card_changes(
+    e6, database, monkeypatch, succeeds
+):
+    from refund_workflow_fixtures import refundable_order
+
+    from app.shopify.refunds import CREATE
+
+    call, admin, buyer, path, shipment, delivery, _, _variant, payload = e6
+    delivery(shipment, "delivered")
+    monkeypatch.setenv("ORFATE_SHOPIFY_REFUND_WORKER_ENABLED", "true")
+
+    def inventory_state():
+        with psycopg.connect(database, user="postgres") as db:
+            return db.execute(
+                """
+                SELECT v.available_quantity,c.status,EXISTS(SELECT 1 FROM holdings h WHERE h.piece_id=p.id AND h.ended_at IS NULL)
+                FROM order_items i JOIN variants v ON v.id=i.variant_id JOIN pieces p ON p.id=i.piece_id
+                JOIN piece_cards c ON c.piece_id=p.id WHERE i.id=%s ORDER BY c.id DESC LIMIT 1
+            """,
+                (payload["item_id"],),
+            ).fetchone()
+
+    before = inventory_state()
+    assert before[1:] == ("active", True)
+    with refundable_order(database, payload["order_no"]) as remote:
+        case = ok(call(API, customer=buyer, values=payload | {"type": "return"}))
+        inspected = inspect(admin, case)
+        disposed = ok(decision(admin, inspected, "dispose", disposition="resellable"))
+        assert disposed["status"] == "disposed" and inventory_state() == before
+        waiting = ok(decision(admin, disposed, "complete"))
+        assert waiting["status"] == "refund_pending" and waiting["refund_minor"] == 0
+        assert (
+            decision(admin, disposed, "complete").json()["error"]["code"]
+            == "operation_conflict"
+        )
+        assert remote.process() and remote.process()
+        assert remote.record()["state"] == "pending" and inventory_state() == before
+        refund_input = next(
+            variables["input"] for query, variables in remote.calls if query == CREATE
+        )
+        assert refund_input["refundLineItems"] == [
+            {
+                "lineItemId": remote.line_ids[0],
+                "quantity": 1,
+                "restockType": "NO_RESTOCK",
+            }
+        ]
+        remote.status = "SUCCESS" if succeeds else "FAILURE"
+        remote.due()
+        assert remote.process() and not remote.process()
+        final = ok(admin.get(f"{ADMIN}/{case['aftersale_no']}"))
+        assert final["status"] == ("complete" if succeeds else "refund_review")
+        assert inventory_state() == (
+            (before[0] + 1, "revoked", False) if succeeds else before
+        )
+        money = ok(call(path, customer=buyer))["refund_minor"]
+        assert (
+            final["refund_minor"]
+            == money
+            == (remote.record()["amount_minor"] if succeeds else 0)
+        )
+        assert [entry["status"] for entry in final["events"]][-2:] == [
+            "refund_pending",
+            final["status"],
+        ]
+        assert [query for query, _ in remote.calls].count(CREATE) == 1
+
+
 def test_return_refund_private_evidence_and_inventory(
     e6, operator, database, monkeypatch
 ):

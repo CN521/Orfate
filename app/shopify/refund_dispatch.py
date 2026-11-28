@@ -1,92 +1,20 @@
 """Send approved Shopify refund intents and settle them from verified transactions."""
 
 import json
-from uuid import uuid4
+from datetime import UTC, datetime
 
+from psycopg.rows import dict_row
+from pydantic import ValidationError
 from sqlalchemy import text
 
 from app.core.emergency import lock_emergency
-from app.shopify.client import SHOP, ShopifyError
-from app.shopify.mutations import gid, identifier
+from app.core.errors import ApiError
+from app.orders import refund_workflow
+from app.shopify.client import ShopifyError
 from app.shopify.outbox import advisory, alert
 
 MAX_WRITE_ATTEMPTS = 6
 POLL_SECONDS = 120
-
-
-def enqueue(connection, order_id, operation_key, amount_minor, *, shop, line_id=None):
-    """Store a business-approved refund in the caller's transaction."""
-    identifier(operation_key)
-    if not SHOP.fullmatch(shop) or type(amount_minor) is not int or amount_minor <= 0:
-        raise ValueError("Invalid authorized refund")
-    if line_id is not None:
-        gid(line_id, "LineItem")
-    order = (
-        connection.execute(
-            text("""
-        SELECT o.shopify_order_id,o.currency,o.paid_at,o.total_minor,o.refund_minor,d.shop
-        FROM orders o JOIN shopify_checkout_drafts d ON d.order_id=o.id
-        WHERE o.id=:id AND o.local_checkout AND o.type='normal' AND o.deleted_at IS NULL
-        FOR UPDATE OF o
-    """),
-            {"id": order_id},
-        )
-        .mappings()
-        .one_or_none()
-    )
-    if (
-        not order
-        or order["shop"] != shop
-        or order["currency"] != "USD"
-        or not order["paid_at"]
-    ):
-        raise ValueError("Refund requires a paid Shopify checkout in this shop")
-    remote_order = gid(order["shopify_order_id"], "Order")
-    existing = (
-        connection.execute(
-            text("""
-        SELECT id,amount_minor,line_id,shop,remote_order_id FROM shopify_refund_requests
-        WHERE order_id=:order_id AND operation_key=:key
-    """),
-            {"order_id": order_id, "key": operation_key},
-        )
-        .mappings()
-        .one_or_none()
-    )
-    if existing:
-        if (
-            existing["amount_minor"],
-            existing["line_id"],
-            existing["shop"],
-            existing["remote_order_id"],
-        ) != (amount_minor, line_id, shop, remote_order):
-            raise ValueError("Refund operation already has different terms")
-        return existing["id"]
-    if amount_minor > order["total_minor"] - order["refund_minor"]:
-        raise ValueError("Refund exceeds the remaining amount")
-    request = uuid4()
-    created = connection.execute(
-        text("""
-        INSERT INTO shopify_refund_requests(id,order_id,operation_key,shop,remote_order_id,
-            amount_minor,paid_minor,refunded_before_minor,line_id)
-        VALUES (:id,:order_id,:key,:shop,:remote_order,:amount,:paid,:refunded,:line)
-        ON CONFLICT (order_id) WHERE state<>'succeeded' DO NOTHING
-    """),
-        {
-            "id": request,
-            "order_id": order_id,
-            "key": operation_key,
-            "shop": shop,
-            "remote_order": remote_order,
-            "amount": amount_minor,
-            "paid": order["total_minor"],
-            "refunded": order["refund_minor"],
-            "line": line_id,
-        },
-    )
-    if created.rowcount != 1:
-        raise ValueError("Another refund for this order needs resolution")
-    return request
 
 
 def _state(
@@ -111,6 +39,9 @@ def _state(
 
 def _review(connection, job, code, *, remote_id=None):
     _state(connection, job, "review", remote_id=remote_id, error=code)
+    if job["purpose"] == "aftersale":
+        with connection.connection.driver_connection.cursor(row_factory=dict_row) as db:
+            refund_workflow.review_aftersale(db, job["case_id"], datetime.now(UTC))
     alert(
         connection,
         "shopify_refund_review",
@@ -129,6 +60,16 @@ def _still_matches(job):
 
 
 def _prepare(adapter, job):
+    if job["purpose"] == "cancel" and (
+        not job["can_cancel"]
+        or adapter.cancellation_state(
+            job["remote_order_id"],
+            job["order_no"],
+            expected_refund=job["refunded_before_minor"],
+        )
+        != "open"
+    ):
+        raise ShopifyError("shopify_paid_order_not_cancellable")
     return adapter.prepare(
         job["remote_order_id"],
         job["order_no"],
@@ -137,6 +78,8 @@ def _prepare(adapter, job):
         paid=job["paid_minor"],
         refunded=job["refunded_before_minor"],
         line_id=job["line_id"],
+        unit_no=job["unit_no"],
+        variant_gid=job["variant_gid"],
     )
 
 
@@ -172,18 +115,107 @@ def _observe(connection, job, observation):
             "refund": observation.id,
         },
     )
-    if settled.rowcount == 1:
-        _state(connection, job, "succeeded", remote_id=observation.id)
-    else:
+    if settled.rowcount != 1:
         _review(
             connection, job, "shopify_refund_order_changed", remote_id=observation.id
         )
+        return
+    if job["purpose"] == "cancel":
+        _state(connection, job, "closing", remote_id=observation.id)
+        return
+    if job["purpose"] == "aftersale":
+        try:
+            with (
+                connection.begin_nested(),
+                connection.connection.driver_connection.cursor(
+                    row_factory=dict_row
+                ) as db,
+            ):
+                refund_workflow.finish_aftersale(
+                    db, job, observation.id, datetime.now(UTC)
+                )
+        except (ApiError, ValidationError):
+            _review(
+                connection,
+                job,
+                "shopify_refund_disposition_review",
+                remote_id=observation.id,
+            )
+            return
+    _state(connection, job, "succeeded", remote_id=observation.id)
+
+
+def _finish_cancellation(connection, job):
+    try:
+        with (
+            connection.begin_nested(),
+            connection.connection.driver_connection.cursor(row_factory=dict_row) as db,
+        ):
+            refund_workflow.finish_cancel(db, job, datetime.now(UTC))
+    except ApiError:
+        _review(connection, job, "shopify_paid_cancel_disposition_review")
+        return
+    _state(connection, job, "closed")
+
+
+def _stopped(connection):
+    return connection.scalar(
+        text("SELECT value FROM settings WHERE setting_key='emergency_stop'")
+    )
+
+
+def _close_order(connection, adapter, job):
+    if (
+        not job["can_cancel"]
+        or job["local_refunded"] != job["refunded_before_minor"] + job["amount_minor"]
+    ):
+        _review(connection, job, "shopify_paid_order_not_cancellable")
+        return False
+    remote = _remote_cancellation(adapter, job)
+    if remote == "closed":
+        _finish_cancellation(connection, job)
+    elif remote == "blocked" or (
+        job["state"] == "close_wait" and job["attempts"] >= MAX_WRITE_ATTEMPTS
+    ):
+        _review(connection, job, "shopify_order_cancellation_unconfirmed")
+    elif job["state"] == "closing" and not _stopped(connection):
+        # Commit before sending the one cancellation mutation. Recovery only reads.
+        connection.execute(
+            text("""
+            UPDATE shopify_refund_requests SET state='close_wait',attempts=0,
+                not_before=clock_timestamp()+make_interval(secs=>:delay) WHERE id=:id
+        """),
+            {"id": job["id"], "delay": POLL_SECONDS},
+        )
+        return True
+    else:
+        _state(
+            connection,
+            job,
+            job["state"],
+            delay=POLL_SECONDS,
+            attempt=job["state"] == "close_wait",
+        )
+    return False
+
+
+def _remote_cancellation(adapter, job):
+    return adapter.cancellation_state(
+        job["remote_order_id"],
+        job["order_no"],
+        expected_refund=job["refunded_before_minor"] + job["amount_minor"],
+    )
 
 
 def _run(connection, adapter, job):
+    if job["state"] in {"closing", "close_wait"}:
+        return _close_order(connection, adapter, job)
     if job["state"] == "queued":
         if not _still_matches(job):
             _review(connection, job, "shopify_refund_order_changed")
+            return
+        if job["purpose"] == "cancel" and job["amount_minor"] == 0:
+            _state(connection, job, "closing")
             return
         plan = _prepare(adapter, job)
         # Commit the complete mutation body before dispatch. The clock starts here,
@@ -207,9 +239,7 @@ def _run(connection, adapter, job):
     if not job["can_send"] or job["attempts"] >= MAX_WRITE_ATTEMPTS:
         _review(connection, job, "shopify_refund_retry_window_closed")
         return
-    if connection.scalar(
-        text("SELECT value FROM settings WHERE setting_key='emergency_stop'")
-    ):
+    if _stopped(connection):
         _state(connection, job, "sending", delay=POLL_SECONDS)
         return
     if not _still_matches(job):
@@ -231,9 +261,36 @@ def _run(connection, adapter, job):
     _observe(connection, job, adapter.submit(plan, key))
 
 
+def _send_cancellation(engine, adapter, job):
+    with engine.begin() as connection:
+        lock_emergency(connection)
+        active = connection.scalar(
+            text("""
+            SELECT 1 FROM shopify_refund_requests WHERE id=:id AND state='close_wait' AND attempts=0 FOR UPDATE
+        """),
+            {"id": job["id"]},
+        )
+        if not active:
+            return
+        if _stopped(connection):
+            _state(connection, job, "closing", delay=POLL_SECONDS)
+            return
+        try:
+            state = _remote_cancellation(adapter, job)
+            if state == "closed":
+                _finish_cancellation(connection, job)
+            elif state == "open":
+                adapter.cancel_without_refund(job["remote_order_id"])
+            else:
+                _review(connection, job, "shopify_paid_order_not_cancellable")
+        except ShopifyError as error:
+            _state(connection, job, "close_wait", error=error.code, delay=POLL_SECONDS)
+
+
 def process_one(engine, adapter, *, shop):
     if adapter.client.origin != f"https://{shop}":
         raise ValueError("Refund Worker and Shopify client must use the same shop")
+    send_cancel = False
     with engine.begin() as connection:
         lock_emergency(connection)
         job = (
@@ -243,10 +300,13 @@ def process_one(engine, adapter, *, shop):
                 o.total_minor AS local_paid,o.refund_minor AS local_refunded,
                 (o.paid_at IS NOT NULL AND o.local_checkout AND o.type='normal'
                  AND o.deleted_at IS NULL AND o.currency='USD') AS valid_order,
+                (o.status='paid' AND o.paid_cancel_pending AND o.deleted_at IS NULL
+                 AND o.shopify_order_id=r.remote_order_id AND d.shop=r.shop
+                 AND NOT EXISTS (SELECT 1 FROM shipments WHERE order_id=o.id AND shipped_at IS NOT NULL AND deleted_at IS NULL)) AS can_cancel,
                 r.started_at>clock_timestamp()-interval '23 hours' AS can_send
             FROM shopify_refund_requests r JOIN orders o ON o.id=r.order_id
             LEFT JOIN shopify_checkout_drafts d ON d.order_id=o.id
-            WHERE r.shop=:shop AND r.state IN ('queued','sending','pending') AND r.not_before<=clock_timestamp()
+            WHERE r.shop=:shop AND r.state IN ('queued','sending','pending','closing','close_wait') AND r.not_before<=clock_timestamp()
             ORDER BY r.not_before,r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED
         """),
                 {"shop": shop},
@@ -257,7 +317,7 @@ def process_one(engine, adapter, *, shop):
         if job is None:
             return False
         try:
-            _run(connection, adapter, job)
+            send_cancel = _run(connection, adapter, job)
         except ShopifyError as error:
             if error.retryable and (
                 job["state"] == "pending" or job["attempts"] < MAX_WRITE_ATTEMPTS
@@ -272,4 +332,6 @@ def process_one(engine, adapter, *, shop):
                 )
             else:
                 _review(connection, job, error.code)
-        return True
+    if send_cancel:
+        _send_cancellation(engine, adapter, job)
+    return True

@@ -10,7 +10,7 @@ import test_draft_dispatch as drafts
 from psycopg.rows import dict_row
 from test_shopify_drafts import bag
 
-from app.shopify import refund_dispatch
+from app.shopify import refund_dispatch, refund_intents
 from app.shopify.client import ShopifyClient
 from app.shopify.refunds import (
     CONTEXT,
@@ -44,7 +44,7 @@ def job(pending):
     with engine.begin() as connection:
 
         def enqueue(key="aftersale-1", amount=1234):
-            return refund_dispatch.enqueue(
+            return refund_intents.enqueue(
                 connection, order_id, key, amount, shop=shop, line_id=LINE
             )
 
@@ -213,7 +213,7 @@ def test_refund_task_uses_original_capture_and_waits_for_success(job, monkeypatc
     assert queries(job) == [CONTEXT, LOOKUP, CONTEXT, CREATE, READ]
     with job.engine.begin() as connection:
         assert (
-            refund_dispatch.enqueue(
+            refund_intents.enqueue(
                 connection,
                 job.order_id,
                 "aftersale-1",

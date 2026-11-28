@@ -83,6 +83,91 @@ def order_for(call, item, *, customer=None):
     )
 
 
+@pytest.mark.parametrize("zero_refund", [False, True])
+def test_paid_shopify_cancel_finishes_only_after_refund_and_remote_close(
+    local_orders, database, monkeypatch, zero_refund
+):
+    from refund_workflow_fixtures import refundable_order
+
+    from app.core.errors import ApiError
+    from app.orders import packing
+    from app.shopify.refunds import CANCEL, CREATE
+
+    (call, item, variant), pay, _ = local_orders
+    customer = sample.workflow.onboard(call)
+    order = order_for(call, item, customer=customer)
+    pay(order, uuid4().int % 10**16 + 10**16)
+    no = order["order_no"]
+    amount = order["totals"]["total_minor"]
+    fee = amount if zero_refund else 525
+    monkeypatch.setenv("ORFATE_SHOPIFY_REFUND_WORKER_ENABLED", "true")
+    monkeypatch.setenv("ORFATE_LOCAL_CANCEL_FREE_PER_MONTH", "0")
+    monkeypatch.setenv("ORFATE_LOCAL_CANCEL_FEE_MINOR", str(fee))
+
+    def stock():
+        with psycopg.connect(database, user="postgres") as db:
+            return db.execute(
+                "SELECT available_quantity FROM variants WHERE id=%s", (variant,)
+            ).fetchone()[0]
+
+    paid_stock = stock()
+    with refundable_order(database, no) as remote:
+        path = f"/orders/{no}/cancel"
+        denied = call(path, customer=customer, values={})
+        assert denied.json()["error"]["details"]["fee_minor"] == fee
+        for key in ("refund-cancel-1", "refund-cancel-1", "refund-cancel-2"):
+            requested = sample.ok(
+                call(
+                    path,
+                    key=key,
+                    customer=customer,
+                    values={"confirmed_fee_minor": fee},
+                )
+            )
+            assert (
+                requested["status"] == "paid"
+                and requested["cancellation_pending"]
+                and not requested["can_cancel"]
+            )
+        assert remote.record()["amount_minor"] == amount - fee
+        assert stock() == paid_stock
+        with (
+            psycopg.connect(database, user="postgres", row_factory=dict_row) as db,
+            pytest.raises(ApiError, match="unavailable for packing"),
+        ):
+            packing.begin(db, packing.order(db, no, lock=True), 1)
+
+        assert remote.process()
+        if not zero_refund:
+            assert remote.process() and remote.record()["state"] == "pending"
+            assert remote.record()["refund_minor"] == 0 and stock() == paid_stock
+            remote.status = "SUCCESS"
+            remote.due()
+            assert remote.process()
+        assert (
+            remote.record()["state"] == "closing"
+            and remote.record()["refund_minor"] == amount - fee
+        )
+        assert remote.record()["order_status"] == "paid" and stock() == paid_stock
+
+        remote.cancel_timeout = True
+        assert remote.process() and remote.record()["state"] == "close_wait"
+        remote.due()
+        assert remote.process() and remote.record()["order_status"] == "paid"
+        assert stock() == paid_stock
+        remote.cancelled = True
+        remote.due()
+        assert remote.process() and not remote.process()
+        assert remote.record()["state"] == "closed" and stock() == paid_stock + 1
+        final = sample.ok(call(f"/orders/{no}", customer=customer))
+        assert final["status"] == "cancelled" and final["refund_minor"] == amount - fee
+        assert not final["cancellation_pending"]
+        assert [query for query, _ in remote.calls].count(CREATE) == (
+            0 if zero_refund else 1
+        )
+        assert [query for query, _ in remote.calls].count(CANCEL) == 1
+
+
 def test_hourly_order_recovery_reuses_stock_and_requires_draft_and_money(
     local_orders, database, monkeypatch
 ):

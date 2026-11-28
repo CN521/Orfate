@@ -13,15 +13,20 @@ TRANSACTION_FIELDS = f"""id kind status gateway amountSet {{ {MONEY_FIELDS} }}
     parentTransaction {{ id }}"""
 REFUND_FIELDS = f"""id note order {{ id }} totalRefundedSet {{ {MONEY_FIELDS} }}
     transactions(first: 2) {{ nodes {{ {TRANSACTION_FIELDS} }} pageInfo {{ hasNextPage }} }}"""
+LINE_FIELDS = """nodes { id refundableQuantity customAttributes { key value } variant { id } }
+    pageInfo { hasNextPage endCursor }"""
 CONTEXT = f"""query OrfateRefundContext($id: ID!, $withLines: Boolean!) {{
     order(id: $id) {{
         id tags refundable totalReceivedSet {{ {MONEY_FIELDS} }} totalRefundedSet {{ {MONEY_FIELDS} }}
         refunds {{ id note }}
         transactions(first: 100) {{ {TRANSACTION_FIELDS} }}
         lineItems(first: 100) @include(if: $withLines) {{
-            nodes {{ id refundableQuantity }} pageInfo {{ hasNextPage }}
+            {LINE_FIELDS}
         }}
     }}
+}}"""
+LINE_PAGE = f"""query OrfateRefundLines($id: ID!, $after: String!) {{
+    order(id: $id) {{ id tags lineItems(first: 100, after: $after) {{ {LINE_FIELDS} }} }}
 }}"""
 LOOKUP = """query OrfateFindRefund($id: ID!) {
     order(id: $id) { id tags refunds { id note } }
@@ -34,6 +39,17 @@ CREATE = f"""mutation OrfateRefund($input: RefundInput!, $key: String!) {{
 READ = (
     f"""query OrfateReadRefund($id: ID!) {{ refund(id: $id) {{ {REFUND_FIELDS} }} }}"""
 )
+CANCELLATION = """query OrfateOrderCancellation($id: ID!) {
+    order(id: $id) { id tags cancelledAt displayFulfillmentStatus
+        totalRefundedSet { presentmentMoney { amount currencyCode } }
+    }
+}"""
+CANCEL = """mutation OrfateCancelOrder($id: ID!) {
+    orderCancel(orderId: $id, refundMethod: {originalPaymentMethodsRefund: false},
+        restock: false, notifyCustomer: false, reason: CUSTOMER) {
+        job { id } orderCancelUserErrors { code }
+    }
+}"""
 UNSETTLED = {"AWAITING_RESPONSE", "PENDING", "UNKNOWN"}
 
 
@@ -123,7 +139,17 @@ class ShopifyRefundTransport:
         self.client = client
 
     def prepare(
-        self, shopify_order_id, reference, key, *, amount, paid, refunded, line_id=None
+        self,
+        shopify_order_id,
+        reference,
+        key,
+        *,
+        amount,
+        paid,
+        refunded,
+        line_id=None,
+        unit_no=None,
+        variant_gid=None,
     ):
         order_id = gid(shopify_order_id, "Order")
         if any(type(value) is not int for value in (amount, paid, refunded)) or not (
@@ -134,7 +160,9 @@ class ShopifyRefundTransport:
         if line_id is not None:
             gid(line_id, "LineItem")
         data = self.client.execute(
-            CONTEXT, {"id": order_id, "withLines": line_id is not None}, attempts=1
+            CONTEXT,
+            {"id": order_id, "withLines": line_id is not None or unit_no is not None},
+            attempts=1,
         )
         order = _order(data, order_id, reference)
         if _find_refund(order, key):
@@ -165,13 +193,10 @@ class ShopifyRefundTransport:
             if not isinstance(gateway, str) or not gateway or len(gateway) > 100:
                 raise ShopifyError("shopify_refund_gateway_invalid")
             parent = gid(capture["id"], "OrderTransaction")
-            if line_id:
-                lines = order["lineItems"]
-                if lines["pageInfo"]["hasNextPage"] is not False or not any(
-                    line["id"] == line_id and line["refundableQuantity"] >= 1
-                    for line in lines["nodes"]
-                ):
-                    raise ShopifyError("shopify_refund_line_unavailable")
+            if line_id or unit_no is not None:
+                line_id = self._refund_line(
+                    order, reference, line_id, unit_no, variant_gid
+                )
         except (KeyError, TypeError, ValueError):
             raise ShopifyError("shopify_refund_response_invalid") from None
         payload = {
@@ -195,6 +220,48 @@ class ShopifyRefundTransport:
                 {"lineItemId": line_id, "quantity": 1, "restockType": "NO_RESTOCK"}
             ]
         return payload
+
+    def _refund_line(self, order, reference, line_id, unit_no, variant_gid):
+        page = order["lineItems"]
+        matches = []
+        cursors = set()
+        for _ in range(5):
+            for line in page["nodes"]:
+                if unit_no is None:
+                    if line["id"] == line_id:
+                        matches.append(line)
+                    continue
+                labels = [
+                    entry["value"]
+                    for entry in line["customAttributes"]
+                    if entry["key"] == "_orfate_unit"
+                ]
+                if str(unit_no) in labels:
+                    if labels != [str(unit_no)]:
+                        raise ShopifyError("shopify_refund_line_unavailable")
+                    matches.append(line)
+            if page["pageInfo"]["hasNextPage"] is False:
+                break
+            cursor = page["pageInfo"]["endCursor"]
+            if not isinstance(cursor, str) or not cursor or cursor in cursors:
+                raise ShopifyError("shopify_refund_line_unavailable")
+            cursors.add(cursor)
+            data = self.client.execute(
+                LINE_PAGE, {"id": order["id"], "after": cursor}, attempts=1
+            )
+            page = _order(data, order["id"], reference)["lineItems"]
+        else:
+            raise ShopifyError("shopify_refund_line_unavailable")
+        if len(matches) != 1:
+            raise ShopifyError("shopify_refund_line_unavailable")
+        match = matches[0]
+        if (
+            match["refundableQuantity"] < 1
+            or (line_id and match["id"] != line_id)
+            or (variant_gid and (match.get("variant") or {}).get("id") != variant_gid)
+        ):
+            raise ShopifyError("shopify_refund_line_unavailable")
+        return gid(match["id"], "LineItem")
 
     def submit(self, payload, key):
         if payload["note"] != refund_note(key):
@@ -229,3 +296,36 @@ class ShopifyRefundTransport:
         if data["refund"] is None:
             raise ShopifyError("shopify_refund_not_visible", retryable=True)
         return _observation(data["refund"], payload, remote_id=remote_id)
+
+    def cancellation_state(self, order_id, reference, *, expected_refund):
+        data = self.client.execute(
+            CANCELLATION, {"id": gid(order_id, "Order")}, attempts=1
+        )
+        order = _order(data, order_id, reference)
+        if "cancelledAt" not in order or "displayFulfillmentStatus" not in order:
+            raise ShopifyError("shopify_order_cancellation_response")
+        try:
+            refunded = usd_minor(order["totalRefundedSet"])
+        except (KeyError, ValueError):
+            raise ShopifyError("shopify_order_cancellation_response") from None
+        if refunded != expected_refund:
+            raise ShopifyError(
+                "shopify_order_cancellation_balance",
+                retryable=refunded < expected_refund,
+            )
+        if order["cancelledAt"]:
+            return "closed"
+        if order["displayFulfillmentStatus"] == "UNFULFILLED":
+            return "open"
+        return "blocked"
+
+    def cancel_without_refund(self, order_id):
+        data = self.client.execute(CANCEL, {"id": gid(order_id, "Order")}, attempts=1)
+        entry = data.get("orderCancel")
+        if (
+            not isinstance(entry, dict)
+            or entry.get("orderCancelUserErrors") != []
+            or not isinstance(entry.get("job"), dict)
+            or not entry["job"].get("id")
+        ):
+            raise ShopifyError("shopify_order_cancellation_unconfirmed")

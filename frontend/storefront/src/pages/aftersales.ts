@@ -10,7 +10,7 @@ const states: Record<string, string> = {
   submitted: "Request received", approved: "Approved", rejected: "Declined",
   awaiting_return: "Return shipment ready", received: "Return received",
   inspected: "Inspection complete", disposed: "Item processed",
-  replacement_pending: "Preparing replacement", complete: "Closed",
+  replacement_pending: "Preparing replacement", refund_pending: "Refund in progress", refund_review: "Refund under review", complete: "Closed",
 };
 type Case = {
   aftersale_no: string; type: keyof typeof types; status: string; order_no: string; title: string;
@@ -78,7 +78,8 @@ function encode(file: File) {
 
 async function application(root: HTMLElement, status: HTMLElement, orderNo: string, itemId: number) {
   const order = await request<{
-    status: string; type: string; items: {item_id: number; title: string; can_request_aftersale?: boolean}[];
+    status: string; type: string; aftersale_types?: (keyof typeof types)[];
+    items: {item_id: number; title: string; can_request_aftersale?: boolean}[];
   }>("/orders/" + orderNo);
   const item = order.items.find(line => line.item_id === itemId && line.can_request_aftersale);
   if (!item) throw new StorefrontError("aftersale_unavailable", 409);
@@ -87,9 +88,9 @@ async function application(root: HTMLElement, status: HTMLElement, orderNo: stri
   add(form, "h2", item.title, "t-h3");
   const fields = add(form, "fieldset", undefined, "home-stack");
   const kind = add(add(fields, "label", "Request type"), "select");
-  const available: (keyof typeof types)[] = order.status !== "delivered"
+  const available: (keyof typeof types)[] = order.aftersale_types ?? (order.status !== "delivered"
     ? ["shipping_issue"] : order.type === "custom"
-      ? ["custom", "shipping_issue"] : ["return", "exchange", "repair", "shipping_issue"];
+      ? ["custom", "shipping_issue"] : ["return", "exchange", "repair", "shipping_issue"]);
   for (const type of available) {
     add(kind, "option", types[type]).value = type;
   }

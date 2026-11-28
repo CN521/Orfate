@@ -5,6 +5,7 @@ from app.core.reading_crypto import configured_crypto
 from app.orders import aftersales, holdings
 from app.orders.lifecycle import managed_order
 from app.pieces.photos import RETAINED_PHOTOS
+from app.shopify import refund_intents
 
 SHIPPED_PHOTOS = """
     AND EXISTS (
@@ -77,6 +78,7 @@ def order_summary(row):
 
 def order_detail(db, crypto, row, owner, now):
     managed = managed_order(db, row["id"])
+    managed_enabled = bool(managed and refund_intents.enabled())
     items = db.execute(
         """
         SELECT i.id AS item_id,i.piece_id,COALESCE(m.payload->>'title',p.product_code,'Piece') AS title,
@@ -98,7 +100,7 @@ def order_detail(db, crypto, row, owner, now):
     ).fetchall()
     if (
         row["local_checkout"]
-        and not managed
+        and (not managed or managed_enabled)
         and row["paid_at"]
         and aftersales.enabled()
         and row["status"] in {"shipped", "in_transit", "delivered"}
@@ -183,7 +185,24 @@ def order_detail(db, crypto, row, owner, now):
             else {
                 "payment_host": os.environ.get("ORFATE_SHOPIFY_INVOICE_HOST")
                 or managed["shop"],
-                "cancellation_pending": bool(pending and row["draft_close_reason"]),
+                "aftersale_types": (
+                    ["return", "shipping_issue"]
+                    if row["status"] == "delivered"
+                    else ["shipping_issue"]
+                )
+                if managed_enabled
+                else [],
+                "cancellation_pending": bool(
+                    row["paid_cancel_pending"]
+                    or (pending and row["draft_close_reason"])
+                ),
+                "cancellation_review": bool(
+                    row["paid_cancel_pending"]
+                    and (refund_intents.record(db, row["id"], "paid-cancel") or {}).get(
+                        "state"
+                    )
+                    == "review"
+                ),
             }
         )
         | {
@@ -196,7 +215,12 @@ def order_detail(db, crypto, row, owner, now):
             and row["type"] == "normal"
             and (
                 (pending and not row["draft_close_reason"])
-                or (not managed and row["status"] == "paid" and not shipments)
+                or (
+                    row["status"] == "paid"
+                    and not row["paid_cancel_pending"]
+                    and not shipments
+                    and (not managed or (managed_enabled and not row["refund_minor"]))
+                )
             ),
             "holding": holding,
             "items": items,
