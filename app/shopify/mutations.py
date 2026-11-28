@@ -90,6 +90,22 @@ def money(value):
         raise ValueError("Invalid Shopify price") from error
 
 
+def usd_minor(money_bag):
+    try:
+        data = money_bag["presentmentMoney"]
+        if data["currencyCode"] != "USD":
+            raise ValueError("Expected USD presentment money")
+        amount = Decimal(data["amount"])
+    except (InvalidOperation, KeyError, TypeError) as error:
+        raise ValueError("Invalid Shopify presentment money") from error
+    if not amount.is_finite() or not 0 <= amount <= 10**9:
+        raise ValueError("Invalid Shopify amount")
+    cents = int(amount * 100)
+    if amount != Decimal(cents).scaleb(-2):
+        raise ValueError("Shopify amount must be exact to the cent")
+    return cents
+
+
 def mutation(action, payload, key):
     fields = payload.keys()
     if action == "variant_price" and "catalog_cost_confirmation" in fields:

@@ -89,7 +89,7 @@ Codex 于 2026-11-28 使用临时 PostgreSQL、Redis 和合成数据验证同一
 - 经本地录入工具上传实拍样例，拣货、绑卡、发货，再投递运输中和签收事件。重复签收后只有一条有效持有记录。作品可查验，短时照片链接可读。
 - 完成退货审核、收件、检验、入库及模拟退款。核对退款金额、库存回补，确认旧卡和旧照片链接失效，持有已解除。这笔订单的留存审计没有缺项。
 
-漏收付款回调后的订单补拉已通过本地模拟。开发店浏览器全流程、实际支付、退款与漏收恢复仍待验收。[串联测试](../tests/test_aftersales.py) · [交易日志][transaction-log] · [订单补拉日志][payment-reconciliation-log] · [更新后的完整回归][payment-reconciliation-regression]
+漏收付款回调后的订单补拉已通过本地模拟。草稿适配器已覆盖金额偏差、付款链接、预留期限、创建超时后按标签查回、重复匹配和已完成草稿保护。Worker 发送与恢复、开发店浏览器全流程、实际支付、退款与漏收恢复仍待验收。[串联测试](../tests/test_aftersales.py) · [交易日志][transaction-log] · [订单补拉日志][payment-reconciliation-log] · [草稿测试](../tests/test_shopify_drafts.py) · [更新后的完整回归][draft-orders-regression]
 
 ## 本次运行与重现
 
@@ -119,7 +119,7 @@ npm.cmd --prefix frontend/storefront run acceptance:visual
 [visual-report]: ../intake/workspace/f3/visual-2026-11-23T16-37-04.094Z/report.json
 [transaction-log]: ../intake/workspace/transaction/lifecycle.log
 [payment-reconciliation-log]: ../intake/workspace/order-reconciliation/targeted.log
-[payment-reconciliation-regression]: ../intake/workspace/order-reconciliation/backend.log
+[draft-orders-regression]: ../intake/workspace/draft-orders/backend.log
 [visual-baseline]: <../../Orfate系统建设技术交接包V1.0.2/F.依据与素材/Orfate_店铺预览_v2.6.html>
 [design-before]: ../intake/workspace/f3/design-variables-before.json
 [visual-before]: ../intake/workspace/f3/visual-2026-11-23T16-31-03.762Z/report.json

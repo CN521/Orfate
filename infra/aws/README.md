@@ -58,6 +58,12 @@
 4. 记录三个响应的 HTTP 状态和 `customer_parameter`。访客及退出后预期为 `empty`，登录后预期为 `present`。若登录后为 `empty` 或 `missing`，在开发店复核后将 V10 记为与手册不符。签名、时间窗或店铺校验失败返回 403，此时先检查代理配置。验收记录只需保存状态。
 5. 完成核验后将 `ShopifyIdentityProbe` 恢复为 `false`，确认探测路径返回 404。V10 的请求大小和超时另行验证。
 
+## Shopify 草稿订单接入
+
+草稿适配器先试算并逐项核对美元金额，创建后再次校验金额、付款链接域名和预留截止时间。首次发送前，Worker 需提交唯一的本地订单号和发送状态，供进程中断后查回远端草稿。遇到创建响应不明或创建后复核失败时，使用 `find_id` 按订单标签查询，再用 `read_for_checkout` 复核。标签暂时查不到时保留待核对状态，避免创建重复草稿。Shopify 的草稿创建接口未声明支持 `@idempotent`。[草稿试算](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderCalculate) · [创建草稿](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderCreate) · [幂等接口](https://shopify.dev/docs/apps/build/apis/graphql-admin/implementing-idempotency) · [按标签查询草稿](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/draftOrders)
+
+接入时通过开发店核对 `read_draft_orders`、`write_draft_orders`、草稿转订单后的 `read_orders`、实际预留效果和付款链接域名。适配器在删除前读取草稿归属和付款状态。付款和删除并发或删除结果不明时，Worker 需重新查询远端状态，再决定本地取消和库存释放。[适配器](../../app/shopify/draft_orders.py) · [删除草稿](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderDelete)
+
 ## 漏收付款回调的订单对账
 
 待真实草稿订单接入并验证读取范围后，在授权的测试 Worker 配置中打开 `ORFATE_SHOPIFY_ORDER_RECONCILIATION_ENABLED=true`。订单状态处理沿用 `ORFATE_LOCAL_ORDERS_ENABLED`。Shopify 应用需验证 `read_orders` 与 `read_draft_orders`。每小时任务查询最近两小时更新的已付订单，仅取订单 ID、标签及草稿关联的付款核对字段。[订单查询](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/orders) · [订单权限与付款字段](https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Order) · [草稿关联与权限](https://shopify.dev/docs/api/admin-graphql/2026-10/objects/DraftOrder)

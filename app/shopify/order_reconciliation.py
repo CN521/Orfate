@@ -2,7 +2,6 @@
 
 import os
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
 
 from psycopg.rows import dict_row
 from sqlalchemy import text
@@ -10,7 +9,7 @@ from sqlalchemy import text
 from app.orders.lifecycle import ReconciledPayment, mark_paid
 from app.orders.lifecycle import enabled as orders_enabled
 from app.shopify.mirror import pages
-from app.shopify.mutations import gid
+from app.shopify.mutations import gid, usd_minor
 from app.shopify.topics import order_reference
 
 ORDER_LIST = """query ReconcilePaidOrders($after: String, $filter: String!) {
@@ -59,23 +58,14 @@ def draft_payment(client, draft_id, resource):
     ):
         return None
 
-    def minor(field):
-        data = order[field]["presentmentMoney"]
-        if data["currencyCode"] != "USD":
-            raise ValueError
-        amount = Decimal(data["amount"])
-        if not amount.is_finite() or not 0 <= amount <= 10**9:
-            raise ValueError
-        cents = int(amount * 100)
-        if amount != Decimal(cents).scaleb(-2):
-            raise ValueError
-        return cents
-
     try:
-        total = minor("currentTotalPriceSet")
-        if total != minor("totalReceivedSet") or minor("totalRefundedSet") != 0:
+        total = usd_minor(order["currentTotalPriceSet"])
+        if (
+            total != usd_minor(order["totalReceivedSet"])
+            or usd_minor(order["totalRefundedSet"]) != 0
+        ):
             return None
-    except (InvalidOperation, KeyError, TypeError, ValueError):
+    except (KeyError, ValueError):
         return None
     return ReconciledPayment(draft_id, total)
 
