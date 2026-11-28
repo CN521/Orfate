@@ -68,3 +68,51 @@ test("single-address checkout requires confirmation and opens the local payment 
   await expect(page.getByText(orderNo,{exact:true})).toBeVisible();
   await expect(page.getByText(/does not collect payment/)).toBeVisible();
 });
+
+test("queued checkout restores its status after reload and shows only the verified payment host", async ({page}) => {
+  const token = "signed-queued-fixture";
+  const host = "orfate-fixture.myshopify.com";
+  const invoice = `https://${host}/checkouts/fixture`;
+  let posts = 0;
+  let readyUrl: string | undefined;
+  await page.addInitScript(value => localStorage.setItem("orfate.guest-bag.v1",value),token);
+  await page.route("**/apps/orfate/v1/cart", route => route.fulfill({json:{
+    authenticated:false,count:posts ? 0 : 1,items:posts ? [] : [stone],recipients:[],totals:[],
+  }}));
+  await page.route("**/apps/orfate/v1/checkout/quote", route => route.fulfill({json:{
+    quote_id:quoteId,expires_at:"2027-01-01T00:00:00Z",address,totals,no_price_slip:false,
+    items:[{...stone,recipient:null,is_gift:false}],
+  }}));
+  await page.route("**/apps/orfate/v1/checkout", route => {
+    posts++;
+    return route.fulfill({status:202,json:{...order,payment_state:"preparing",payment_url:null}});
+  });
+  await page.route("**/apps/orfate/v1/checkout/payment?*", route => {
+    expect(route.request().method()).toBe("GET");
+    expect(route.request().headers()["x-orfate-cart-token"]).toBe(token);
+    expect(new URL(route.request().url()).searchParams.get("quote_id")).toBe(quoteId);
+    return route.fulfill({json:{...order,payment_state:readyUrl ? "ready" : "preparing",
+      payment_host:host,payment_url:readyUrl ?? null}});
+  });
+  await page.goto("/pages/checkout");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByRole("button",{name:"Continue to delivery"}).click();
+  await page.getByLabel("Recipient",{exact:true}).fill(address.recipient);
+  await page.getByLabel("Street address").fill(address.line1);
+  await page.getByLabel("City",{exact:true}).fill(address.city);
+  await page.getByLabel("State or province").fill(address.state);
+  await page.getByLabel("ZIP or postal code").fill(address.postal_code);
+  await page.getByRole("button",{name:"Review order"}).click();
+  await page.getByRole("checkbox",{name:/I confirm that the recipient/}).check();
+  await page.getByRole("button",{name:"Continue to payment"}).click();
+  await expect(page.getByText("Preparing your payment link…")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Continue to payment"})).toBeHidden();
+  readyUrl = `https://${host}.example.test/checkout`;
+  await page.reload();
+  await expect(page.getByText("The payment link is unavailable.")).toBeVisible();
+  await expect(page.getByRole("link",{name:"Continue to Shopify payment"})).toHaveCount(0);
+  readyUrl = invoice;
+  await page.getByRole("button",{name:"Check payment status"}).click();
+  await expect(page.getByRole("link",{name:"Continue to Shopify payment"})).toHaveAttribute("href",invoice);
+  expect(posts).toBe(1);
+});

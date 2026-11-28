@@ -1,6 +1,7 @@
 import {newRequestKey, request, StorefrontError} from "../api";
 import {money} from "./catalog-context";
 import {add, link, message} from "./home-controls";
+import {paymentLink} from "./payment-link";
 
 type Amounts = Record<"subtotal_minor" | "discount_minor" | "shipping_minor" | "tax_minor" | "total_minor",number> & {currency:string};
 type Summary = {
@@ -10,6 +11,7 @@ type Summary = {
 };
 type Order = Summary & {
   group_no:string; no_price_slip:boolean; payment_url:string | null;
+  payment_host?:string; cancellation_pending?:boolean;
   payment_due_at:string | null; can_cancel:boolean; status_times:Record<string,string>;
   holding:{include_when_delivered:boolean | null} | null;
   items:{title:string;variant_title:string | null;recipient:string | null;
@@ -120,7 +122,7 @@ function renderCancellation(root:HTMLElement, order:Order, status:HTMLElement, o
         method:"POST",body:{confirmed_fee_minor:fee},idempotencyKey:key,
       });
       onCancelled(result);
-      status.textContent = "Order cancelled.";
+      status.textContent = result.cancellation_pending ? "Cancellation requested." : "Order cancelled.";
     } catch (error) {
       const quoted = error instanceof StorefrontError ? error.details.fee_minor : undefined;
       if (error instanceof StorefrontError && error.code === "cancel_fee_required" && typeof quoted === "number") {
@@ -184,13 +186,11 @@ function renderDetail(root:HTMLElement, order:Order, status:HTMLElement, title:H
   const summary = add(root,"section",undefined,"home-card");
   add(summary,"h2","Order summary","t-h3");
   facts(summary,order);
-  if (order.payment_url && order.payment_due_at) {
-    const next = new URL(order.payment_url,location.origin);
-    if (next.origin === location.origin && next.pathname === "/pages/payment-preview" &&
-        next.searchParams.get("order") === order.order_no) {
-      add(summary,"p",`Pay by ${date(order.payment_due_at)}`);
-      link(summary,"Open payment preview",next.pathname + next.search);
-    }
+  if (order.cancellation_pending) add(summary,"p","Cancellation requested.");
+  const next = paymentLink(order);
+  if (next && order.payment_due_at) {
+    add(summary,"p",`Pay by ${date(order.payment_due_at)}`);
+    link(summary,order.payment_host ? "Continue to Shopify payment" : "Open payment preview",next.href);
   }
   if (order.items.length) {
     const pieces = add(root,"section",undefined,"home-card");

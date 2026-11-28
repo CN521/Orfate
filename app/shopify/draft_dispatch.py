@@ -1,12 +1,14 @@
 """Persist checkout draft dispatches before making a non-idempotent Shopify call."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from cryptography.exceptions import InvalidTag
+from psycopg.rows import dict_row
 from sqlalchemy import text
 
 from app.core.emergency import lock_emergency
+from app.orders.lifecycle import record_cancellation
 from app.shopify.client import SHOP, ShopifyError
 from app.shopify.draft_orders import TOTAL_FIELDS, DraftCalculationError
 from app.shopify.outbox import advisory, alert
@@ -14,11 +16,13 @@ from app.shopify.topics import order_reference
 
 TABLE = "shopify_checkout_drafts"
 MAX_RECOVERIES = 6
+CLOSE_LOOKUP_DELAY = 120
 ORDER_FIELDS = """
-    o.order_no, o.group_no, o.payment_due_at, o.currency, o.subtotal_minor, o.shipping_minor,
+    o.order_no, o.group_no, o.payment_due_at, o.draft_close_reason, o.currency, o.subtotal_minor, o.shipping_minor,
     o.discount_minor, o.tax_minor, o.total_minor,
     (o.local_checkout AND o.type='normal' AND o.status='pending_payment'
      AND o.deleted_at IS NULL AND o.payment_due_at > clock_timestamp()
+     AND o.draft_close_reason IS NULL
      AND o.shopify_draft_order_id IS NULL AND o.shopify_order_id IS NULL
      AND o.payment_url_enc IS NULL) AS payable
 """
@@ -80,9 +84,10 @@ def claim(engine, shop):
         job = (
             connection.execute(
                 text("""
-            SELECT order_id,state FROM shopify_checkout_drafts
-            WHERE shop=:shop AND state IN ('queued','sending') AND not_before<=clock_timestamp()
-            ORDER BY not_before,order_id LIMIT 1 FOR UPDATE SKIP LOCKED
+            SELECT d.order_id,d.state FROM shopify_checkout_drafts d JOIN orders o ON o.id=d.order_id
+            WHERE d.shop=:shop AND d.state IN ('queued','sending') AND d.not_before<=clock_timestamp()
+                AND o.draft_close_reason IS NULL
+            ORDER BY d.not_before,d.order_id LIMIT 1 FOR UPDATE OF d SKIP LOCKED
         """),
                 {"shop": shop},
             )
@@ -148,6 +153,7 @@ def _publish(connection, crypto, job, draft):
         WHERE o.id=:id AND o.order_no=:reference AND o.group_no=:group_no
             AND o.local_checkout AND o.type='normal'
             AND o.status='pending_payment' AND o.deleted_at IS NULL
+            AND o.draft_close_reason IS NULL
             AND o.payment_due_at=:due AND :reserved>clock_timestamp()
             AND o.shopify_draft_order_id IS NULL AND o.shopify_order_id IS NULL
             AND o.payment_url_enc IS NULL
@@ -265,8 +271,11 @@ def process_one(engine, adapter, crypto, *, shop):
         )
         if job is None:
             return True
-        if send and connection.scalar(
-            text("SELECT value FROM settings WHERE setting_key='emergency_stop'")
+        if send and (
+            job["draft_close_reason"]
+            or connection.scalar(
+                text("SELECT value FROM settings WHERE setting_key='emergency_stop'")
+            )
         ):
             _set_state(connection, job, "queued", delay=30)
             return True
@@ -286,3 +295,115 @@ def process_one(engine, adapter, crypto, *, shop):
         else:
             _recover(connection, adapter, crypto, job, request)
     return True
+
+
+def process_close_one(engine, adapter, *, shop):
+    if adapter.client.origin != f"https://{shop}":
+        raise ValueError("Draft Worker and Shopify client must use the same shop")
+    with engine.begin() as connection:
+        lock_emergency(connection)
+        if connection.scalar(
+            text("SELECT value FROM settings WHERE setting_key='emergency_stop'")
+        ):
+            return False
+        job = (
+            connection.execute(
+                text("""
+            SELECT d.order_id,d.state,d.draft_id,d.close_attempts,o.order_no,o.draft_close_reason
+            FROM shopify_checkout_drafts d JOIN orders o ON o.id=d.order_id
+            WHERE d.shop=:shop AND d.state IN ('queued','sending','ready','review','delete_confirmed','close_check')
+              AND d.not_before<=clock_timestamp() AND o.draft_close_reason IS NOT NULL
+              AND o.status='pending_payment' AND o.deleted_at IS NULL
+            ORDER BY d.not_before,d.order_id LIMIT 1 FOR UPDATE OF d SKIP LOCKED
+        """),
+                {"shop": shop},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if job is None:
+            return False
+        draft_id = job["draft_id"]
+        try:
+            if job["state"] in ("delete_confirmed", "close_check"):
+                if adapter.order_exists(job["order_no"]):
+                    raise ShopifyError("shopify_draft_linked_order_found")
+                if job["state"] == "delete_confirmed":
+                    _set_state(
+                        connection,
+                        job,
+                        "close_check",
+                        draft_id=draft_id,
+                        delay=CLOSE_LOOKUP_DELAY,
+                    )
+                    return True
+            elif job["state"] != "queued":
+                if draft_id is None:
+                    draft_id = adapter.find_id(job["order_no"], attempts=1)
+                if draft_id is None:
+                    raise ShopifyError(
+                        "shopify_draft_close_not_indexed", retryable=True
+                    )
+                if not adapter.delete_unpaid(draft_id, job["order_no"], attempts=1):
+                    raise ShopifyError("shopify_draft_close_missing")
+                # Shopify can delete a draft that became a real order since our pre-read.
+                _set_state(
+                    connection,
+                    job,
+                    "delete_confirmed",
+                    draft_id=draft_id,
+                    delay=CLOSE_LOOKUP_DELAY,
+                )
+                return True
+        except ShopifyError as error:
+            _finish_close_failure(connection, job, draft_id, error)
+            return True
+        with connection.connection.driver_connection.cursor(row_factory=dict_row) as db:
+            order = db.execute(
+                """
+                SELECT id FROM orders WHERE id=%s AND status='pending_payment' AND deleted_at IS NULL
+                    AND draft_close_reason=%s FOR UPDATE
+            """,
+                (job["order_id"], job["draft_close_reason"]),
+            ).fetchone()
+            if order is None:
+                _finish_close_failure(
+                    connection,
+                    job,
+                    draft_id,
+                    ShopifyError("shopify_draft_order_changed"),
+                )
+                return True
+            record_cancellation(
+                db, order, datetime.now(UTC), reason=job["draft_close_reason"]
+            )
+        _set_state(connection, job, "closed", draft_id=draft_id)
+        return True
+
+
+def _finish_close_failure(connection, job, draft_id, error):
+    count = job["close_attempts"] + 1
+    connection.execute(
+        text(
+            "UPDATE shopify_checkout_drafts SET close_attempts=:count WHERE order_id=:id"
+        ),
+        {"id": job["order_id"], "count": count},
+    )
+    if count < MAX_RECOVERIES and (
+        error.retryable or error.code == "shopify_draft_delete_unconfirmed"
+    ):
+        _set_state(
+            connection,
+            job,
+            job["state"],
+            error=error.code,
+            draft_id=draft_id,
+            delay=max(error.delay, 30 * 2 ** (count - 1)),
+        )
+        return
+    _set_state(connection, job, "close_review", error=error.code, draft_id=draft_id)
+    alert(
+        connection,
+        "shopify_draft_close_review",
+        f"Draft closure for {job['order_no']} requires review ({error.code}).",
+    )

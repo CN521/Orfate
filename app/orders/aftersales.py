@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from app.core.errors import ApiError
 from app.orders import aftersale_media as media
+from app.orders.lifecycle import managed_order
 
 RECORDS = """
     FROM aftersales a JOIN order_items i ON i.id=a.order_item_id
@@ -51,7 +52,7 @@ def event(db, case, status):
 def submit(db, crypto, owner, body, files, now):
     item = db.execute(
         """
-        SELECT i.id,i.piece_id,o.status,o.type,o.paid_at,o.local_checkout,
+        SELECT i.id,i.piece_id,o.id AS order_id,o.status,o.type,o.paid_at,o.local_checkout,
                s.shipped_at,s.delivered_at
         FROM orders o JOIN order_items i ON i.order_id=o.id
         JOIN shipments s ON s.order_id=o.id AND s.local_packing AND s.deleted_at IS NULL
@@ -69,6 +70,7 @@ def submit(db, crypto, owner, body, files, now):
         raise ApiError("aftersale_unavailable")
     if (
         not item["local_checkout"]
+        or managed_order(db, item["order_id"])
         or not item["paid_at"]
         or not item["shipped_at"]
         or not item["piece_id"]

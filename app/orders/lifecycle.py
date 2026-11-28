@@ -40,6 +40,8 @@ def mark_paid(db, reference, shopify_id, now, *, reconciliation=None):
         return "deferred"
     if order["shopify_order_id"] == shopify_id and order["status"] != "pending_payment":
         return "processed"
+    if reconciliation is None and managed_order(db, order["id"]):
+        return "conflict"
     if reconciliation is not None and (
         order["shopify_draft_order_id"] != reconciliation.draft_id
         or order["currency"] != "USD"
@@ -88,11 +90,37 @@ def mark_paid(db, reference, shopify_id, now, *, reconciliation=None):
     return "processed"
 
 
-def local_paid_event(connection, resource, reference):
+def managed_order(db, order_id):
+    return db.execute(
+        "SELECT shop FROM shopify_checkout_drafts WHERE order_id=%s", (order_id,)
+    ).fetchone()
+
+
+def local_paid_event(connection, resource, reference, *, verify=None):
     if not enabled() or not resource or not reference:
         return "deferred"
     with connection.connection.driver_connection.cursor(row_factory=dict_row) as db:
-        outcome = mark_paid(db, reference, resource, datetime.now(UTC))
+        managed = db.execute(
+            """
+            SELECT d.shop,o.shopify_draft_order_id,o.shopify_order_id,o.status
+            FROM shopify_checkout_drafts d JOIN orders o ON o.id=d.order_id
+            WHERE o.order_no=%s AND o.deleted_at IS NULL
+        """,
+            (reference,),
+        ).fetchone()
+        payment = None
+        if (
+            managed
+            and managed["status"] == "pending_payment"
+            and verify
+            and managed["shopify_draft_order_id"]
+        ):
+            payment = verify(
+                managed["shop"], managed["shopify_draft_order_id"], resource
+            )
+        outcome = mark_paid(
+            db, reference, resource, datetime.now(UTC), reconciliation=payment
+        )
     if outcome == "conflict":
         alert(
             connection,
@@ -128,6 +156,15 @@ def record_cancellation(db, order, now, *, reason, refund=0, refund_reference=No
 
 
 def cancel_pending(db, order, now, reason):
+    if managed_order(db, order["id"]):
+        db.execute(
+            """
+            UPDATE orders SET draft_close_reason=%s,payment_url_enc=NULL,updated_at=%s,version=version+1
+            WHERE id=%s AND status='pending_payment' AND draft_close_reason IS NULL
+        """,
+            (reason, now, order["id"]),
+        )
+        return
     LocalDraftTransport().delete(order["shopify_draft_order_id"])
     record_cancellation(db, order, now, reason=reason)
 
@@ -138,7 +175,7 @@ def expire_pending(connection, now, *, batch=50):
             """
             SELECT id,shopify_draft_order_id FROM orders
             WHERE local_checkout AND status='pending_payment' AND payment_due_at<=%s
-                  AND type='normal' AND deleted_at IS NULL
+                  AND type='normal' AND deleted_at IS NULL AND draft_close_reason IS NULL
             ORDER BY payment_due_at,id LIMIT %s FOR UPDATE SKIP LOCKED
             """,
             (now, batch),
@@ -174,6 +211,7 @@ def cancel_order(db, order, owner, now, confirmed_fee):
         return
     if (
         order["status"] != "paid"
+        or managed_order(db, order["id"])
         or db.execute(
             "SELECT 1 FROM shipments WHERE order_id=%s AND shipped_at IS NOT NULL AND deleted_at IS NULL",
             (order["id"],),

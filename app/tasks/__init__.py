@@ -27,9 +27,11 @@ from app.outreach import current as current_demand
 from app.outreach import reminders as element_email
 from app.reading_ai import workflow as reading_ai
 from app.shopify.client import MAX_ATTEMPTS, ShopifyError, configured_client
+from app.shopify.draft_dispatch import process_close_one
 from app.shopify.draft_dispatch import process_one as process_draft_dispatch
 from app.shopify.draft_orders import ShopifyDraftTransport
 from app.shopify.mirror import handle_event, mirror_inventory
+from app.shopify.order_reconciliation import draft_payment
 from app.shopify.outbox import alert, flush_one
 from app.shopify.reconcile import reconcile
 from app.shopify.webhooks import TASK_NAME, webhook_inbox
@@ -359,11 +361,20 @@ def approval_jobs():
 )
 def shopify_webhook(self, delivery_id: str):
     inbox = webhook_inbox(worker=True)
+
+    def verify_payment(shop, draft_id, resource):
+        if shopify_configured() and shop == os.environ.get(
+            "ORFATE_SHOPIFY_SHOP_DOMAIN"
+        ):
+            return draft_payment(configured_client(), draft_id, resource)
+
     try:
         inbox.process(
             delivery_id,
             handle_event,
-            paid_handler=local_paid_event,
+            paid_handler=lambda connection, resource, reference: local_paid_event(
+                connection, resource, reference, verify=verify_payment
+            ),
             delivery_handler=carrier_update,
         )
     except ShopifyError as error:
@@ -427,11 +438,14 @@ def shopify_checkout_drafts():
     adapter = ShopifyDraftTransport(
         configured_client(), invoice_host=os.environ.get("ORFATE_SHOPIFY_INVOICE_HOST")
     )
+    engine = webhook_inbox(worker=True).engine
+    shop = os.environ["ORFATE_SHOPIFY_SHOP_DOMAIN"]
+    process_close_one(engine, adapter, shop=shop)
     process_draft_dispatch(
-        webhook_inbox(worker=True).engine,
+        engine,
         adapter,
         configured_crypto(),
-        shop=os.environ["ORFATE_SHOPIFY_SHOP_DOMAIN"],
+        shop=shop,
     )
 
 

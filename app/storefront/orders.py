@@ -9,7 +9,7 @@ from redis.exceptions import RedisError
 from app.core.errors import ApiError
 from app.core.reading_crypto import configured_crypto
 from app.orders import holdings
-from app.orders.lifecycle import cancel_order, enabled
+from app.orders.lifecycle import cancel_order, enabled, managed_order
 from app.pieces.photos import read_piece_photo
 from app.storefront.accounts import KEY, connect, lock_customer
 from app.storefront.bag import Customer
@@ -154,6 +154,8 @@ def cancel(
             now,
             action,
         )
+        if managed_order(db, order["id"]):
+            value = order_detail(db, crypto, owned_order(db, owner, no), owner, now)
         return response(value)
 
 

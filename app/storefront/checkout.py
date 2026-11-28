@@ -1,8 +1,10 @@
 import os
 from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Query, Request
+from fastapi.responses import JSONResponse
 
 from app.core.errors import ApiError
 from app.storefront import bag_store
@@ -97,8 +99,28 @@ def checkout(
                 db, crypto, scope, bag, owner, identity, body.quote_id, now
             ),
         )
+        result = store.payment_result(
+            db, crypto, scope, body.quote_id, now, quote_id=True, owner=owner
+        )
+        if result.get("payment_state") == "preparing":
+            return JSONResponse(
+                result, status_code=202, headers={"Cache-Control": "no-store"}
+            )
+        return response(result)
+
+
+@router.get("/payment")
+def payment_status(
+    request: Request, identity: Identity, quote_id: UUID, token: CartToken = None
+):
+    crypto, now = ready(request, identity)
+    guest = guest_identity(crypto, identity, token, now)
+    with connect() as db:
+        owner, scope = actor(db, crypto, identity, guest)
         return response(
-            store.payment_result(db, crypto, scope, body.quote_id, now, quote_id=True)
+            store.payment_result(
+                db, crypto, scope, quote_id, now, quote_id=True, owner=owner
+            )
         )
 
 
@@ -114,5 +136,7 @@ def payment_preview(
     with connect() as db:
         owner, scope = actor(db, crypto, identity, guest)
         return response(
-            store.payment_result(db, crypto, scope, order, now, owner=owner)
+            store.payment_result(
+                db, crypto, scope, order, now, owner=owner, preview=True
+            )
         )

@@ -38,6 +38,9 @@ LOOKUP = """query OrfateFindDraft($query: String!) {
 DELETE = """mutation OrfateDeleteDraft($input: DraftOrderDeleteInput!) {
   draftOrderDelete(input: $input) { deletedId userErrors { field } }
 }"""
+CLOSE_ORDERS = """query OrfateDraftClosureOrders($filter: String!) {
+  orders(first: 10, query: $filter) { nodes { id tags } pageInfo { hasNextPage } }
+}"""
 
 
 @dataclass(frozen=True)
@@ -186,10 +189,10 @@ class ShopifyDraftTransport:
             raise ShopifyError("shopify_draft_missing")
         return self._payable(draft, reference, expected, due)
 
-    def delete_unpaid(self, draft_id, reference):
+    def delete_unpaid(self, draft_id, reference, *, attempts=MAX_ATTEMPTS):
         if order_reference([reference]) != reference or not reference:
             raise ValueError("Invalid Orfate order reference")
-        draft = self._read(STATE, draft_id)
+        draft = self._read(STATE, draft_id, attempts=attempts)
         if draft is None:
             return False
         _validate_unpaid(draft, reference)
@@ -203,6 +206,26 @@ class ShopifyDraftTransport:
         if deleted != draft_id:
             raise ShopifyError("shopify_draft_delete_unconfirmed")
         return True
+
+    def order_exists(self, reference):
+        if order_reference([reference]) != reference or not reference:
+            raise ValueError("Invalid Orfate order reference")
+        data = self.client.execute(
+            CLOSE_ORDERS, {"filter": f"tag:{reference}"}, attempts=1
+        )
+        try:
+            orders = data["orders"]
+            has_more = orders["pageInfo"]["hasNextPage"]
+            nodes = orders["nodes"]
+            if (
+                type(has_more) is not bool
+                or not isinstance(nodes, list)
+                or any(not isinstance(node["tags"], list) for node in nodes)
+            ):
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            raise ShopifyError("shopify_draft_order_search_invalid") from None
+        return has_more or any(reference in node["tags"] for node in nodes)
 
     def _read(self, query, draft_id, *, attempts=MAX_ATTEMPTS):
         data = self.client.execute(

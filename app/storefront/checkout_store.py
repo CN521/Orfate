@@ -6,6 +6,8 @@ from uuid import uuid4
 from psycopg.types.json import Jsonb
 
 from app.core.errors import ApiError
+from app.shopify.client import SHOP
+from app.shopify.draft_dispatch import enqueue
 from app.shopify.drafts import LocalDraftTransport, create_draft, draft_input
 from app.storefront.checkout_inputs import DRAFT_LINE_LIMIT
 from app.storefront.home_inputs import AddressInput
@@ -16,7 +18,7 @@ PAYMENT_WINDOW = timedelta(hours=12)
 PAYMENT_FIELDS = """
     o.order_no,o.group_no,o.status,o.payment_due_at,o.no_price_slip,
     o.subtotal_minor,o.shipping_minor,o.discount_minor,o.tax_minor,o.total_minor,o.currency,
-    o.payment_url_enc
+    o.payment_url_enc,o.draft_close_reason,d.state AS draft_state,d.shop AS draft_shop
 """
 
 
@@ -104,7 +106,9 @@ def snapshot(db, bag, owner, now, *, lock=False):
             """
             SELECT r.variant_id,sum(r.quantity) AS held FROM checkout_reservations r
             JOIN orders o ON o.id=r.order_id
-            WHERE r.variant_id=ANY(%s) AND r.expires_at>%s
+            WHERE r.variant_id=ANY(%s) AND (r.expires_at>%s OR EXISTS (
+                SELECT 1 FROM shopify_checkout_drafts d WHERE d.order_id=o.id
+            ))
               AND o.status='pending_payment' AND o.deleted_at IS NULL
             GROUP BY r.variant_id
             """,
@@ -214,23 +218,22 @@ def make_quote(db, crypto, scope, bag, owner, body, now):
     }
 
 
-def order_result(row, crypto, now):
+def order_result(row, crypto, now, *, preview=False):
     if row is None:
         raise ApiError("not_found")
-    if row["status"] != "pending_payment" or row["payment_due_at"] <= now:
+    if row["draft_shop"] and preview:
+        raise ApiError("not_found")
+    managed = bool(row["draft_shop"])
+    pending = row["status"] == "pending_payment"
+    open_window = pending and row["payment_due_at"] > now
+    if not managed and not open_window:
         raise ApiError("payment_link_expired")
-    return {
+    result = {
         "order_no": row["order_no"],
         "group_no": row["group_no"],
         "status": row["status"],
         "payment_due_at": row["payment_due_at"].isoformat(),
-        "payment_url": crypto.decrypt(
-            "checkout",
-            "orders",
-            "payment_url_enc",
-            row["order_no"],
-            row["payment_url_enc"],
-        ),
+        "payment_url": None,
         "no_price_slip": row["no_price_slip"],
         "totals": {
             key: row[key]
@@ -244,6 +247,29 @@ def order_result(row, crypto, now):
             )
         },
     }
+    if managed:
+        if not pending:
+            state = (
+                "paid"
+                if row["status"] in {"paid", "shipped", "in_transit", "delivered"}
+                else "closed"
+            )
+        elif row["draft_state"] in {"review", "close_review"}:
+            state = "review"
+        elif row["draft_close_reason"] or not open_window:
+            state = "closing"
+        else:
+            state = "ready" if row["draft_state"] == "ready" else "preparing"
+        result["payment_state"] = state
+        if state != "ready":
+            return result
+        result["payment_host"] = (
+            os.environ.get("ORFATE_SHOPIFY_INVOICE_HOST") or row["draft_shop"]
+        )
+    result["payment_url"] = crypto.decrypt(
+        "checkout", "orders", "payment_url_enc", row["order_no"], row["payment_url_enc"]
+    )
+    return result
 
 
 def quote_for_update(db, scope, public_id):
@@ -256,19 +282,22 @@ def quote_for_update(db, scope, public_id):
     return row
 
 
-def payment_result(db, crypto, scope, lookup, now, *, quote_id=False, owner=None):
+def payment_result(
+    db, crypto, scope, lookup, now, *, quote_id=False, owner=None, preview=False
+):
     field = "q.id" if quote_id else "o.order_no"
     row = db.execute(
         "SELECT "
         + PAYMENT_FIELDS
         + """
         FROM orders o JOIN checkout_quotes q ON q.order_id=o.id
+        LEFT JOIN shopify_checkout_drafts d ON d.order_id=o.id
         WHERE (q.scope=%s OR o.customer_id=%s) AND o.deleted_at IS NULL AND """
         + field
         + "=%s",
         (scope, owner, lookup),
     ).fetchone()
-    return order_result(row, crypto, now)
+    return order_result(row, crypto, now, preview=preview)
 
 
 def place_order(db, crypto, scope, bag, owner, identity, quote_id, now):
@@ -296,7 +325,12 @@ def place_order(db, crypto, scope, bag, owner, identity, quote_id, now):
     due = now + PAYMENT_WINDOW
     units = [row for row in rows for _ in range(row["quantity"])]
     payload = draft_input(identity, order_no, group_no, units, details, totals, due)
-    draft = create_draft(LocalDraftTransport(), payload)
+    shop = None
+    if os.environ.get("ORFATE_SHOPIFY_DRAFT_CHECKOUT_ENABLED") == "true":
+        shop = os.environ.get("ORFATE_SHOPIFY_SHOP_DOMAIN", "")
+        if not SHOP.fullmatch(shop):
+            raise ApiError("service_paused")
+    draft = None if shop else create_draft(LocalDraftTransport(), payload)
     order = db.execute(
         """
         INSERT INTO orders(
@@ -317,7 +351,7 @@ def place_order(db, crypto, scope, bag, owner, identity, quote_id, now):
             totals["tax_minor"],
             totals["total_minor"],
             totals["currency"],
-            draft["id"],
+            draft["id"] if draft else None,
             due,
             crypto.digest("checkout_email", details["email"].casefold()),
             crypto.encrypt(
@@ -333,7 +367,9 @@ def place_order(db, crypto, scope, bag, owner, identity, quote_id, now):
             any(is_gift(row) for row in rows),
             crypto.encrypt(
                 "checkout", "orders", "payment_url_enc", order_no, draft["invoiceUrl"]
-            ),
+            )
+            if draft
+            else None,
         ),
     ).fetchone()["id"]
     with db.cursor() as cursor:
@@ -361,6 +397,8 @@ def place_order(db, crypto, scope, bag, owner, identity, quote_id, now):
         "UPDATE checkout_quotes SET order_id=%s,details_enc=NULL WHERE id=%s",
         (order, quote_id),
     )
+    if shop:
+        enqueue(db, crypto, order, payload, shop=shop)
     db.execute(
         """
         UPDATE cart_items SET deleted_at=%s,updated_at=%s,version=version+1

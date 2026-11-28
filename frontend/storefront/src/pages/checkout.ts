@@ -3,6 +3,7 @@ import {bagToken, readBag} from "./bag-client";
 import type {Bag} from "./bag-client";
 import {money} from "./catalog-context";
 import {add, link, message} from "./home-controls";
+import {paymentLink} from "./payment-link";
 
 type Address = {
   label:string; recipient:string; line1:string; line2:string | null;
@@ -13,7 +14,8 @@ type Totals = {
   subtotal_minor:number;shipping_minor:number;discount_minor:number;tax_minor:number;total_minor:number;currency:string;
 };
 type Order = {
-  order_no:string;group_no:string;payment_due_at:string;payment_url:string;totals:Totals;no_price_slip:boolean;
+  order_no:string;group_no:string;payment_due_at:string;payment_url:string | null;totals:Totals;no_price_slip:boolean;
+  payment_host?:string;payment_state?:"preparing" | "ready" | "review" | "closing" | "closed" | "paid";
 };
 type Quote = {
   quote_id:string;expires_at:string;address:Address;totals:Totals;no_price_slip:boolean;
@@ -23,6 +25,18 @@ const titles = ["Subtotal","Shipping","Discount","Tax","Total"];
 const amounts = ["subtotal_minor","shipping_minor","discount_minor","tax_minor","total_minor"] as const;
 const fields = ["recipient","line1","line2","city","state","postal_code","country","phone"] as const;
 type Phase = "contact" | "delivery" | "review";
+const resumeKey = "orfate.checkout-payment.v1";
+
+function rememberPayment(quoteId?:string) {
+  try {
+    if (quoteId) sessionStorage.setItem(resumeKey,quoteId);
+    else sessionStorage.removeItem(resumeKey);
+  } catch {/* Checkout can remain open when storage is unavailable. */}
+}
+
+function rememberedPayment() {
+  try {return sessionStorage.getItem(resumeKey);} catch {return null;}
+}
 
 function addressText(address: Address) {
   return [address.recipient,address.line1,address.line2,address.city,address.state,address.postal_code,address.country]
@@ -90,6 +104,64 @@ export async function initCheckout() {
   let current: Phase | undefined;
   let placing = false;
   const steps = {contact,delivery,review};
+
+  async function showPayment(quoteId:string, result:Order) {
+    for (const form of Object.values(steps)) form.hidden = true;
+    const progress = root.querySelector<HTMLElement>(".checkout-progress");
+    if (progress) progress.hidden = true;
+    const states = {
+      preparing:"Preparing your payment link…",
+      closing:"We’re confirming the closure of this order.",
+      review:"This order needs review before payment can continue.",
+      closed:"This order has been closed.",
+      paid:"Payment received.",
+    };
+    for (let attempt = 0; attempt < 6; attempt++) {
+      if (!result.payment_state || result.payment_state === "ready") {
+        const target = paymentLink(result);
+        if (!target) {
+          status.textContent = "The payment link is unavailable.";
+          break;
+        }
+        if (!result.payment_state) {
+          rememberPayment();
+          location.assign(target.href);
+          return;
+        }
+        status.textContent = "Your payment link is ready. ";
+        link(status,"Continue to Shopify payment",target.href);
+        return;
+      }
+      status.textContent = states[result.payment_state];
+      if (result.payment_state === "closed" || result.payment_state === "paid") {
+        rememberPayment();
+        return;
+      }
+      if (result.payment_state === "review" || attempt === 5) break;
+      await new Promise(resolve => setTimeout(resolve,2000));
+      try {result = await readPayment(quoteId);}
+      catch (error) {
+        status.textContent = message(error);
+        break;
+      }
+    }
+    const check = add(status,"button","Check payment status","btn btn-outline");
+    check.type = "button";
+    check.onclick = async () => {
+      check.disabled = true;
+      try {await showPayment(quoteId,await readPayment(quoteId));}
+      catch (error) {
+        status.replaceChildren(document.createTextNode(message(error) + " "),check);
+        check.disabled = false;
+      }
+    };
+  }
+
+  function readPayment(quoteId:string) {
+    return request<Order>(`/checkout/payment?quote_id=${encodeURIComponent(quoteId)}`,{
+      cartToken:bagToken(),redirectOnLogin:false,
+    });
+  }
 
   function switchTo(phase: Phase) {
     pendingQuote?.abort();
@@ -207,16 +279,18 @@ export async function initCheckout() {
     place.disabled = true;
     orderBack.disabled = true;
     status.textContent = "Preparing your payment link…";
+    const quoteId = quote.quote_id;
+    rememberPayment(quoteId);
     try {
       const result = await request<Order>("/checkout",{
-        method:"POST",body:{quote_id:quote.quote_id,recipients_confirmed:true},
+        method:"POST",body:{quote_id:quoteId,recipients_confirmed:true},
         cartToken:bagToken(),redirectOnLogin:false,idempotencyKey:orderKey,
       });
-      const next = new URL(result.payment_url,location.origin);
-      if (next.origin !== location.origin || next.pathname !== "/pages/payment-preview" ||
-          next.searchParams.get("order") !== result.order_no) throw new Error("Invalid local payment link");
-      location.assign(next.href);
-    } catch (error) {feedback(error);}
+      await showPayment(quoteId,result);
+    } catch (error) {
+      if (error instanceof StorefrontError && error.status > 0 && error.status < 500) rememberPayment();
+      feedback(error);
+    }
     finally {
       placing = false;
       orderBack.disabled = false;
@@ -225,6 +299,16 @@ export async function initCheckout() {
   };
 
   try {
+    const savedQuote = rememberedPayment();
+    if (savedQuote) {
+      try {
+        await showPayment(savedQuote,await readPayment(savedQuote));
+        return;
+      } catch (error) {
+        if (!(error instanceof StorefrontError) || ![404,409].includes(error.status)) throw error;
+        rememberPayment();
+      }
+    }
     bag = await readBag();
     if (!bag.count) {
       status.textContent = "Your shopping bag is empty.";

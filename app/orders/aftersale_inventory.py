@@ -107,7 +107,9 @@ def replacement(db, crypto, row, now):
         """
         SELECT COALESCE(sum(r.quantity),0) AS held FROM checkout_reservations r
         JOIN orders o ON o.id=r.order_id AND o.status='pending_payment' AND o.deleted_at IS NULL
-        WHERE r.variant_id=%s AND r.expires_at>%s
+        WHERE r.variant_id=%s AND (r.expires_at>%s OR EXISTS (
+            SELECT 1 FROM shopify_checkout_drafts d WHERE d.order_id=o.id
+        ))
         """,
         (variant, now),
     ).fetchone()["held"]

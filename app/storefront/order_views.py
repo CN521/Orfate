@@ -3,6 +3,7 @@ import os
 from app.core.errors import ApiError
 from app.core.reading_crypto import configured_crypto
 from app.orders import aftersales, holdings
+from app.orders.lifecycle import managed_order
 from app.pieces.photos import RETAINED_PHOTOS
 
 SHIPPED_PHOTOS = """
@@ -75,6 +76,7 @@ def order_summary(row):
 
 
 def order_detail(db, crypto, row, owner, now):
+    managed = managed_order(db, row["id"])
     items = db.execute(
         """
         SELECT i.id AS item_id,i.piece_id,COALESCE(m.payload->>'title',p.product_code,'Piece') AS title,
@@ -96,6 +98,7 @@ def order_detail(db, crypto, row, owner, now):
     ).fetchall()
     if (
         row["local_checkout"]
+        and not managed
         and row["paid_at"]
         and aftersales.enabled()
         and row["status"] in {"shipped", "in_transit", "delivered"}
@@ -158,7 +161,13 @@ def order_detail(db, crypto, row, owner, now):
     pending = row["status"] == "pending_payment"
     payment_url = None
     due = row["payment_due_at"]
-    if pending and due and due > now and row["payment_url_enc"]:
+    if (
+        pending
+        and not row["draft_close_reason"]
+        and due
+        and due > now
+        and row["payment_url_enc"]
+    ):
         payment_url = crypto.decrypt(
             "checkout",
             "orders",
@@ -166,27 +175,42 @@ def order_detail(db, crypto, row, owner, now):
             row["order_no"],
             row["payment_url_enc"],
         )
-    return order_summary(row) | {
-        "group_no": row["group_no"],
-        "status_times": row["status_times"] or {},
-        "no_price_slip": row["no_price_slip"],
-        "payment_due_at": iso(due),
-        "payment_url": payment_url,
-        "can_cancel": row["local_checkout"]
-        and row["type"] == "normal"
-        and (pending or (row["status"] == "paid" and not shipments)),
-        "holding": holding,
-        "items": items,
-        "shipments": [
-            item
-            | {
-                "shipped_at": iso(item["shipped_at"]),
-                "delivered_at": iso(item["delivered_at"]),
+    return (
+        order_summary(row)
+        | (
+            {}
+            if not managed
+            else {
+                "payment_host": os.environ.get("ORFATE_SHOPIFY_INVOICE_HOST")
+                or managed["shop"],
+                "cancellation_pending": bool(pending and row["draft_close_reason"]),
             }
-            for item in shipments
-        ],
-        "related_orders": related,
-    }
+        )
+        | {
+            "group_no": row["group_no"],
+            "status_times": row["status_times"] or {},
+            "no_price_slip": row["no_price_slip"],
+            "payment_due_at": iso(due),
+            "payment_url": payment_url,
+            "can_cancel": row["local_checkout"]
+            and row["type"] == "normal"
+            and (
+                (pending and not row["draft_close_reason"])
+                or (not managed and row["status"] == "paid" and not shipments)
+            ),
+            "holding": holding,
+            "items": items,
+            "shipments": [
+                item
+                | {
+                    "shipped_at": iso(item["shipped_at"]),
+                    "delivered_at": iso(item["delivered_at"]),
+                }
+                for item in shipments
+            ],
+            "related_orders": related,
+        }
+    )
 
 
 def order_photo(db, order_id, photo_id):

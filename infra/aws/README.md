@@ -60,11 +60,13 @@
 
 ## Shopify 草稿订单接入
 
-迁移 `0025` 增加草稿发送记录。异步结账入口接入时，在订单与库存预留的同一事务调用 `enqueue`，每笔订单仅入队一次，草稿请求以订单号为关联加密。Worker 在调用 Shopify 前提交 `sending` 状态。创建结果不明时按订单标签查询并核对草稿，最多尝试六次恢复。查询为空时继续等待，超过恢复次数后进入 `review` 并产生告警。只有已确认发生在创建前的暂时失败可以重新排队。Shopify 的草稿创建接口未声明支持 `@idempotent`。[Worker 实现](../../app/shopify/draft_dispatch.py) · [创建草稿](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderCreate) · [幂等接口](https://shopify.dev/docs/apps/build/apis/graphql-admin/implementing-idempotency) · [按标签查询草稿](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/draftOrders)
+迁移 `0025` 增加草稿发送记录。异步结账在订单与库存预留的同一事务入队，每笔订单仅入队一次，草稿请求以订单号为关联加密。Worker 在调用 Shopify 前提交 `sending` 状态。创建结果不明时按订单标签查询并核对草稿，最多尝试六次恢复。查询为空时继续等待，超过恢复次数后进入 `review` 并产生告警。只有已确认发生在创建前的暂时失败可以重新排队。Shopify 的草稿创建接口未声明支持 `@idempotent`。[Worker 实现](../../app/shopify/draft_dispatch.py) · [创建草稿](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderCreate) · [幂等接口](https://shopify.dev/docs/apps/build/apis/graphql-admin/implementing-idempotency) · [按标签查询草稿](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/draftOrders)
 
-草稿适配器在创建前试算，并在创建后核对金额、付款链接域名和预留截止时间。订单仍可付款时，Worker 将草稿 ID 和加密后的付款链接写入订单，同时清除草稿请求中的联系方式副本。订单状态或金额发生变化时保留找到的草稿 ID 供核对。紧急停写暂停创建。`ORFATE_SHOPIFY_DRAFT_WORKER_ENABLED` 默认关闭，模拟测试可复现发送、中断和恢复。异步结账、浏览器接收链接和待付款订单关闭仍需接入。[草稿试算](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderCalculate) · [本地测试](../../tests/test_draft_dispatch.py)
+草稿适配器在创建前试算，并在创建后核对金额、付款链接域名和预留截止时间。订单仍可付款时，Worker 将草稿 ID 和加密后的付款链接写入订单，同时清除草稿请求中的联系方式副本。浏览器按原报价查询进度，登录账户或原访客凭证才能读取付款链接。入口开关 `ORFATE_SHOPIFY_DRAFT_CHECKOUT_ENABLED` 与 Worker 开关 `ORFATE_SHOPIFY_DRAFT_WORKER_ENABLED` 默认关闭。联调时各进程使用相同店铺域名和付款链接域名配置。[草稿试算](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderCalculate) · [本地结账测试](../../tests/test_checkout_shopify.py)
 
-接入时通过开发店核对 `read_draft_orders`、`write_draft_orders`、草稿转订单后的 `read_orders`、实际预留效果和付款链接域名。适配器在删除前读取草稿归属和付款状态。付款和删除并发或删除结果不明时，Worker 需重新查询远端状态，再决定本地取消和库存释放。[适配器](../../app/shopify/draft_orders.py) · [删除草稿](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/draftOrderDelete)
+迁移 `0026` 后，取消或到期先隐藏付款链接。确定从未发送的任务可直接关闭。已创建的草稿在确认删除后，Worker 每隔两分钟按标签查一次 Shopify 订单，两次查询均未找到关联订单后才取消本地订单。删除结果不明或发现关联订单时保留库存预留并告警。紧急停写暂停草稿创建和删除。Shopify 可删除已完成草稿并保留由它生成的订单，开发店还需验收并发支付和索引延迟。[Shopify 草稿删除行为](https://help.shopify.com/en/manual/fulfillment/managing-orders/create-orders/create-draft#delete-a-draft-order) · [订单查询](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/orders)
+
+通过开发店核对 `read_draft_orders`、`write_draft_orders`、`read_orders`、实际预留效果和付款链接域名。Shopify 模式的付款回调会核对草稿关联和实收金额。已付订单的在线取消退款仍需接入真实退款适配。[付款核对](../../app/shopify/order_reconciliation.py)
 
 ## 漏收付款回调的订单对账
 
