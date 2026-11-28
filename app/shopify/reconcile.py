@@ -11,6 +11,8 @@ from app.shopify.mirror import (
     mirror_product,
     pages,
 )
+from app.shopify.order_reconciliation import enabled as order_reconciliation_enabled
+from app.shopify.order_reconciliation import recover_paid_orders
 from app.shopify.outbox import advisory, alert, enqueue
 
 
@@ -126,4 +128,6 @@ def scan(engine, client, full, filter_value):
                         )
                     else:
                         total += handler(connection, client, resource)
+    elif order_reconciliation_enabled():
+        total += recover_paid_orders(engine, client, filter_value)
     return total, pending

@@ -49,10 +49,16 @@ def paid_order_reference(body):
     tags = body.get("tags")
     if body.get("financial_status") != "paid" or not isinstance(tags, str):
         return None
+    return order_reference(tags.split(","))
+
+
+def order_reference(tags):
+    if not isinstance(tags, list):
+        return None
     references = {
         tag.strip()
-        for tag in tags.split(",")
-        if re.fullmatch(r"OF-[A-F0-9]{32}", tag.strip())
+        for tag in tags
+        if isinstance(tag, str) and re.fullmatch(r"OF-[A-F0-9]{32}", tag.strip())
     }
     return references.pop() if len(references) == 1 else None
 

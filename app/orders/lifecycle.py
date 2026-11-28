@@ -1,4 +1,5 @@
 import os
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from psycopg.rows import dict_row
@@ -6,6 +7,12 @@ from psycopg.rows import dict_row
 from app.core.errors import ApiError
 from app.shopify.drafts import LocalDraftTransport
 from app.shopify.outbox import alert
+
+
+@dataclass(frozen=True)
+class ReconciledPayment:
+    draft_id: str
+    total_minor: int
 
 
 def enabled():
@@ -19,10 +26,11 @@ def apply_stock(db, order, *, restock):
     ).fetchone()["applied"]
 
 
-def mark_paid(db, reference, shopify_id, now):
+def mark_paid(db, reference, shopify_id, now, *, reconciliation=None):
     order = db.execute(
         """
-        SELECT id,status,payment_due_at,shopify_order_id,subtotal_minor,discount_minor
+        SELECT id,status,payment_due_at,shopify_order_id,subtotal_minor,discount_minor,
+               shopify_draft_order_id,total_minor,currency
         FROM orders WHERE order_no=%s AND local_checkout AND type='normal' AND deleted_at IS NULL
         FOR UPDATE
         """,
@@ -32,6 +40,12 @@ def mark_paid(db, reference, shopify_id, now):
         return "deferred"
     if order["shopify_order_id"] == shopify_id and order["status"] != "pending_payment":
         return "processed"
+    if reconciliation is not None and (
+        order["shopify_draft_order_id"] != reconciliation.draft_id
+        or order["currency"] != "USD"
+        or order["total_minor"] != reconciliation.total_minor
+    ):
+        return "conflict"
     # Serialize external IDs as well as local orders. A delivery cannot pay two orders.
     db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (shopify_id,))
     if (

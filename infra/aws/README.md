@@ -58,6 +58,12 @@
 4. 记录三个响应的 HTTP 状态和 `customer_parameter`。访客及退出后预期为 `empty`，登录后预期为 `present`。若登录后为 `empty` 或 `missing`，在开发店复核后将 V10 记为与手册不符。签名、时间窗或店铺校验失败返回 403，此时先检查代理配置。验收记录只需保存状态。
 5. 完成核验后将 `ShopifyIdentityProbe` 恢复为 `false`，确认探测路径返回 404。V10 的请求大小和超时另行验证。
 
+## 漏收付款回调的订单对账
+
+待真实草稿订单接入并验证读取范围后，在授权的测试 Worker 配置中打开 `ORFATE_SHOPIFY_ORDER_RECONCILIATION_ENABLED=true`。订单状态处理沿用 `ORFATE_LOCAL_ORDERS_ENABLED`。Shopify 应用需验证 `read_orders` 与 `read_draft_orders`。每小时任务查询最近两小时更新的已付订单，仅取订单 ID、标签及草稿关联的付款核对字段。[订单查询](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/orders) · [订单权限与付款字段](https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Order) · [草稿关联与权限](https://shopify.dev/docs/api/admin-graphql/2026-10/objects/DraftOrder)
+
+在开发店用一笔受控测试订单保留付款证据并模拟漏投。对账应补上本地付款状态、按原价记录订单明细并扣一次库存。随后投递该订单的签名付款 Webhook 并再次运行对账，复核库存流水只有一次付款扣减。草稿关联、金额或币种不符以及过期订单保持原状态，在管理端告警里人工核对。超过本地预留期限的支付走人工复核，避免重开已释放库存的订单。[本地对账测试](../../tests/test_orders.py)
+
 ## 备份与告警
 
 1. RDS 启用时间点恢复，自动备份默认保留 14 天。日常任务用独立只读角色执行 `pg_dump`，边导出边经 age 加密。每日归档锁定 30 天，每月首日归档锁定 365 天。异地桶的生命周期策略应分别按 `database/daily/`、`database/monthly/` 和 `media/` 配置。

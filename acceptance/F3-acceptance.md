@@ -42,7 +42,7 @@
 | 手册条目 | 谁 / 日期 | 结果与证据 |
 | --- | --- | --- |
 | §4.8 入口、隐私和幂等 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖缺签或非法签名、只使用签名客户身份、限频、幂等、随机错误追踪和签名范围。开发店代理真实标头、请求大小、响应和全量输出字段扫描待补。[入口测试](../tests/test_shopify_ingress.py) · [业务后端日志][backend-log] · [F2 V10 系列](F2-verification.md) |
-| §6.10 Shopify 适配 | Codex / 2026-11-28 | **部分覆盖**。本地覆盖重复投递、乱序、商品和库存漏收事件回补、越界、熔断、停止期开关和模拟 API 合约。每小时对账中的订单补拉待接入，漏收付款 Webhook 的恢复路径待验。开发店实际投递、后台越界改价及 API 版本适配待补。[现有对账](../app/shopify/reconcile.py) · [适配测试](../tests/test_shopify_sync.py) · [入口测试](../tests/test_shopify_ingress.py) |
+| §6.10 Shopify 适配 | Codex / 2026-11-28 | **部分覆盖**。商品和库存同步、重复事件、乱序、越界及熔断已有本地测试。模拟 Shopify 响应验证每小时订单补拉、补拉后收到付款 Webhook、重复对账，以及过期、金额、币种和草稿冲突。真实 Shopify 草稿、实际投递及漏收恢复待开发店验收。[对账实现](../app/shopify/order_reconciliation.py) · [专项日志][payment-reconciliation-log] |
 | §8.9 交易与履约 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖单地址、12 小时到期释放库存、取消、签收与售后流转。实际草稿、税额、运费、承运商和真实退款待联调。多地址、贺卡、礼物通知和增值服务属二期。[结账](../tests/test_checkout.py) · [订单](../tests/test_orders.py) · [发货](../tests/test_shipping.py) · [售后](../tests/test_aftersales.py) |
 | §9.6 作品号、卡和持有 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖编号与校验、泛化失败提示、限频、持有唯一、补发、解除与维修。实体卡、报告锁定和生产照片抽验待联调和操作复核。[编号](../tests/test_pieces.py) · [查验](../tests/test_piece_verification.py) · [持有](../tests/test_holdings.py) |
 | §12.8 安全与隐私 | Codex / 2026-11-24 | **部分覆盖**。本地验证最小权限、脱敏日志、数据密钥轮换兼容和拒绝越权。外部入口核对、真实备份密文抽验、删除与法定留存的生产复核待补。[数据库权限](../tests/test_database_migration.py) · [安全与日志](../tests/test_core_mechanisms.py) |
@@ -89,7 +89,7 @@ Codex 于 2026-11-28 使用临时 PostgreSQL、Redis 和合成数据验证同一
 - 经本地录入工具上传实拍样例，拣货、绑卡、发货，再投递运输中和签收事件。重复签收后只有一条有效持有记录。作品可查验，短时照片链接可读。
 - 完成退货审核、收件、检验、入库及模拟退款。核对退款金额、库存回补，确认旧卡和旧照片链接失效，持有已解除。这笔订单的留存审计没有缺项。
 
-开发店浏览器全流程、实际支付与退款、漏收付款回调后的订单补拉仍待验收。[串联测试](../tests/test_aftersales.py) · [专项日志][transaction-log] · [后端回归][transaction-regression]
+漏收付款回调后的订单补拉已通过本地模拟。开发店浏览器全流程、实际支付、退款与漏收恢复仍待验收。[串联测试](../tests/test_aftersales.py) · [交易日志][transaction-log] · [订单补拉日志][payment-reconciliation-log] · [更新后的完整回归][payment-reconciliation-regression]
 
 ## 本次运行与重现
 
@@ -118,7 +118,8 @@ npm.cmd --prefix frontend/storefront run acceptance:visual
 [visual-index]: ../intake/workspace/f3/visual-2026-11-23T16-37-04.094Z/index.html
 [visual-report]: ../intake/workspace/f3/visual-2026-11-23T16-37-04.094Z/report.json
 [transaction-log]: ../intake/workspace/transaction/lifecycle.log
-[transaction-regression]: ../intake/workspace/transaction/backend.log
+[payment-reconciliation-log]: ../intake/workspace/order-reconciliation/targeted.log
+[payment-reconciliation-regression]: ../intake/workspace/order-reconciliation/backend.log
 [visual-baseline]: <../../Orfate系统建设技术交接包V1.0.2/F.依据与素材/Orfate_店铺预览_v2.6.html>
 [design-before]: ../intake/workspace/f3/design-variables-before.json
 [visual-before]: ../intake/workspace/f3/visual-2026-11-23T16-31-03.762Z/report.json

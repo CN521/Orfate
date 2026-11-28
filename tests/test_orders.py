@@ -1,7 +1,7 @@
 import base64
 import hmac
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import psycopg
@@ -81,6 +81,154 @@ def order_for(call, item, *, customer=None):
             **actor,
         )
     )
+
+
+def test_hourly_order_recovery_reuses_stock_and_requires_draft_and_money(
+    local_orders, database, monkeypatch
+):
+    from app import tasks
+    from app.shopify.drafts import LocalDraftTransport
+    from app.shopify.order_reconciliation import DRAFT_PAYMENT, ORDER_LIST
+    from app.shopify.reconcile import reconcile
+    from app.shopify.webhooks import webhook_inbox
+
+    (call, item, variant), pay, expire = local_orders
+    simulated_create = LocalDraftTransport.execute
+
+    def test_draft(transport, query, variables, *, attempts):
+        result = simulated_create(transport, query, variables, attempts=attempts)
+        result["draftOrderCreate"]["draftOrder"]["id"] = (
+            f"gid://shopify/DraftOrder/{uuid4().int % 10**16 + 10**16}"
+        )
+        return result
+
+    monkeypatch.setattr(LocalDraftTransport, "execute", test_draft)
+    buyer = sample.workflow.onboard(call)
+    cases = ("paid", "wrong_amount", "wrong_currency", "wrong_draft", "expired")
+    orders = {case: order_for(call, item, customer=buyer) for case in cases}
+    with psycopg.connect(database, user="postgres") as db:
+        db.execute(
+            "UPDATE orders SET payment_due_at=now()-interval '1 second' WHERE order_no=%s",
+            (orders["expired"]["order_no"],),
+        )
+        refs = dict(
+            db.execute(
+                "SELECT order_no,shopify_draft_order_id FROM orders WHERE order_no=ANY(%s)",
+                ([order["order_no"] for order in orders.values()],),
+            ).fetchall()
+        )
+    expire()
+
+    def bag(amount, currency="USD"):
+        return {"presentmentMoney": {"amount": amount, "currencyCode": currency}}
+
+    remote_ids = {case: uuid4().int % 10**16 + 10**16 for case in cases}
+    pages_seen = []
+    drafts_seen = []
+    nodes, drafts = [], {}
+    for case, order in orders.items():
+        ref = order["order_no"]
+        resource = f"gid://shopify/Order/{remote_ids[case]}"
+        nodes.append({"id": resource, "tags": [order["group_no"], ref]})
+        total = order["totals"]["total_minor"] + (1 if case == "wrong_amount" else 0)
+        amount = f"{total // 100}.{total % 100:02}"
+        money = bag(amount, "CAD" if case == "wrong_currency" else "USD")
+        draft = refs[ref]
+        drafts[draft] = {
+            "id": draft,
+            "order": {
+                "id": "gid://shopify/Order/999" if case == "wrong_draft" else resource,
+                "displayFinancialStatus": "PAID",
+                "cancelledAt": None,
+                "currentTotalPriceSet": money,
+                "totalReceivedSet": money,
+                "totalRefundedSet": bag("0.00"),
+            },
+        }
+    nodes.append({"id": "gid://shopify/Order/123", "tags": ["unrelated-order"]})
+
+    class Shop:
+        def execute(self, query, variables, **kwargs):
+            if query == ORDER_LIST:
+                assert variables["filter"].startswith("updated_at:>='")
+                assert variables["filter"].endswith(" financial_status:paid")
+                pages_seen.append(variables["after"])
+                has_more = variables["after"] is None
+                return {
+                    "orders": {
+                        "nodes": nodes[:2] if has_more else nodes[2:],
+                        "pageInfo": {"hasNextPage": has_more, "endCursor": "test-next"},
+                    }
+                }
+            if query == DRAFT_PAYMENT:
+                draft = variables["id"]
+                drafts_seen.append(draft)
+                return {"draftOrder": drafts[draft]}
+            for kind, operation in (
+                ("products", "ListProducts"),
+                ("customers", "ListCustomers"),
+                ("discountNodes", "ListDiscounts"),
+            ):
+                if query.startswith("query " + operation):
+                    return {kind: {"nodes": [], "pageInfo": {"hasNextPage": False}}}
+            if query.startswith("query InventoryMirror"):
+                return {
+                    "inventoryItem": {
+                        "inventoryLevels": {
+                            "nodes": [],
+                            "pageInfo": {"hasNextPage": False},
+                        }
+                    }
+                }
+            if query.startswith("query ProductMirror"):
+                return {"product": None}
+            if query.startswith("query DiscountMirror"):
+                return {"discountNode": None}
+            raise AssertionError(query)
+
+    shop = Shop()
+    engine = webhook_inbox(worker=True).engine
+    monkeypatch.delenv("ORFATE_SHOPIFY_ORDER_RECONCILIATION_ENABLED", raising=False)
+    reconcile(engine, shop, now=datetime.now(UTC) - timedelta(hours=1))
+    assert not pages_seen and not drafts_seen
+    monkeypatch.setattr(tasks, "configured_client", lambda: shop)
+    monkeypatch.setenv("ORFATE_SHOPIFY_ADMIN_TOKEN", "order-reconcile-fixture")
+    monkeypatch.setenv("ORFATE_SHOPIFY_ORDER_RECONCILIATION_ENABLED", "true")
+    tasks.shopify_reconcile.run(False)
+    assert pages_seen == [None, "test-next"]
+    assert (
+        len(drafts_seen) == 4 and refs[orders["expired"]["order_no"]] not in drafts_seen
+    )
+
+    def status(case):
+        return sample.ok(call("/orders/" + orders[case]["order_no"], customer=buyer))[
+            "status"
+        ]
+
+    for case in cases:
+        assert status(case) == {
+            "paid": "paid",
+            "expired": "cancelled",
+        }.get(case, "pending_payment")
+    pay(orders["paid"], remote_ids["paid"])
+    reconcile(engine, shop, now=datetime.now(UTC) + timedelta(hours=1))
+    assert pages_seen == [None, "test-next"] * 2
+    assert drafts_seen.count(refs[orders["paid"]["order_no"]]) == 1
+
+    with psycopg.connect(database, user="postgres") as db:
+        assert db.execute(
+            "SELECT quantity_delta FROM stock_movements WHERE variant_id=%s", (variant,)
+        ).fetchall() == [(-1,)]
+        messages = [
+            f"Order {orders[case]['order_no']} needs payment reconciliation review."
+            for case in cases
+            if case != "paid"
+        ]
+        found = db.execute(
+            "SELECT content FROM alerts WHERE type='local_order_payment_conflict' AND content=ANY(%s)",
+            (messages,),
+        ).fetchall()
+        assert sorted(record[0] for record in found) == sorted(messages)
 
 
 def test_payment_lookup_claim_holdings_and_confirmed_refund(
