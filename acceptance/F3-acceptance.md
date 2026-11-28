@@ -1,6 +1,6 @@
 # F3 本地验收台账
 
-依据 [卷 6 §5 验收总表][vol6]、[卷 6 §1.1 首期范围][scope]和[阶段 F §3][phase-f]。核验人和记录人均为 Codex，日期为 2026-11-24（香港时间）。结论仅适用于列明的运行环境和样本。待实测项保留给对应岗位签署，一项首期必验条件未通过即不可上线。外部先决条件见 [F2 待核实事项](F2-verification.md)。
+依据 [卷 6 §5 验收总表][vol6]、[卷 6 §1.1 首期范围][scope]和[阶段 F §3][phase-f]。核验人和日期见各行。结论仅适用于列明的运行环境和样本。待实测项保留给对应岗位签署，一项首期必验条件未通过即不可上线。外部先决条件见 [F2 待核实事项](F2-verification.md)。
 
 ## 卷 1 · 设计规范 §12.4
 
@@ -32,7 +32,7 @@
 | 结果页 | Codex / 2026-11-24 | **部分覆盖**。截图覆盖稳健有结论、无当期和样例正文，现有测试覆盖 AI 写入、失败后的正文替换和访问控制。准确、稳健无结论等状态需逐项验视觉，共享档案留二期。[截图索引][visual-index] · [测算接口](../tests/test_reading_workflow.py) |
 | 列表页 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖匹配、当期和本命、分区规则、排序筛选、视图与翻页中的已测场景。四种模式与所有空态、异常和三种宽度的交互仍待逐项核对。[列表浏览器测试](../frontend/storefront/tests/catalog.spec.ts) · [截图索引][visual-index] |
 | 产品页 | Codex / 2026-11-24 | **部分覆盖**。本地验证商品推荐语境、售罄规格、到货提示、为谁选购的已测路径。实际目录、无属性商品及到货发送待联调。[列表浏览器测试](../frontend/storefront/tests/catalog.spec.ts) · [截图索引][visual-index] |
-| 结账与订单 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖购物袋、单地址报价、草稿、模拟付款、取消、签收、实拍图和退款。开发店付款到退款全链路、实体设备、状态与手续费留待联调。增值服务、礼物通知、贺卡和多地址属二期。[卷 4 交易记录](#卷-4--服务器) · [店铺浏览器日志][browser-log] |
+| 结账与订单 | Codex / 2026-11-28 | **本地串联通过，开发店待验**。同一笔合成订单已跑通测算推荐、单地址购买、模拟付款、发货、签收和退货退款。开发店交易、实体设备和正式手续费仍待联调。增值服务、礼物通知、贺卡和多地址属二期。[本地交易演练](#本地交易演练) · [店铺浏览器日志][browser-log] |
 | 我的主页 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖资料完善、亲友档案、地址上限、偏好、认领及持有；待核对三宽度逐流程、店铺真实账户与实体卡片。好友分享、关联和送礼通知属二期。[账户浏览器测试](../frontend/storefront/tests/my-home.spec.ts) · [持有测试](../tests/test_holdings.py) |
 | 查验 | Codex / 2026-11-24 | **部分覆盖**。测试覆盖两码查验、错误和锁定、认领及已有持有人。本地二维码输入有浏览器回归，实体卡与开发店访客真实 IP 联调待补。[查验测试](../tests/test_piece_verification.py) · [浏览器测试](../frontend/storefront/tests/verification.spec.ts) |
 | 横向操作 | Codex / 2026-11-24 | **部分覆盖**。本地验证菜单焦点、减少动态效果和部分重试。内置浏览器、所有错误码文案与手工断网流程待逐条验收。[店铺浏览器日志][browser-log] · [视觉报告][visual-report] |
@@ -42,7 +42,7 @@
 | 手册条目 | 谁 / 日期 | 结果与证据 |
 | --- | --- | --- |
 | §4.8 入口、隐私和幂等 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖缺签或非法签名、只使用签名客户身份、限频、幂等、随机错误追踪和签名范围。开发店代理真实标头、请求大小、响应和全量输出字段扫描待补。[入口测试](../tests/test_shopify_ingress.py) · [业务后端日志][backend-log] · [F2 V10 系列](F2-verification.md) |
-| §6.10 Shopify 适配 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖重复投递和乱序、漏单补拉、越界、熔断、停止期开关和模拟 API 合约。开发店实测投递、断开一小时后的对账、后台越界改价及真实 API 版本适配待补。[适配测试](../tests/test_shopify_sync.py) · [入口测试](../tests/test_shopify_ingress.py) |
+| §6.10 Shopify 适配 | Codex / 2026-11-28 | **部分覆盖**。本地覆盖重复投递、乱序、商品和库存漏收事件回补、越界、熔断、停止期开关和模拟 API 合约。每小时对账中的订单补拉待接入，漏收付款 Webhook 的恢复路径待验。开发店实际投递、后台越界改价及 API 版本适配待补。[现有对账](../app/shopify/reconcile.py) · [适配测试](../tests/test_shopify_sync.py) · [入口测试](../tests/test_shopify_ingress.py) |
 | §8.9 交易与履约 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖单地址、12 小时到期释放库存、取消、签收与售后流转。实际草稿、税额、运费、承运商和真实退款待联调。多地址、贺卡、礼物通知和增值服务属二期。[结账](../tests/test_checkout.py) · [订单](../tests/test_orders.py) · [发货](../tests/test_shipping.py) · [售后](../tests/test_aftersales.py) |
 | §9.6 作品号、卡和持有 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖编号与校验、泛化失败提示、限频、持有唯一、补发、解除与维修。实体卡、报告锁定和生产照片抽验待联调和操作复核。[编号](../tests/test_pieces.py) · [查验](../tests/test_piece_verification.py) · [持有](../tests/test_holdings.py) |
 | §12.8 安全与隐私 | Codex / 2026-11-24 | **部分覆盖**。本地验证最小权限、脱敏日志、数据密钥轮换兼容和拒绝越权。外部入口核对、真实备份密文抽验、删除与法定留存的生产复核待补。[数据库权限](../tests/test_database_migration.py) · [安全与日志](../tests/test_core_mechanisms.py) |
@@ -81,6 +81,16 @@
 | §1.3 订单留存 | Codex / 2026-11-24 | **部分覆盖**。本地已验证签名支付后的信息留存和缺项审计。待生产环境对候选提交运行只读核对，保存无缺项报告与订单计数。[订单测试](../tests/test_orders.py) · [留存查询](../tools/audit_order_retention.py) |
 | §3 数据初始化 | Codex / 2026-11-28 | **本地合成目录通过，真实商品待验**。从旧的三件样品增补木、金、水，原记录保留，重复造数无变化。F1 以只读账号确认五行各有一件主导款。浏览器通过本地签名代理验证六个商品详情及配色。实际首期目录仍需经管理工具录入，再核对覆盖、编号与首条样本。[本地报告](../intake/workspace/catalog/report.json) · [预检说明](../tools/preflight/README.md) |
 
+## 本地交易演练
+
+Codex 于 2026-11-28 使用临时 PostgreSQL、Redis 和合成数据验证同一订单。测试调用店铺签名接口、管理端和录入端业务接口。付款与承运事件使用签名模拟，测试在进程内执行对应 Worker 任务。
+
+- 先测算并从推荐区选择样品，经购物袋和单地址结账下单。验证两次付款投递只扣一次库存。
+- 经本地录入工具上传实拍样例，拣货、绑卡、发货，再投递运输中和签收事件。重复签收后只有一条有效持有记录。作品可查验，短时照片链接可读。
+- 完成退货审核、收件、检验、入库及模拟退款。核对退款金额、库存回补，确认旧卡和旧照片链接失效，持有已解除。这笔订单的留存审计没有缺项。
+
+开发店浏览器全流程、实际支付与退款、漏收付款回调后的订单补拉仍待验收。[串联测试](../tests/test_aftersales.py) · [专项日志][transaction-log] · [后端回归][transaction-regression]
+
 ## 本次运行与重现
 
 本地后端在临时 PostgreSQL、Redis 环境运行，共 114 项通过。需求引擎 311 条无差异，产品构成参考 27 项通过。主题构建通过，Theme Check 为 0 错误和 0 警告。前端单元测试 4 项通过，Chrome 浏览器测试 22 项通过。管理端构建通过，报告有打包体积提示。[后端][backend-log] · [原版算法][reference-log] · [店铺构建][build-log] · [Theme Check][theme-check-log] · [单元测试][unit-log] · [浏览器测试][browser-log] · [管理端构建][admin-log]
@@ -107,6 +117,8 @@ npm.cmd --prefix frontend/storefront run acceptance:visual
 [admin-log]: ../intake/workspace/f3/admin-build.log
 [visual-index]: ../intake/workspace/f3/visual-2026-11-23T16-37-04.094Z/index.html
 [visual-report]: ../intake/workspace/f3/visual-2026-11-23T16-37-04.094Z/report.json
+[transaction-log]: ../intake/workspace/transaction/lifecycle.log
+[transaction-regression]: ../intake/workspace/transaction/backend.log
 [visual-baseline]: <../../Orfate系统建设技术交接包V1.0.2/F.依据与素材/Orfate_店铺预览_v2.6.html>
 [design-before]: ../intake/workspace/f3/design-variables-before.json
 [visual-before]: ../intake/workspace/f3/visual-2026-11-23T16-31-03.762Z/report.json

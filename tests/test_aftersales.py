@@ -2,6 +2,7 @@ import base64
 import hashlib
 import secrets
 from io import BytesIO
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import psycopg
@@ -10,11 +11,14 @@ import test_admin_workspace as staff_fixtures
 import test_checkout as checkout_test
 import test_holdings as fixtures
 import test_orders as orders_test
+import test_shipping as shipping_test
 from fastapi.testclient import TestClient
 from PIL import Image
+from psycopg.rows import dict_row
 
 from app.admin import app as admin_app
 from app.admin.auth import SESSION_COOKIE
+from tools.audit_order_retention import findings
 
 admin_setup = fixtures.admin_setup
 operator = fixtures.operator
@@ -86,6 +90,139 @@ def inspect(admin, state, repaired=False):
     ):
         state = ok(decision(admin, state, step, **data))
     return state
+
+
+def test_local_recommendation_purchase_and_return(
+    e5, operator, database, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("ORFATE_STOREFRONT_CATALOG_ENABLED", "true")
+    monkeypatch.setenv("ORFATE_LOCAL_AFTERSALES_ENABLED", "true")
+    ((call, item, variant), pay, _), delivery, _ = e5
+    _, admin, service, _, receipt = operator
+    buyer = checkout_test.workflow.onboard(call)
+    reading = ok(
+        call(
+            "/readings", customer=buyer, values={"birth": checkout_test.workflow.BIRTH}
+        )
+    )
+    tiers = reading["reading"]["judgement"]["tiers_display"]
+    strongest = next(element for element, tier in tiers.items() if tier == "yong")
+    shares = tuple(
+        100 if element == strongest else 0
+        for element in ("wood", "fire", "earth", "metal", "water")
+    )
+    code = item["product_code"]
+    with psycopg.connect(database, user="postgres") as db:
+        product = db.execute(
+            "SELECT product_id FROM variants WHERE id=%s", (variant,)
+        ).fetchone()[0]
+        category = db.execute(
+            "INSERT INTO categories(name) VALUES (%s) RETURNING id", (code,)
+        ).fetchone()[0]
+        composition = db.execute(
+            """
+            INSERT INTO product_compositions (product_id,wood,fire,earth,metal,water,
+                structure,code_version,computed_at)
+            VALUES (%s,%s,%s,%s,%s,%s,'{}','fixture',now()) RETURNING id
+            """,
+            (product, *shares),
+        ).fetchone()[0]
+        db.execute(
+            "UPDATE products SET attributeless=false,composition_id=%s,category_id=%s WHERE id=%s",
+            (composition, category, product),
+        )
+        piece_no, piece_id = shipping_test.allocate_fixture(db, variant)
+
+    listing = ok(
+        call("/listing", customer=buyer, mode="self", period="lifetime", category=code)
+    )
+    assert [product["code"] for product in listing["sections"]["recommended"]] == [code]
+    order = orders_test.order_for(call, item, customer=buyer)
+    assert order["status"] == "pending_payment"
+    order_path = f"/orders/{order['order_no']}"
+    payment = uuid4().int % 10**16 + 10**16
+    pay(order, payment)
+    pay(order, payment)
+    assert ok(call(order_path, customer=buyer))["status"] == "paid"
+    ok(
+        call(
+            order_path + "/holding",
+            method="PATCH",
+            customer=buyer,
+            values={"include_when_delivered": True},
+        )
+    )
+
+    packing = f"/admin/v1/shipping/{order['order_no']}"
+    ok(admin.post(packing + "/begin", json={}))
+    ok(admin.post(packing + "/pick", json={"piece_no": piece_no}))
+    photo = shipping_test.intake_photo(
+        admin, service, receipt, piece_no, database, tmp_path, monkeypatch
+    )
+    card = ok(admin.post("/admin/v1/shipping/cards", json={"count": 1}))["cards"][0]
+    verification = {"piece_no": piece_no, "random_code": card["code"]}
+    ok(admin.post(packing + "/bind", json=verification))
+    shipped = ok(
+        admin.post(
+            packing + "/dispatch", json={"carrier": "UPS", "tracking": "LOCAL-E2E-01"}
+        )
+    )
+    assert shipped["status"] == "shipped"
+    item_id = shipped["items"][0]["id"]
+    shipment = shipped["fulfillment_id"]
+    delivery(shipment, "in_transit")
+    delivery(shipment, "delivered")
+    delivery(shipment, "delivered")
+    detail = ok(call(order_path, customer=buyer))
+    assert detail["status"] == "delivered"
+    assert detail["items"][0]["photo_ids"] == [photo]
+    assert [
+        entry["piece_no"] for entry in ok(call("/holdings", customer=buyer))["items"]
+    ] == [piece_no]
+    verified = ok(call("/verify", values=verification))
+    assert verified["status"] == "already_held"
+    ticket = parse_qs(urlsplit(verified["piece_photo"]).query)["ticket"][0]
+    assert call("/verify/photo", ticket=ticket).headers["content-type"] == "image/jpeg"
+
+    opened = ok(
+        call(
+            API,
+            customer=buyer,
+            values={
+                "order_no": order["order_no"],
+                "item_id": item_id,
+                "type": "return",
+                "reason": "Synthetic checkout and return",
+            },
+        )
+    )
+    inspected = inspect(admin, opened)
+    disposed = ok(decision(admin, inspected, "dispose", disposition="resellable"))
+    done = ok(decision(admin, disposed, "complete"))
+    assert done["status"] == "complete"
+    refund = detail["items"][0]["paid_minor"] + detail["totals"]["tax_minor"]
+    assert (
+        ok(call(order_path, customer=buyer))["refund_minor"]
+        == done["refund_minor"]
+        == refund
+    )
+    assert ok(call("/holdings", customer=buyer))["items"] == []
+    assert call("/verify", values=verification).status_code == 404
+    assert call("/verify/photo", ticket=ticket).status_code == 404
+
+    with psycopg.connect(database, user="postgres") as db:
+        assert db.execute(
+            "SELECT status,current_card_id FROM pieces WHERE id=%s", (piece_id,)
+        ).fetchone() == ("allocated", None)
+        assert db.execute(
+            "SELECT available_quantity FROM variants WHERE id=%s", (variant,)
+        ).fetchone() == (5,)
+        assert db.execute(
+            "SELECT quantity_delta FROM stock_movements WHERE variant_id=%s ORDER BY id",
+            (variant,),
+        ).fetchall() == [(-1,), (1,)]
+    with psycopg.connect(database, user="role_worker", row_factory=dict_row) as db:
+        assert all(row["order_no"] != order["order_no"] for row in findings(db))
 
 
 def test_return_refund_private_evidence_and_inventory(
