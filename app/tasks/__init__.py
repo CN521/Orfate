@@ -34,6 +34,8 @@ from app.shopify.mirror import handle_event, mirror_inventory
 from app.shopify.order_reconciliation import draft_payment
 from app.shopify.outbox import alert, flush_one
 from app.shopify.reconcile import reconcile
+from app.shopify.refund_dispatch import process_one as process_refund_dispatch
+from app.shopify.refunds import ShopifyRefundTransport
 from app.shopify.webhooks import TASK_NAME, webhook_inbox
 
 verify_startup()
@@ -54,6 +56,11 @@ app.conf.beat_schedule = {
     },
     "shopify-checkout-drafts": {
         "task": "app.tasks.shopify_checkout_drafts",
+        "schedule": 5.0,
+        "options": {"expires": 4},
+    },
+    "shopify-refunds": {
+        "task": "app.tasks.shopify_refunds",
         "schedule": 5.0,
         "options": {"expires": 4},
     },
@@ -446,6 +453,21 @@ def shopify_checkout_drafts():
         adapter,
         configured_crypto(),
         shop=shop,
+    )
+
+
+@app.task(name="app.tasks.shopify_refunds", ignore_result=True)
+def shopify_refunds():
+    if (
+        os.environ.get("ORFATE_SHOPIFY_REFUND_WORKER_ENABLED") != "true"
+        or not os.environ.get("ORFATE_WORKER_DATABASE_URL")
+        or not shopify_configured()
+    ):
+        return
+    process_refund_dispatch(
+        webhook_inbox(worker=True).engine,
+        ShopifyRefundTransport(configured_client()),
+        shop=os.environ["ORFATE_SHOPIFY_SHOP_DOMAIN"],
     )
 
 

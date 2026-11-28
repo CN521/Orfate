@@ -66,7 +66,15 @@
 
 迁移 `0026` 后，取消或到期先隐藏付款链接。确定从未发送的任务可直接关闭。已创建的草稿在确认删除后，Worker 每隔两分钟按标签查一次 Shopify 订单，两次查询均未找到关联订单后才取消本地订单。删除结果不明或发现关联订单时保留库存预留并告警。紧急停写暂停草稿创建和删除。Shopify 可删除已完成草稿并保留由它生成的订单，开发店还需验收并发支付和索引延迟。[Shopify 草稿删除行为](https://help.shopify.com/en/manual/fulfillment/managing-orders/create-orders/create-draft#delete-a-draft-order) · [订单查询](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/orders)
 
-通过开发店核对 `read_draft_orders`、`write_draft_orders`、`read_orders`、实际预留效果和付款链接域名。Shopify 模式的付款回调会核对草稿关联和实收金额。已付订单的在线取消退款仍需接入真实退款适配。[付款核对](../../app/shopify/order_reconciliation.py)
+通过开发店核对 `read_draft_orders`、`write_draft_orders`、`read_orders`、实际预留效果和付款链接域名。Shopify 模式的付款回调会核对草稿关联和实收金额。已付款取消仍需按业务审批接入退款 Worker。[付款核对](../../app/shopify/order_reconciliation.py) · [退款与对账](#shopify-退款与对账)
+
+## Shopify 退款与对账
+
+迁移 `0027` 增加退款请求记录。受信业务代码可用同一个操作键入队一次。Worker 查询已付款订单，核对订单标签、美元实收和已退金额，找到对应的一笔成功原交易后保存完整退款请求与幂等键。涉及单件退货时，调用方提供已确认归属的 Shopify 明细 ID，Worker 再核对可退数量。Shopify 侧使用 `NO_RESTOCK`，库存由业务流程按处置结果更新。多笔原支付和未知的历史退款转人工核对。[退款适配器](../../app/shopify/refunds.py) · [Shopify 退款接口](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/refundCreate)
+
+发送超时或进程中断后，Worker 先按退款记录中的固定备注查询。需要重试时，在准备完成后的 23 小时内复用同一幂等键和请求体。Shopify 的幂等记录保留 24 小时，过期后自动恢复只查询远端。退款记录存在但交易仍在处理时继续轮询。订单归属、原支付交易、金额和币种吻合且退款交易确认成功后，才将退款 ID 和金额一次性写回订单。冲突会留下记录和告警。[幂等保留期](https://shopify.dev/docs/apps/build/apis/graphql-admin/implementing-idempotency) · [退款交易状态](https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Refund) · [Worker 实现](../../app/shopify/refund_dispatch.py)
+
+`ORFATE_SHOPIFY_REFUND_WORKER_ENABLED` 默认关闭。已付款取消和售后的业务审批、库存与最终状态流转待接入。开发店验收需确认订单读写权限、实际支付渠道和原路退款结果。[本地退款测试](../../tests/test_shopify_refunds.py)
 
 ## 漏收付款回调的订单对账
 

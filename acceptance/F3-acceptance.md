@@ -91,6 +91,8 @@ Codex 于 2026-11-28 使用临时 PostgreSQL、Redis 和合成数据验证同一
 
 漏收付款回调后的订单补拉已通过本地模拟。异步结账覆盖重试、刷新后查回付款状态、付款链接归属、未付取消与到期。测试覆盖删除草稿后查到正式订单时进入人工核对并保留库存。开发店实际支付、付款与删除并发、退款与漏收恢复待验收。[串联测试](../tests/test_aftersales.py) · [订单补拉日志][payment-reconciliation-log] · [异步结账测试](../tests/test_checkout_shopify.py) · [后端回归][async-checkout-regression] · [浏览器回归][async-checkout-browser]
 
+退款 Worker 已通过原交易校验、超时重试、Shopify 退款后本地提交中断、处理中退款与金额冲突的模拟测试。确认退款成功后只入账一次。业务审批入口及开发店原路退款待验收。[退款测试](../tests/test_shopify_refunds.py) · [退款专项日志][refunds-targeted] · [完整回归][refunds-regression]
+
 ## 本次运行与重现
 
 本地后端在临时 PostgreSQL、Redis 环境运行，共 114 项通过。需求引擎 311 条无差异，产品构成参考 27 项通过。主题构建通过，Theme Check 为 0 错误和 0 警告。前端单元测试 4 项通过，Chrome 浏览器测试 22 项通过。管理端构建通过，报告有打包体积提示。[后端][backend-log] · [原版算法][reference-log] · [店铺构建][build-log] · [Theme Check][theme-check-log] · [单元测试][unit-log] · [浏览器测试][browser-log] · [管理端构建][admin-log]
@@ -121,6 +123,8 @@ npm.cmd --prefix frontend/storefront run acceptance:visual
 [payment-reconciliation-log]: ../intake/workspace/order-reconciliation/targeted.log
 [async-checkout-regression]: ../intake/workspace/async-checkout/backend.log
 [async-checkout-browser]: ../intake/workspace/async-checkout/browser-all.log
+[refunds-targeted]: ../intake/workspace/refunds/targeted.log
+[refunds-regression]: ../intake/workspace/refunds/backend.log
 [visual-baseline]: <../../Orfate系统建设技术交接包V1.0.2/F.依据与素材/Orfate_店铺预览_v2.6.html>
 [design-before]: ../intake/workspace/f3/design-variables-before.json
 [visual-before]: ../intake/workspace/f3/visual-2026-11-23T16-31-03.762Z/report.json

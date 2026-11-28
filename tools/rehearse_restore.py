@@ -261,7 +261,7 @@ def backup_process():
         with psycopg.connect(connection("RESTORE")) as db:
             assert db.execute(
                 "SELECT version_num FROM public.alembic_version"
-            ).fetchone() == ("0026",)
+            ).fetchone() == ("0027",)
             assert db.execute(
                 "SELECT count(*) FROM public.guest_readings"
             ).fetchone() == (1,)
