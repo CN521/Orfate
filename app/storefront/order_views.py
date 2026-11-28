@@ -5,7 +5,7 @@ from app.core.reading_crypto import configured_crypto
 from app.orders import aftersales, holdings
 from app.orders.lifecycle import managed_order
 from app.pieces.photos import RETAINED_PHOTOS
-from app.shopify import refund_intents
+from app.shopify import fulfillment_intents, refund_intents
 
 SHIPPED_PHOTOS = """
     AND EXISTS (
@@ -218,6 +218,7 @@ def order_detail(db, crypto, row, owner, now):
                 or (
                     row["status"] == "paid"
                     and not row["paid_cancel_pending"]
+                    and not fulfillment_intents.outstanding(db, row["id"])
                     and not shipments
                     and (not managed or (managed_enabled and not row["refund_minor"]))
                 )

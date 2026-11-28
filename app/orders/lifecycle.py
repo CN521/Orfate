@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from psycopg.rows import dict_row
 
 from app.core.errors import ApiError
-from app.shopify import refund_intents
+from app.shopify import fulfillment_intents, refund_intents
 from app.shopify.drafts import LocalDraftTransport
 from app.shopify.outbox import alert
 
@@ -214,6 +214,7 @@ def cancel_order(db, order, owner, now, confirmed_fee):
         return
     if (
         order["status"] != "paid"
+        or fulfillment_intents.outstanding(db, order["id"])
         or db.execute(
             "SELECT 1 FROM shipments WHERE order_id=%s AND shipped_at IS NOT NULL AND deleted_at IS NULL",
             (order["id"],),

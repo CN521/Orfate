@@ -30,6 +30,9 @@ from app.shopify.client import MAX_ATTEMPTS, ShopifyError, configured_client
 from app.shopify.draft_dispatch import process_close_one
 from app.shopify.draft_dispatch import process_one as process_draft_dispatch
 from app.shopify.draft_orders import ShopifyDraftTransport
+from app.shopify.fulfillment_dispatch import process_one as process_fulfillment_dispatch
+from app.shopify.fulfillment_intents import enabled as fulfillment_enabled
+from app.shopify.fulfillment_remote import ShopifyFulfillmentTransport
 from app.shopify.mirror import handle_event, mirror_inventory
 from app.shopify.order_reconciliation import draft_payment
 from app.shopify.outbox import alert, flush_one
@@ -61,6 +64,11 @@ app.conf.beat_schedule = {
     },
     "shopify-refunds": {
         "task": "app.tasks.shopify_refunds",
+        "schedule": 5.0,
+        "options": {"expires": 4},
+    },
+    "shopify-fulfillments": {
+        "task": "app.tasks.shopify_fulfillments",
         "schedule": 5.0,
         "options": {"expires": 4},
     },
@@ -467,6 +475,21 @@ def shopify_refunds():
     process_refund_dispatch(
         webhook_inbox(worker=True).engine,
         ShopifyRefundTransport(configured_client()),
+        shop=os.environ["ORFATE_SHOPIFY_SHOP_DOMAIN"],
+    )
+
+
+@app.task(name="app.tasks.shopify_fulfillments", ignore_result=True)
+def shopify_fulfillments():
+    if (
+        not fulfillment_enabled()
+        or not os.environ.get("ORFATE_WORKER_DATABASE_URL")
+        or not shopify_configured()
+    ):
+        return
+    process_fulfillment_dispatch(
+        webhook_inbox(worker=True).engine,
+        ShopifyFulfillmentTransport(configured_client()),
         shop=os.environ["ORFATE_SHOPIFY_SHOP_DOMAIN"],
     )
 

@@ -93,6 +93,8 @@ Codex 于 2026-11-28 使用临时 PostgreSQL、Redis 和合成数据验证同一
 
 退款 Worker 已通过原交易校验、超时重试、Shopify 退款后本地提交中断与金额冲突的模拟测试。已付款取消与售后审批通过本地接口测试，覆盖手续费、取消超时、退货库存、旧卡和持有变化。开发店原路退款、远端订单和库存联动待验收。[退款测试](../tests/test_shopify_refunds.py) · [流程专项日志][refund-workflows-targeted] · [完整回归][refund-workflows-regression] · [浏览器回归][refund-workflows-browser]
 
+Shopify 发货与库存对账已使用模拟响应验证。测试覆盖仓位变化、运单冲突、创建超时后查回已创建发货、照片与作品状态和暂缓比较的库存。开发店的实际仓位、承运商与库存变化待验收。[发货测试](../tests/test_shipping.py) · [库存测试](../tests/test_shopify_sync.py) · [完整回归][fulfillment-regression] · [浏览器回归][fulfillment-browser]
+
 ## 本次运行与重现
 
 本地后端在临时 PostgreSQL、Redis 环境运行，共 114 项通过。需求引擎 311 条无差异，产品构成参考 27 项通过。主题构建通过，Theme Check 为 0 错误和 0 警告。前端单元测试 4 项通过，Chrome 浏览器测试 22 项通过。管理端构建通过，报告有打包体积提示。[后端][backend-log] · [原版算法][reference-log] · [店铺构建][build-log] · [Theme Check][theme-check-log] · [单元测试][unit-log] · [浏览器测试][browser-log] · [管理端构建][admin-log]
@@ -126,6 +128,8 @@ npm.cmd --prefix frontend/storefront run acceptance:visual
 [refund-workflows-targeted]: ../intake/workspace/refund-workflows/targeted.log
 [refund-workflows-regression]: ../intake/workspace/refund-workflows/backend.log
 [refund-workflows-browser]: ../intake/workspace/refund-workflows/browser.log
+[fulfillment-regression]: ../intake/workspace/fulfillment-sync/backend-final.log
+[fulfillment-browser]: ../intake/workspace/fulfillment-sync/browser.log
 [visual-baseline]: <../../Orfate系统建设技术交接包V1.0.2/F.依据与素材/Orfate_店铺预览_v2.6.html>
 [design-before]: ../intake/workspace/f3/design-variables-before.json
 [visual-before]: ../intake/workspace/f3/visual-2026-11-23T16-31-03.762Z/report.json

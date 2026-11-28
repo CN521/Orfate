@@ -10,17 +10,19 @@ mutation OrfateShipment($fulfillment: FulfillmentInput!) {
 """
 
 
+def fulfillment_group(fulfillment_order, line_ids):
+    return {
+        "fulfillmentOrderId": gid(fulfillment_order, "FulfillmentOrder"),
+        "fulfillmentOrderLineItems": [
+            {"id": gid(line, "FulfillmentOrderLineItem"), "quantity": 1}
+            for line in line_ids
+        ],
+    }
+
+
 def fulfillment_input(fulfillment_order, line_ids, carrier, tracking):
     return {
-        "lineItemsByFulfillmentOrder": [
-            {
-                "fulfillmentOrderId": gid(fulfillment_order, "FulfillmentOrder"),
-                "fulfillmentOrderLineItems": [
-                    {"id": gid(line, "FulfillmentOrderLineItem"), "quantity": 1}
-                    for line in line_ids
-                ],
-            }
-        ],
+        "lineItemsByFulfillmentOrder": [fulfillment_group(fulfillment_order, line_ids)],
         "notifyCustomer": False,
         "trackingInfo": {"company": carrier, "number": tracking},
     }

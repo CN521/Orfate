@@ -68,6 +68,12 @@
 
 通过开发店核对 `read_draft_orders`、`write_draft_orders`、`read_orders`、实际预留效果和付款链接域名。Shopify 模式的付款回调会核对草稿关联和实收金额。已付款取消由退款 Worker 处理。[付款核对](../../app/shopify/order_reconciliation.py) · [退款与对账](#shopify-退款与对账)
 
+## Shopify 发货与库存对账
+
+迁移 `0029` 增加发货记录。管理 API 和 Worker 使用同一个 `ORFATE_SHOPIFY_FULFILLMENT_ENABLED` 开关，默认关闭。提交时固定本地拣货、卡片、照片、承运商和运单号。Worker 按 `ORFATE_SHOPIFY_LOCATION_ID`、单件序号和规格确认 Shopify 发货明细，并在提交前复查。发货结果不明时按订单和运单查询。确认仓位、明细、运单及成功状态后，才更新本地订单、作品和照片归属。仓位或回执不一致时转人工核对。开发店需要核对商家自管仓位的发货读写权限、订单读取权限和承运商回传。[Shopify 发货接口](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/fulfillmentCreate) · [发货 Worker](../../app/shopify/fulfillment_dispatch.py)
+
+`ORFATE_SHOPIFY_INVENTORY_AUDIT_ENABLED` 默认关闭。开启时，库存 Webhook 和每小时拉取会比较配置仓位的 Shopify `available` 与本地可售数。存在未付款的 Shopify 草稿预留、待写库存操作或规格映射不唯一时暂缓比较。差异在管理端供核对，库存调整仍经现有库存流程处理。开发店需要验证真实支付、取消、退货与仓位库存状态的变化。[Shopify 库存状态](https://shopify.dev/docs/apps/build/inventory-management-apps/manage-quantities-states) · [库存对账测试](../../tests/test_shopify_sync.py)
+
 ## Shopify 退款与对账
 
 迁移 `0027` 增加退款请求记录。受信业务代码可用同一个操作键入队一次。Worker 查询已付款订单，核对订单标签、美元实收和已退金额，找到对应的一笔成功原交易后保存完整退款请求与幂等键。涉及单件退货时，调用方提供已确认归属的 Shopify 明细 ID，Worker 再核对可退数量。Shopify 侧使用 `NO_RESTOCK`，库存由业务流程按处置结果更新。多笔原支付和未知的历史退款转人工核对。[退款适配器](../../app/shopify/refunds.py) · [Shopify 退款接口](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/refundCreate)

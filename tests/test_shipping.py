@@ -129,6 +129,262 @@ def fulfillment(local_orders, tmp_path, monkeypatch):
     return local_orders
 
 
+@pytest.mark.parametrize(
+    "fault", ["timeout", "tracking_mismatch", "wrong_location", "location_changed"]
+)
+def test_shopify_dispatch_verifies_mapping_and_recovers_without_duplicate(
+    fulfillment, operator, database, tmp_path, monkeypatch, fault
+):
+    import json
+
+    import httpx
+
+    from app.shopify.client import ShopifyClient
+    from app.shopify.fulfillment_dispatch import process_one
+    from app.shopify.fulfillment_remote import CREATE as REMOTE_CREATE
+    from app.shopify.fulfillment_remote import (
+        GROUPS,
+        LINES,
+        LIST,
+        READ,
+        ShopifyFulfillmentTransport,
+    )
+
+    good = checkout_test.ok
+    (call, item, variant), pay, _ = fulfillment
+    _, admin, service, _, receipt = operator
+    customer = checkout_test.workflow.onboard(call)
+    order = orders_test.order_for(call, item, customer=customer)
+    payment = uuid4().int % 10**16 + 10**16
+    pay(order, payment)
+    no = order["order_no"]
+    shop = f"shipment-{no[3:].lower()}.myshopify.com"
+    location = "gid://shopify/Location/250"
+    remote_order = f"gid://shopify/Order/{payment}"
+    remote_line = "gid://shopify/LineItem/8001"
+    remote_fulfillment = f"gid://shopify/Fulfillment/{payment}"
+    group_id = f"gid://shopify/FulfillmentOrder/{payment}"
+    group_line = f"gid://shopify/FulfillmentOrderLineItem/{payment}"
+    monkeypatch.setenv("ORFATE_SHOPIFY_FULFILLMENT_ENABLED", "true")
+    monkeypatch.setenv("ORFATE_SHOPIFY_LOCATION_ID", location)
+    monkeypatch.setenv("ORFATE_LOCAL_HOLDINGS_ENABLED", "true")
+    with psycopg.connect(database, user="postgres") as db:
+        db.execute(
+            """
+            INSERT INTO shopify_checkout_drafts(order_id,shop,state,draft_id)
+            SELECT id,%s,'ready',shopify_draft_order_id FROM orders WHERE order_no=%s
+        """,
+            (shop, no),
+        )
+        piece_no, piece_id = allocate_fixture(db, variant)
+    path = f"/admin/v1/shipping/{no}"
+    good(admin.post(path + "/begin", json={}))
+    good(admin.post(path + "/pick", json={"piece_no": piece_no}))
+    photo = intake_photo(
+        admin, service, receipt, piece_no, database, tmp_path, monkeypatch
+    )
+    card = good(admin.post("/admin/v1/shipping/cards", json={"count": 1}))["cards"][0]
+    good(
+        admin.post(
+            path + "/bind", json={"piece_no": piece_no, "random_code": card["qr"]}
+        )
+    )
+    submission = {"carrier": "UPS", "tracking": "MOCK-UPS-100"}
+    queued = good(admin.post(path + "/dispatch", json=submission))
+    assert (
+        queued["dispatch_state"] == "queued"
+        and queued["status"] == "paid"
+        and not queued["can_write"]
+    )
+    assert good(admin.post(path + "/dispatch", json=submission)) == queued
+    assert (
+        admin.post(
+            path + "/dispatch", json=submission | {"tracking": "DIFFERENT"}
+        ).status_code
+        == 409
+    )
+    assert (
+        call(f"/orders/{no}/cancel", customer=customer, values={}).json()["error"][
+            "code"
+        ]
+        == "order_not_cancellable"
+    )
+
+    page = {"hasNextPage": False}
+    tracking = [{"company": "UPS", "number": submission["tracking"]}]
+    tags = [no, order["group_no"]]
+    candidate = {"id": remote_fulfillment, "trackingInfo": tracking}
+    visible = False
+    calls = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        query, variables = body["query"], body["variables"]
+        calls.append(query)
+        if query == GROUPS:
+            result = {
+                "order": {
+                    "id": remote_order,
+                    "tags": tags,
+                    "cancelledAt": None,
+                    "fulfillmentOrders": {
+                        "nodes": [
+                            {
+                                "id": group_id,
+                                "status": "OPEN",
+                                "assignedLocation": {
+                                    "location": {
+                                        "id": "gid://shopify/Location/9"
+                                        if fault == "wrong_location"
+                                        or (
+                                            fault == "location_changed"
+                                            and calls.count(GROUPS) > 1
+                                        )
+                                        else location
+                                    }
+                                },
+                                "supportedActions": [{"action": "CREATE_FULFILLMENT"}],
+                            }
+                        ],
+                        "pageInfo": page,
+                    },
+                }
+            }
+        elif query == LINES:
+            result = {
+                "fulfillmentOrder": {
+                    "id": group_id,
+                    "orderId": remote_order,
+                    "lineItems": {
+                        "nodes": [
+                            {
+                                "id": group_line,
+                                "totalQuantity": 1,
+                                "remainingQuantity": 1,
+                                "lineItem": {
+                                    "id": remote_line,
+                                    "variant": {
+                                        "id": "gid://shopify/ProductVariant/"
+                                        + item["variant_id"]
+                                    },
+                                    "customAttributes": [
+                                        {"key": "_orfate_unit", "value": "1"}
+                                    ],
+                                },
+                            }
+                        ],
+                        "pageInfo": page,
+                    },
+                }
+            }
+        elif query == REMOTE_CREATE:
+            assert variables["input"]["trackingInfo"] == tracking[0]
+            assert variables["input"]["lineItemsByFulfillmentOrder"] == [
+                {
+                    "fulfillmentOrderId": group_id,
+                    "fulfillmentOrderLineItems": [{"id": group_line, "quantity": 1}],
+                }
+            ]
+            with psycopg.connect(database, user="postgres") as db:
+                assert db.execute(
+                    "SELECT state,plan IS NOT NULL FROM shopify_fulfillment_dispatches WHERE shop=%s",
+                    (shop,),
+                ).fetchone() == ("sending", True)
+            if fault == "timeout":
+                raise httpx.ReadTimeout("fixture")
+            result = {
+                "fulfillmentCreate": {
+                    "fulfillment": {"id": remote_fulfillment},
+                    "userErrors": [],
+                }
+            }
+        elif query == LIST:
+            result = {
+                "order": {
+                    "id": remote_order,
+                    "tags": tags,
+                    "fulfillments": [candidate] if visible else [],
+                }
+            }
+        else:
+            assert query == READ
+            result = {
+                "fulfillment": candidate
+                | {
+                    "order": {"id": remote_order},
+                    "location": {"id": location},
+                    "trackingInfo": [{"company": "UPS", "number": "WRONG"}]
+                    if fault == "tracking_mismatch"
+                    else tracking,
+                    "status": "SUCCESS",
+                    "displayStatus": "IN_TRANSIT",
+                    "fulfillmentLineItems": {
+                        "nodes": [{"lineItem": {"id": remote_line}, "quantity": 1}],
+                        "pageInfo": page,
+                    },
+                }
+            }
+        return httpx.Response(200, json={"data": result})
+
+    client = ShopifyClient(
+        shop, token="fixture", transport=httpx.MockTransport(respond)
+    )
+    engine = create_engine(
+        "postgresql+psycopg://",
+        connect_args=conninfo_to_dict(database, user="role_worker"),
+    )
+    adapter = ShopifyFulfillmentTransport(client)
+
+    def poll():
+        return process_one(engine, adapter, shop=shop)
+
+    def due():
+        with psycopg.connect(database, user="postgres") as db:
+            db.execute(
+                "UPDATE shopify_fulfillment_dispatches SET not_before=now() WHERE shop=%s",
+                (shop,),
+            )
+
+    try:
+        assert poll()
+        if fault == "timeout":
+            assert good(admin.get(path))["dispatch_state"] == "sending"
+            due()
+            assert poll()
+            assert good(admin.get(path))["status"] == "paid"
+            visible = True
+            due()
+            assert poll()
+            sent = good(admin.get(path))
+            assert (
+                sent["dispatch_state"] == "confirmed" and sent["status"] == "in_transit"
+            )
+            assert sent["fulfillment_id"] == remote_fulfillment
+            buyer = good(call(f"/orders/{no}", customer=customer))
+            assert buyer["items"][0]["photo_ids"] == [photo]
+            with psycopg.connect(database, user="postgres") as db:
+                assert db.execute(
+                    "SELECT status FROM pieces WHERE id=%s", (piece_id,)
+                ).fetchone() == ("sold",)
+                assert db.execute(
+                    "SELECT shopify_line_id FROM order_items WHERE piece_id=%s",
+                    (piece_id,),
+                ).fetchone() == (remote_line,)
+        else:
+            if fault == "tracking_mismatch":
+                assert poll()
+            review = good(admin.get(path))
+            assert review["dispatch_state"] == "review" and review["status"] == "paid"
+            assert review["items"][0]["card_bound"] and review["fulfillment_id"] is None
+        assert not poll()
+        assert calls.count(REMOTE_CREATE) == (
+            0 if fault in {"wrong_location", "location_changed"} else 1
+        )
+    finally:
+        engine.dispose()
+        client.http.close()
+
+
 def test_pack_intake_photo_bind_and_dispatch(
     fulfillment, operator, database, tmp_path, monkeypatch
 ):

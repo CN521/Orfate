@@ -8,8 +8,10 @@ from app.core.errors import ApiError
 from app.core.logging import audit_value
 from app.core.random_codes import format_code, generate_code, piece_code_hash
 from app.core.reading_crypto import configured_crypto
+from app.orders.lifecycle import managed_order
 from app.pieces.cards import lookup_key, scanned_card, verify_link
 from app.pieces.photos import RETAINED_PHOTOS
+from app.shopify import fulfillment_intents
 from app.shopify.fulfillment import LocalFulfillmentTransport
 
 
@@ -63,7 +65,9 @@ def shipment(db, order_id):
 
 
 def begin(db, current, staff):
-    if current["paid_cancel_pending"]:
+    if current["paid_cancel_pending"] or fulfillment_intents.outstanding(
+        db, current["id"]
+    ):
         raise ApiError("packing_order_unavailable")
     staged = shipment(db, current["id"])
     if staged:
@@ -88,6 +92,7 @@ def active_shipment(db, current):
     if (
         current["status"] != "paid"
         or current["paid_cancel_pending"]
+        or fulfillment_intents.outstanding(db, current["id"])
         or not staged
         or staged["shipped_at"] is not None
     ):
@@ -278,17 +283,13 @@ def evidence_deadline(now, reference):
     return now + timedelta(days=days)
 
 
-def ship(db, current, staff, carrier, tracking, evidence, now):
-    staged = shipment(db, current["id"])
-    if staged and staged["shipped_at"]:
-        if (staged["carrier"], staged["tracking_no"]) == (carrier, tracking):
-            return
-        raise ApiError("packing_order_unavailable")
-    staged = active_shipment(db, current)
+def dispatch_selection(db, current, staged):
     units = db.execute(
         """
-        SELECT i.id,p.id AS piece_id,p.status,c.id AS card_id
+        SELECT i.id,p.id AS piece_id,p.status,c.id AS card_id,v.shopify_variant_id AS variant,
+            (SELECT count(*) FROM order_items numbered WHERE numbered.order_id=i.order_id AND numbered.id<=i.id) AS unit
         FROM order_items i JOIN shipment_picks x ON x.order_item_id=i.id AND x.shipment_id=%s
+        JOIN variants v ON v.id=i.variant_id
         JOIN pieces p ON p.id=x.piece_id AND p.deleted_at IS NULL
         JOIN product_batches b ON b.id=p.product_batch_id AND b.variant_id=i.variant_id AND b.deleted_at IS NULL
         LEFT JOIN piece_cards c ON c.id=p.current_card_id AND c.piece_id=p.id
@@ -316,8 +317,47 @@ def ship(db, current, staff, carrier, tracking, evidence, now):
         if not ready:
             raise ApiError("packing_photo_required")
         photos.extend(photo["id"] for photo in ready)
+    return units, photos
+
+
+def ship(db, current, staff, carrier, tracking, evidence, now):
+    staged = shipment(db, current["id"])
+    if staged and staged["shipped_at"]:
+        if (staged["carrier"], staged["tracking_no"]) == (carrier, tracking):
+            return
+        raise ApiError("packing_order_unavailable")
+    queued = fulfillment_intents.record(db, current["id"])
+    if queued:
+        request = queued["request"]
+        if (request["carrier"], request["tracking"], request["evidence"]) == (
+            carrier,
+            tracking,
+            evidence,
+        ):
+            return
+        raise ApiError("packing_order_unavailable")
+    staged = active_shipment(db, current)
+    units, photos = dispatch_selection(db, current, staged)
 
     deadline = evidence_deadline(now, evidence)
+    managed = managed_order(db, current["id"])
+    if managed:
+        fulfillment_intents.enqueue(
+            db,
+            current,
+            staged["id"],
+            staff,
+            managed["shop"],
+            {
+                "carrier": carrier,
+                "tracking": tracking,
+                "evidence": evidence,
+                "photos": photos,
+                "items": units,
+            },
+        )
+        return
+
     try:
         fulfillment = LocalFulfillmentTransport().create(
             staged["id"],
@@ -330,7 +370,36 @@ def ship(db, current, staff, carrier, tracking, evidence, now):
         raise ApiError("service_paused") from error
     if not fulfillment:
         raise ApiError("service_paused")
+    finish_dispatch(
+        db,
+        current,
+        staged,
+        units,
+        photos,
+        staff,
+        carrier,
+        tracking,
+        evidence,
+        deadline,
+        fulfillment,
+        now,
+    )
 
+
+def finish_dispatch(
+    db,
+    current,
+    staged,
+    units,
+    photos,
+    staff,
+    carrier,
+    tracking,
+    evidence,
+    deadline,
+    fulfillment,
+    now,
+):
     with db.cursor() as write:
         write.executemany(
             "UPDATE order_items SET piece_id=%s,updated_at=%s,version=version+1 WHERE id=%s",

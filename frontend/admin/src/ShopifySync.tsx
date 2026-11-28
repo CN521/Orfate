@@ -45,7 +45,7 @@ export function ShopifySync({ onAction, revision }: {onAction: (action: Governan
       </List.Item>} />
     </Card>
     <Card size="small" title="Shopify 越界告警">
-      <List dataSource={state?.drifts ?? []} locale={{emptyText: "没有待处理的越界告警。"}} renderItem={(row) => <List.Item actions={state?.can_write ? [
+      <List dataSource={state?.drifts ?? []} locale={{emptyText: "没有待处理的越界告警。"}} renderItem={(row) => <List.Item actions={state?.can_write && !row.field.startsWith("checkout_inventory:") ? [
         <Button key="accept" onClick={() => onAction({
           title: "接受 Shopify 当前值", path: `/shopify/drift/${row.id}/resolve`, fields: {resolution: "accept"},
         })}>接受当前值</Button>,
@@ -56,7 +56,7 @@ export function ShopifySync({ onAction, revision }: {onAction: (action: Governan
         ] : []),
       ] : []}>
         <List.Item.Meta title={`#${row.id} · ${row.field} · ${row.resource_gid}`}
-          description={`Orfate ${renderValue(row.expected)} ｜ Shopify ${renderValue(row.observed)}`} />
+          description={`Orfate ${renderValue(row.expected)} ｜ Shopify ${renderValue(row.observed)}${row.field.startsWith("checkout_inventory:") ? " ｜ 库存核对" : ""}`} />
       </List.Item>} />
     </Card>
   </Space>;

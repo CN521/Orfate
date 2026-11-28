@@ -10,6 +10,7 @@ type Item = {id: number; title: string; sku: string; is_gift: boolean; recipient
 type Shipping = Omit<Stub,"id"> & {
   group_no: string; items: Item[]; can_write: boolean; carrier: string | null; tracking: string | null;
   fulfillment_id: string | null; shipped_at: string | null; email?: string;
+  dispatch_state?: "queued" | "sending" | "confirmed" | "review";
   shipping_address?: {recipient: string; line1: string; line2: string | null; city: string;
     state: string | null; postal_code: string; country: string; phone: string | null};
 };
@@ -149,6 +150,12 @@ export function ShippingPanel() {
     {order && <Card size="small" title={<span className="shipping-number">{order.order_no}</span>}>
       <Space wrap>
         <Tag>{states[order.status] ?? order.status}</Tag>
+        {order.dispatch_state && order.dispatch_state !== "confirmed" && <>
+          <Tag color={order.dispatch_state === "review" ? "warning" : "processing"}>
+            {order.dispatch_state === "review" ? "Shopify 发货待核对" : "等待 Shopify 确认发货"}
+          </Tag>
+          <Button disabled={busy} onClick={() => open(order.order_no)}>刷新发货状态</Button>
+        </>}
         {order.no_price_slip && <Tag color="gold">礼品包裹不附价格单</Tag>}
         <Button onClick={() => setSheet("picking")}>拣货单</Button>
       </Space>
@@ -208,8 +215,8 @@ export function ShippingPanel() {
           <Button type="primary" htmlType="submit" disabled={busy}>核对发货信息</Button>
         </Form>}
       </div>}
-      {order.shipped_at && <p className="shipping-tracking">运单 {order.carrier} · {order.tracking}</p>}
-      {order.fulfillment_id && <p className="shipping-number">本地发货编号 {order.fulfillment_id}</p>}
+      {order.tracking && <p className="shipping-tracking">运单 {order.carrier} · {order.tracking}</p>}
+      {order.fulfillment_id && <p className="shipping-number">{order.dispatch_state ? "Shopify 发货编号" : "本地发货编号"} {order.fulfillment_id}</p>}
     </Card>}
     <Card size="small" title="待发货与最近订单">
       {list.length ? <ul className="shipping-items">{list.map(item => <li key={item.id}>
@@ -237,8 +244,10 @@ export function ShippingPanel() {
         void run(async () => {
           const data = {...dispatch, evidence_ref:dispatch.evidence_ref?.trim() || null};
           setDispatch(undefined);
-          adopt(await api<Shipping>(`/shipping/${order.order_no}/dispatch`, data));
-          setNotice("发货已登记。");
+          const result = await api<Shipping>(`/shipping/${order.order_no}/dispatch`, data);
+          adopt(result);
+          setNotice(result.dispatch_state === "review" ? "发货结果需要核对。" :
+            result.dispatch_state === "queued" || result.dispatch_state === "sending" ? "已提交发货，等待 Shopify 确认。" : "发货已登记。");
           await refresh();
         });
       }}>

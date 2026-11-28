@@ -130,7 +130,13 @@ def observe(connection, resource, field, current, *, external_if_new=False):
     )
     if row and row["propagating"]:
         return
-    if expected == current or disabled:
+    if disabled:
+        current = expected
+    record_difference(connection, resource, field, expected, current)
+
+
+def record_difference(connection, resource, field, expected, current):
+    if expected == current:
         connection.execute(
             text("""
             UPDATE shopify_drift SET status='superseded',resolved_at=now()
@@ -351,7 +357,45 @@ def mirror_inventory(connection, client, resource, *, attempts=None):
     mirror_json(connection, "shopify_mirror_inventory", resource, payload, simple=True)
     for location, quantity in payload.items():
         observe(connection, resource, "inventory:" + location, quantity)
+    if os.environ.get("ORFATE_SHOPIFY_INVENTORY_AUDIT_ENABLED") == "true":
+        location = os.environ.get("ORFATE_SHOPIFY_LOCATION_ID")
+        try:
+            gid(location, "Location")
+        except ValueError as error:
+            raise ShopifyError("shopify_inventory_audit_location") from error
+        audit_checkout_inventory(connection, resource, location, payload.get(location))
     return 1
+
+
+def audit_checkout_inventory(connection, resource, location, observed):
+    if observed is not None and type(observed) is not int:
+        raise ShopifyError("shopify_inventory_audit_quantity")
+    rows = connection.execute(
+        text("""
+        SELECT v.available_quantity,NOT EXISTS (
+              SELECT 1 FROM checkout_reservations r JOIN orders o ON o.id=r.order_id
+              JOIN shopify_checkout_drafts d ON d.order_id=o.id
+              WHERE r.variant_id=v.id AND o.status='pending_payment' AND o.deleted_at IS NULL
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM shopify_outbox
+              WHERE status='pending' AND action IN ('inventory_adjust','inventory_set')
+                AND payload->>'target'=:item AND payload->>'location'=:location
+          ) AS comparable
+        FROM variants v JOIN products p ON p.id=v.product_id
+        WHERE v.inventory_item_id=:item AND v.deleted_at IS NULL AND p.deleted_at IS NULL
+        LIMIT 2
+    """),
+        {"item": resource, "location": location},
+    ).all()
+    if len(rows) == 1 and rows[0].comparable and rows[0].available_quantity is not None:
+        record_difference(
+            connection,
+            resource,
+            "checkout_inventory:" + location,
+            rows[0].available_quantity,
+            {"available": observed} if observed is None else observed,
+        )
 
 
 @cache

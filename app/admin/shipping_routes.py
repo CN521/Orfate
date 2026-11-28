@@ -12,6 +12,7 @@ from app.core.reading_crypto import configured_crypto
 from app.orders import packing
 from app.pieces.numbering import PieceNumber
 from app.pieces.photos import RETAINED_PHOTOS, read_piece_photo
+from app.shopify import fulfillment_intents
 
 router = APIRouter(prefix="/admin/v1/shipping")
 OrderNo = Annotated[str, Path(pattern=r"^OF-[A-F0-9]{32}$")]
@@ -66,6 +67,7 @@ def session(auth, user, *, write=False):
 
 def view(db, current, grants, user):
     staged = packing.shipment(db, current["id"])
+    fulfillment = fulfillment_intents.record(db, current["id"])
     items = db.execute(
         """
         SELECT i.id,COALESCE(m.payload->>'title',pr.product_code) AS title,
@@ -110,6 +112,7 @@ def view(db, current, grants, user):
         "items": items,
         "packing_started": staged is not None,
         "can_write": not current["paid_cancel_pending"]
+        and fulfillment is None
         and workspace.allowed(user, grants, "orders", write=True),
         "cancellation_pending": current["paid_cancel_pending"],
         "carrier": staged["carrier"] if staged else None,
@@ -117,6 +120,11 @@ def view(db, current, grants, user):
         "fulfillment_id": staged["shopify_fulfillment_id"] if staged else None,
         "shipped_at": staged["shipped_at"] if staged else None,
     }
+    if fulfillment:
+        result["dispatch_state"] = fulfillment["state"]
+        if fulfillment["state"] != "confirmed":
+            result["carrier"] = fulfillment["request"]["carrier"]
+            result["tracking"] = fulfillment["request"]["tracking"]
     if "field.contact" in grants and current["shipping_address_enc"]:
         crypto = configured_crypto()
         result["shipping_address"] = crypto.decrypt(

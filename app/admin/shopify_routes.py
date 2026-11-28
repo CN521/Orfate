@@ -156,6 +156,7 @@ def status(auth: Auth, user: Staff):
                     can_disable_discount(row["expected"], row["observed"])
                     if row["field"] == "discount"
                     else row["expected"] is not None
+                    and not row["field"].startswith("checkout_inventory:")
                 )
             }
             for row in drifts
@@ -239,6 +240,11 @@ def resolve_shopify_drift(drift_id, body, request, auth, user, *, product_id=Non
         )
         if row is None:
             raise ApiError("not_found")
+        if row["field"].startswith("checkout_inventory:"):
+            raise ApiError(
+                "operation_conflict",
+                {"message": "交易库存对账记录只供核对。库存调整请使用库存模块。"},
+            )
         if body.resolution == "restore":
             action = restore_intent(unit.connection, row)
             enqueue(unit.connection, f"drift-{drift_id}", [action])

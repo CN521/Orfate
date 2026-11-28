@@ -152,7 +152,7 @@ export function CatalogPanel({revision, onAction, onComposition, onOperation}: {
         {product.drifts.map(row => <Alert key={row.id} type="warning"
           message={`Shopify ${fieldNames[row.field.split(":")[0]] ?? row.field}越界`}
           description={`Orfate ${visible(row.expected)} ｜ Shopify ${visible(row.observed)}`}
-          action={product.can_write && <Space direction="vertical">
+          action={product.can_write && !row.field.startsWith("checkout_inventory:") && <Space direction="vertical">
             <Button size="small" onClick={() => onAction({title: "接受 Shopify 当前值", path: `/products/${product.id}/drift/${row.id}`, fields: {resolution: "accept"}})}>接受现值</Button>
             {row.expected != null && <Button size="small" onClick={() => onAction({title: "按 Orfate 值写回 Shopify", path: `/products/${product.id}/drift/${row.id}`, fields: {resolution: "restore"}})}>按 Orfate 写回</Button>}
           </Space>} />)}

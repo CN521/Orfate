@@ -8,7 +8,7 @@ from psycopg.conninfo import conninfo_to_dict
 from sqlalchemy import create_engine, text
 
 from app.shopify.client import API_VERSION, ShopifyClient, ShopifyError
-from app.shopify.mirror import handle_event, mirror_product
+from app.shopify.mirror import INVENTORY, handle_event, mirror_inventory, mirror_product
 from app.shopify.mutations import mutation
 from app.shopify.outbox import enqueue, flush_one
 from app.shopify.reconcile import reconcile
@@ -110,6 +110,159 @@ def test_mutation_contracts():
     assert resource(
         "customers_email_marketing_consent/update", {"customer_id": 13}
     ) == ("gid://shopify/Customer/13")
+
+
+def test_checkout_inventory_audit_skips_holds_writes_and_resolves_the_same_drift(
+    database, monkeypatch
+):
+    import json
+
+    key = uuid4().hex
+    item = f"gid://shopify/InventoryItem/{uuid4().int % 10**16 + 1}"
+    location = "gid://shopify/Location/250"
+    field = f"checkout_inventory:{location}"
+    monkeypatch.setenv("ORFATE_SHOPIFY_LOCATION_ID", location)
+    monkeypatch.setenv("ORFATE_SHOPIFY_INVENTORY_AUDIT_ENABLED", "true")
+    with psycopg.connect(database, user="postgres") as db:
+        product = db.execute(
+            "INSERT INTO products(product_code,shopify_product_id,attributeless,published) VALUES (%s,%s,true,true) RETURNING id",
+            (key, item.replace("InventoryItem", "Product")),
+        ).fetchone()[0]
+        variant = db.execute(
+            """
+            INSERT INTO variants(sku,product_id,inventory_item_id,price_minor,currency,available_quantity)
+            VALUES (%s,%s,%s,100,'USD',7) RETURNING id
+        """,
+            (key, product, item),
+        ).fetchone()[0]
+        order = db.execute(
+            """
+            INSERT INTO orders(order_no,group_no,type,status,subtotal_minor,shipping_minor,discount_minor,tax_minor,total_minor,currency,local_checkout)
+            VALUES (%s,%s,'normal','pending_payment',100,0,0,0,100,'USD',true) RETURNING id
+        """,
+            ("OF-" + key.upper(), key),
+        ).fetchone()[0]
+        db.execute(
+            """
+            INSERT INTO shopify_checkout_drafts(order_id,shop,state,draft_id)
+            VALUES (%s,%s,'ready','gid://shopify/DraftOrder/250')
+        """,
+            (order, SHOP),
+        )
+        db.execute(
+            """
+            INSERT INTO checkout_reservations(order_id,variant_id,quantity,expires_at)
+            VALUES (%s,%s,1,now()+interval '1 hour')
+        """,
+            (order, variant),
+        )
+
+    observed = 4
+    queries = []
+
+    def respond(request):
+        data = json.loads(request.content)
+        queries.append(data["query"])
+        nodes = (
+            []
+            if observed is None
+            else [
+                {
+                    "location": {"id": location},
+                    "quantities": [{"name": "available", "quantity": observed}],
+                }
+            ]
+        )
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "inventoryItem": {
+                        "id": item,
+                        "inventoryLevels": {
+                            "nodes": nodes,
+                            "pageInfo": {"hasNextPage": False},
+                        },
+                    }
+                }
+            },
+        )
+
+    client = ShopifyClient(
+        SHOP, token="fixture", transport=httpx.MockTransport(respond)
+    )
+    engine = create_engine(
+        "postgresql+psycopg://",
+        connect_args=conninfo_to_dict(database, user="role_worker"),
+    )
+
+    def mirror():
+        with engine.begin() as connection:
+            assert mirror_inventory(connection, client, item) == 1
+
+    def drifts():
+        with engine.connect() as connection:
+            return connection.execute(
+                text("""
+                SELECT id,status,expected,observed FROM shopify_drift WHERE resource_gid=:item AND field=:field ORDER BY id
+            """),
+                {"item": item, "field": field},
+            ).all()
+
+    try:
+        mirror()
+        assert drifts() == []
+        with engine.begin() as connection:
+            connection.execute(
+                text("UPDATE orders SET status='cancelled' WHERE id=:id"), {"id": order}
+            )
+            enqueue(
+                connection,
+                key,
+                [
+                    (
+                        "inventory_adjust",
+                        {"target": item, "location": location, "value": 1},
+                    )
+                ],
+            )
+        mirror()
+        assert drifts() == []
+        with engine.begin() as connection:
+            connection.execute(
+                text("UPDATE shopify_outbox SET status='written' WHERE batch_key=:key"),
+                {"key": key},
+            )
+        mirror()
+        [(drift_id, state, local, remote)] = drifts()
+        assert (state, local, remote) == ("open", 7, 4)
+        observed = None
+        mirror()
+        assert drifts() == [(drift_id, "open", 7, {"available": None})]
+        observed = 7
+        mirror()
+        assert drifts() == [(drift_id, "superseded", 7, {"available": None})]
+        assert queries == [INVENTORY] * 5
+        with engine.connect() as connection:
+            assert (
+                connection.scalar(
+                    text("SELECT available_quantity FROM variants WHERE id=:id"),
+                    {"id": variant},
+                )
+                == 7
+            )
+            assert (
+                connection.scalar(
+                    text(
+                        "SELECT count(*) FROM shopify_outbox WHERE payload->>'target'=:item"
+                    ),
+                    {"item": item},
+                )
+                == 1
+            )
+    finally:
+        engine.dispose()
+        client.http.close()
 
 
 class FakeShop:
