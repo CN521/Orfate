@@ -1,16 +1,16 @@
 """Seed the synthetic products rendered by the local storefront preview."""
 
+import json
 import os
+from pathlib import Path
 
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.types.json import Jsonb
 
-DEMO = [
-    ("DEMO-STONE", "stone-study", "Stone Study", 100, (15, 5, 70, 5, 5), 8800),
-    ("DEMO-EMBER", "ember-study", "Ember Study", 200, (0, 100, 0, 0, 0), 9600),
-    ("DEMO-RIBBON", "ribbon-wrap", "Ribbon Wrap", 300, None, 2400),
-]
+CATALOG = (
+    Path(__file__).resolve().parents[1] / "frontend/storefront/preview/catalog.json"
+)
 
 
 def seed(dsn):
@@ -28,7 +28,8 @@ def seed(dsn):
             category = db.execute(
                 "INSERT INTO categories(name) VALUES ('Preview pieces') RETURNING id"
             ).fetchone()
-        for code, handle, title, base, composition, price in DEMO:
+        for item in json.loads(CATALOG.read_text(encoding="utf-8")):
+            code, base, composition = item["code"], item["base"], item["composition"]
             gid = f"gid://shopify/Product/{base}"
             db.execute(
                 """
@@ -40,11 +41,10 @@ def seed(dsn):
                     Jsonb(
                         {
                             "status": "ACTIVE",
-                            "title": title,
-                            "handle": handle,
-                            "tags": ["series:Studies", "material:Stone"]
-                            if composition
-                            else ["material:Fabric"],
+                            "title": item["title"],
+                            "handle": item["handle"],
+                            "tags": (["series:Studies"] if composition else [])
+                            + [f"material:{item['material']}"],
                         }
                     ),
                 ),
@@ -81,7 +81,7 @@ def seed(dsn):
                         f"{code}-{index}",
                         product,
                         f"gid://shopify/ProductVariant/{base + index}",
-                        price + increment,
+                        item["price"] + increment,
                         available,
                     ),
                 )

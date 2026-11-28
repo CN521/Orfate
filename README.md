@@ -205,7 +205,7 @@ $env:ORFATE_LOCAL_READING_KEY = python -c "import base64,secrets; print(base64.b
 
 - 迁移 `0014`。服务器按相同符合度分组排列推荐商品，按分区应用价格或销量排序，再筛选。主题按屏幕列数分页，切换档案时折叠其他商品。列表和搜索卡片只显示展示属性和正向推荐标记。搜索保留 Shopify 原生相关度顺序。
 - 商品页使用 Shopify 原生图库数据、变体、价格和加袋表单，并可读取展示属性、促销、收藏和已持有标记。收藏和到货登记写入本地数据库，实际通知随 D31 接入，购物袋中的档案绑定和履约随 E 阶段接入。[Shopify 商品模板](https://shopify.dev/docs/storefronts/themes/architecture/templates/product)
-- 本地沿用 D2–D3 的 API、签名预览和 Redis。先对本地测试库执行 `alembic upgrade head`，再用临时测试库的数据库所有者连接串初始化三件样品。开启 API 开关后启动 API 与主题预览。
+- 本地沿用 D2–D3 的 API、签名预览和 Redis。先对本地测试库执行 `alembic upgrade head`，再用临时测试库的数据库所有者连接串初始化六件合成样品。五件各覆盖一种主导五行，另有一件无属性样品。已有三件样品的本地库可重跑同一命令补齐，随后启动或重启预览进程。数据库造数与主题预览共用同一份样品清单。[预览样品](frontend/storefront/preview/catalog.json)
 
 ```powershell
 $env:ORFATE_PREVIEW_CATALOG_DATABASE_URL = 'postgresql://postgres@127.0.0.1:5432/orfate_preview'

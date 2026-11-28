@@ -40,11 +40,8 @@ const routes = {
 };
 const picture = {url:"/preview/hero.webp"};
 const hasPicture = existsSync(new URL("../preview/hero.webp", import.meta.url));
-const pieces = [
-  {title:"Stone Study", handle:"stone-study", code:"DEMO-STONE", base:100, price:8800},
-  {title:"Ember Study", handle:"ember-study", code:"DEMO-EMBER", base:200, price:9600},
-  {title:"Ribbon Wrap", handle:"ribbon-wrap", code:"DEMO-RIBBON", base:300, price:2400},
-].map(({title,handle,code,base,price}) => {
+const catalog = JSON.parse(readFileSync(new URL("../preview/catalog.json", import.meta.url), "utf8"));
+const pieces = catalog.map(({title,handle,code,base,price}) => {
   const variants = [
     {id:base + 1, title:"Small", price, sku:`${code}-1`, available:true},
     {id:base + 2, title:"Large", price:price + 400, sku:`${code}-2`, available:false},
