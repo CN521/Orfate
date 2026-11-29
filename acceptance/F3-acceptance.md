@@ -95,6 +95,12 @@ Codex 于 2026-11-28 使用临时 PostgreSQL、Redis 和合成数据验证同一
 
 Shopify 发货与库存对账已使用模拟响应验证。测试覆盖仓位变化、运单冲突、创建超时后查回已创建发货、照片与作品状态和暂缓比较的库存。开发店的实际仓位、承运商与库存变化待验收。[发货测试](../tests/test_shipping.py) · [库存测试](../tests/test_shopify_sync.py) · [完整回归][fulfillment-regression] · [浏览器回归][fulfillment-browser]
 
+### 同一笔 Shopify 模拟订单的部分退货
+
+两件同规格作品共收款 193.20 美元。模拟 Shopify 预留库存后暂缓对账，漏收付款由订单补拉恢复，重复付款通知只扣一次本地库存。发货请求在 Shopify 模拟端成功后超时，本地查回同一笔发货记录。重复签收后，两件作品各有一条有效持有记录。
+
+退回其中一件，原路退款 92.60 美元。退款确认后，本地库存从 3 回到 4，退回件的旧卡和照片链接失效，另一件的卡片和持有记录有效。模拟 Shopify 库存仍为 3 时，重复通知只登记一条差异。模拟商家将 Shopify 库存更正为 4 后，该差异关闭。审计流程没有生成库存写入任务，订单留存核对无缺项。[串联测试](../tests/test_shopify_transaction.py) · [专项日志][shopify-transaction-targeted] · [后端回归][shopify-transaction-regression] · [浏览器回归][shopify-transaction-browser]
+
 ## 本次运行与重现
 
 本地后端在临时 PostgreSQL、Redis 环境运行，共 114 项通过。需求引擎 311 条无差异，产品构成参考 27 项通过。主题构建通过，Theme Check 为 0 错误和 0 警告。前端单元测试 4 项通过，Chrome 浏览器测试 22 项通过。管理端构建通过，报告有打包体积提示。[后端][backend-log] · [原版算法][reference-log] · [店铺构建][build-log] · [Theme Check][theme-check-log] · [单元测试][unit-log] · [浏览器测试][browser-log] · [管理端构建][admin-log]
@@ -130,6 +136,9 @@ npm.cmd --prefix frontend/storefront run acceptance:visual
 [refund-workflows-browser]: ../intake/workspace/refund-workflows/browser.log
 [fulfillment-regression]: ../intake/workspace/fulfillment-sync/backend-final.log
 [fulfillment-browser]: ../intake/workspace/fulfillment-sync/browser.log
+[shopify-transaction-targeted]: ../intake/workspace/shopify-transaction/targeted.log
+[shopify-transaction-regression]: ../intake/workspace/shopify-transaction/backend.log
+[shopify-transaction-browser]: ../intake/workspace/shopify-transaction/browser.log
 [visual-baseline]: <../../Orfate系统建设技术交接包V1.0.2/F.依据与素材/Orfate_店铺预览_v2.6.html>
 [design-before]: ../intake/workspace/f3/design-variables-before.json
 [visual-before]: ../intake/workspace/f3/visual-2026-11-23T16-31-03.762Z/report.json
