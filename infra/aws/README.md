@@ -52,8 +52,8 @@
 
 ## D2 开发店身份核验（V10）
 
-1. 测试服务栈的 `ShopifyShopDomain` 使用 `orfate-dev.myshopify.com`。确认公网 ALB 的店铺目标组通过 `/healthz` 健康检查，并由 Secrets Manager 注入开发应用对应的 App Proxy 签名密钥。直接访问测试服务的 HTTPS `/proxy/v1/ping`，预期因缺少 Shopify 签名返回 403。
-2. 在 Shopify Dev Dashboard 的开发应用版本中添加 App Proxy。应用授权范围加入 `write_app_proxy`，前缀为 `apps`，子路径为 `orfate`，目标 URL 为测试服务的公网 HTTPS 地址加 `/proxy`。将应用安装到启用新版客户账户的开发店。先通过 `https://orfate-dev.myshopify.com/apps/orfate/v1/ping` 确认 Shopify 转发与签名校验成功，再临时设 `ShopifyIdentityProbe=true`。[Shopify App Proxy 配置](https://shopify.dev/docs/apps/build/online-store/app-proxies)
+1. 测试服务栈的 `ShopifyShopDomain` 使用 `orfate-dev-bpug5ck1.myshopify.com`。确认公网 ALB 的店铺目标组通过 `/healthz` 健康检查，并由 Secrets Manager 注入开发应用对应的 App Proxy 签名密钥。直接访问测试服务的 HTTPS `/proxy/v1/ping`，预期因缺少 Shopify 签名返回 403。
+2. 在 Shopify Dev Dashboard 的开发应用版本中添加 App Proxy。应用授权范围加入 `write_app_proxy`，前缀为 `apps`，子路径为 `orfate`，目标 URL 为测试服务的公网 HTTPS 地址加 `/proxy`。将应用安装到启用新版客户账户的开发店。先通过 `https://orfate-dev-bpug5ck1.myshopify.com/apps/orfate/v1/ping` 确认 Shopify 转发与签名校验成功，再临时设 `ShopifyIdentityProbe=true`。[Shopify App Proxy 配置](https://shopify.dev/docs/apps/build/online-store/app-proxies)
 3. 若店铺启用了访问密码，先在浏览器中进入店铺。保持店铺访问会话，分别以顾客未登录、登录并返回店铺、退出后的状态访问 `/apps/orfate/v1/identity-probe`。使用客户账户扩展发出的请求会有不同的身份行为，本次核验使用店铺会话。[签名参数说明](https://shopify.dev/docs/apps/build/online-store/app-proxies/authenticate-app-proxies) · [客户账户扩展](https://shopify.dev/docs/apps/build/customer-accounts/capabilities#app-proxy)
 4. 记录三个响应的 HTTP 状态和 `customer_parameter`。访客及退出后预期为 `empty`，登录后预期为 `present`。若登录后为 `empty` 或 `missing`，在开发店复核后将 V10 记为与手册不符。签名、时间窗或店铺校验失败返回 403，此时先检查代理配置。验收记录只需保存状态。
 5. 完成核验后将 `ShopifyIdentityProbe` 恢复为 `false`，确认探测路径返回 404。V10 的请求大小和超时另行验证。
