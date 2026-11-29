@@ -69,11 +69,12 @@ test("single-address checkout requires confirmation and opens the local payment 
   await expect(page.getByText(/does not collect payment/)).toBeVisible();
 });
 
-test("queued checkout restores its status after reload and shows only the verified payment host", async ({page}) => {
+test("queued checkout survives an interrupted status check after reload and verifies the payment host", async ({page}) => {
   const token = "signed-queued-fixture";
   const host = "orfate-fixture.myshopify.com";
   const invoice = `https://${host}/checkouts/fixture`;
   let posts = 0;
+  let interrupted = false;
   let readyUrl: string | undefined;
   await page.addInitScript(value => localStorage.setItem("orfate.guest-bag.v1",value),token);
   await page.route("**/apps/orfate/v1/cart", route => route.fulfill({json:{
@@ -91,6 +92,7 @@ test("queued checkout restores its status after reload and shows only the verifi
     expect(route.request().method()).toBe("GET");
     expect(route.request().headers()["x-orfate-cart-token"]).toBe(token);
     expect(new URL(route.request().url()).searchParams.get("quote_id")).toBe(quoteId);
+    if (interrupted) return route.abort("internetdisconnected");
     return route.fulfill({json:{...order,payment_state:readyUrl ? "ready" : "preparing",
       payment_host:host,payment_url:readyUrl ?? null}});
   });
@@ -107,12 +109,39 @@ test("queued checkout restores its status after reload and shows only the verifi
   await page.getByRole("button",{name:"Continue to payment"}).click();
   await expect(page.getByText("Preparing your payment link…")).toBeVisible();
   await expect(page.getByRole("button",{name:"Continue to payment"})).toBeHidden();
-  readyUrl = `https://${host}.example.test/checkout`;
+  interrupted = true;
   await page.reload();
+  const check = page.getByRole("button",{name:"Check payment status"});
+  await expect(page.getByText(/Your connection was interrupted/)).toBeVisible();
+  await expect(check).toBeVisible();
+  await check.click();
+  await expect(page.getByText(/Your connection was interrupted/)).toBeVisible();
+  await expect(check).toBeEnabled();
+  await expect(check).toBeFocused();
+  interrupted = false;
+  readyUrl = `https://${host}.example.test/checkout`;
+  await check.click();
   await expect(page.getByText("The payment link is unavailable.")).toBeVisible();
   await expect(page.getByRole("link",{name:"Continue to Shopify payment"})).toHaveCount(0);
   readyUrl = invoice;
-  await page.getByRole("button",{name:"Check payment status"}).click();
-  await expect(page.getByRole("link",{name:"Continue to Shopify payment"})).toHaveAttribute("href",invoice);
+  await check.click();
+  const payment = page.getByRole("link",{name:"Continue to Shopify payment"});
+  await expect(payment).toHaveAttribute("href",invoice);
+  await expect(payment).toBeFocused();
   expect(posts).toBe(1);
+});
+
+test("checkout returns to contact when the saved quote has no order", async ({page}) => {
+  const resumeKey = "orfate.checkout-payment.v1";
+  await page.addInitScript(({key,id}) => sessionStorage.setItem(key,id), {key:resumeKey,id:quoteId});
+  await page.route("**/apps/orfate/v1/checkout/payment?*", route => route.fulfill({
+    status:404,json:{error:{code:"not_found"}},
+  }));
+  await page.route("**/apps/orfate/v1/cart", route => route.fulfill({json:{
+    authenticated:false,count:1,items:[stone],recipients:[],totals:[],
+  }}));
+  await page.goto("/pages/checkout");
+  await expect(page.getByRole("heading",{name:"Contact"})).toBeFocused();
+  await expect(page.getByRole("list",{name:"Checkout progress"})).toBeVisible();
+  expect(await page.evaluate(key => sessionStorage.getItem(key),resumeKey)).toBeNull();
 });

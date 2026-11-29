@@ -35,7 +35,7 @@
 | 结账与订单 | Codex / 2026-11-28 | **本地串联通过，开发店待验**。同一笔合成订单已跑通测算推荐、单地址购买、模拟付款、发货、签收和退货退款。开发店交易、实体设备和正式手续费仍待联调。增值服务、礼物通知、贺卡和多地址属二期。[本地交易演练](#本地交易演练) · [店铺浏览器日志][browser-log] |
 | 我的主页 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖资料完善、亲友档案、地址上限、偏好、认领及持有；待核对三宽度逐流程、店铺真实账户与实体卡片。好友分享、关联和送礼通知属二期。[账户浏览器测试](../frontend/storefront/tests/my-home.spec.ts) · [持有测试](../tests/test_holdings.py) |
 | 查验 | Codex / 2026-11-24 | **部分覆盖**。测试覆盖两码查验、错误和锁定、认领及已有持有人。本地二维码输入有浏览器回归，实体卡与开发店访客真实 IP 联调待补。[查验测试](../tests/test_piece_verification.py) · [浏览器测试](../frontend/storefront/tests/verification.spec.ts) |
-| 横向操作 | Codex / 2026-11-24 | **部分覆盖**。本地验证菜单焦点、减少动态效果和部分重试。内置浏览器、所有错误码文案与手工断网流程待逐条验收。[店铺浏览器日志][browser-log] · [视觉报告][visual-report] |
+| 横向操作 | Codex / 2026-11-29 | **部分覆盖**。本地验证菜单焦点、减少动态效果和结账断网恢复。内置浏览器、其余错误码文案和其他流程的断网验收待补。[异步结账恢复](#本地异步结账断网恢复) · [视觉报告][visual-report] |
 
 ## 卷 4 · 服务器
 
@@ -105,7 +105,13 @@ Shopify 发货与库存对账已使用模拟响应验证。测试覆盖仓位变
 
 2026-11-29 在 Chrome 的 390 和 320 px 触控视口中，使用本地签名代理、店铺 API、临时 PostgreSQL、Redis 和合成目录。路径从访客填写精确出生时间开始，经过结果与作品推荐、加袋、地址与收件人确认，到提交和付款预览。已核对各阶段页面宽度、关键步骤焦点、订单号和金额。
 
-修复本地预览的付款状态转发，并将报价编号纳入签名。通过同一访客购物袋令牌可查回该订单和金额，缺少令牌时 API 拒绝查询。异步结账页面刷新后恢复付款状态仍由已有的模拟 Shopify 浏览器用例覆盖。开发店支付、真实手机和实际 200% 浏览器缩放待验。[移动端用例](../frontend/storefront/tests/preview-checkout.spec.ts) · [连接本地 API 的运行日志][mobile-checkout-live] · [浏览器回归][mobile-checkout-regression]
+修复本地预览的付款状态转发，并将报价编号纳入签名。通过同一访客购物袋令牌可查回该订单和金额，缺少令牌时 API 拒绝查询。开发店支付、真实手机和实际 200% 浏览器缩放待验。[移动端用例](../frontend/storefront/tests/preview-checkout.spec.ts) · [连接本地 API 的运行日志][mobile-checkout-live] · [浏览器回归][mobile-checkout-regression]
+
+## 本地异步结账断网恢复
+
+2026-11-29 在 390 px 触控模拟中，用本地签名代理、店铺 API 和临时数据库执行。API 接受提交并保存订单后，模拟浏览器收不到回执，随后刷新并中断第一次付款查询。恢复连接后点「Check payment status」，查回同一订单、金额和准备中的状态。数据库核对只有一笔订单、一条对应报价、一条待处理草稿任务和一件库存预留。此演练暂停 Worker，以便稳定复现准备中的状态。[本地 API 演练][checkout-reconnect-live] · [数据库计数][checkout-reconnect-database]
+
+浏览器回归模拟付款链接随后就绪，验证重试失败后焦点回到重试按钮，成功后焦点移到有效付款链接。另验证报价没有对应订单时恢复结账表单。[浏览器回归][checkout-reconnect-browser]
 
 ## 本次运行与重现
 
@@ -147,6 +153,9 @@ npm.cmd --prefix frontend/storefront run acceptance:visual
 [shopify-transaction-browser]: ../intake/workspace/shopify-transaction/browser.log
 [mobile-checkout-live]: ../intake/workspace/mobile-checkout/browser.log
 [mobile-checkout-regression]: ../intake/workspace/mobile-checkout/browser-regression.log
+[checkout-reconnect-live]: ../intake/workspace/checkout-reconnect/local-async.log
+[checkout-reconnect-database]: ../intake/workspace/checkout-reconnect/database.log
+[checkout-reconnect-browser]: ../intake/workspace/checkout-reconnect/browser.log
 [visual-baseline]: <../../Orfate系统建设技术交接包V1.0.2/F.依据与素材/Orfate_店铺预览_v2.6.html>
 [design-before]: ../intake/workspace/f3/design-variables-before.json
 [visual-before]: ../intake/workspace/f3/visual-2026-11-23T16-31-03.762Z/report.json

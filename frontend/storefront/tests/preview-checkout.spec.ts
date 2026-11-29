@@ -7,6 +7,7 @@ test.use({isMobile:true, hasTouch:true, reducedMotion:"reduce"});
 
 const api = "/apps/orfate/v1";
 const paymentPage = /\/pages\/payment-preview\?order=OF-[A-F0-9]{32}$/;
+const draftCheckout = process.env.ORFATE_SHOPIFY_DRAFT_CHECKOUT_ENABLED === "true";
 
 function nextResponse(page: Page, path: string, method = "GET"): Promise<Response> {
   return page.waitForResponse(response => new URL(response.url()).pathname === api + path
@@ -20,8 +21,20 @@ async function fitsScreen(page: Page) {
   })).toBeLessThanOrEqual(1);
 }
 
+async function fillDelivery(page: Page) {
+  await page.getByRole("link", {name:"Checkout", exact:true}).tap();
+  await page.getByLabel("Email address").fill("mobile-preview@example.test");
+  await page.getByRole("button", {name:"Continue to delivery"}).tap();
+  await page.getByLabel("Recipient", {exact:true}).fill("Preview Buyer");
+  await page.getByLabel("Street address").fill("717 Fixture Street");
+  await page.getByLabel("City", {exact:true}).fill("New York");
+  await page.getByLabel("State or province").fill("NY");
+  await page.getByLabel("ZIP or postal code").fill("10001");
+}
+
 for (const width of [390, 320]) {
   test(`guest purchases a recommended piece in the ${width}px local preview`, async ({page, request}) => {
+    test.skip(draftCheckout, "Requires local payment preview");
     test.setTimeout(90_000);
     await page.setViewportSize({width, height:844});
     await page.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1"
@@ -66,14 +79,7 @@ for (const width of [390, 320]) {
     await bag.getByRole("link", {name:"View shopping bag"}).tap();
     await expect(page.getByRole("link", {name:title, exact:true})).toBeVisible();
     await fitsScreen(page);
-    await page.getByRole("link", {name:"Checkout", exact:true}).tap();
-    await page.getByLabel("Email address").fill("mobile-preview@example.test");
-    await page.getByRole("button", {name:"Continue to delivery"}).tap();
-    await page.getByLabel("Recipient", {exact:true}).fill("Preview Buyer");
-    await page.getByLabel("Street address").fill("717 Fixture Street");
-    await page.getByLabel("City", {exact:true}).fill("New York");
-    await page.getByLabel("State or province").fill("NY");
-    await page.getByLabel("ZIP or postal code").fill("10001");
+    await fillDelivery(page);
     await fitsScreen(page);
     const quoted = nextResponse(page, "/checkout/quote", "POST");
     await page.getByRole("button", {name:"Review order"}).tap();
@@ -111,3 +117,61 @@ for (const width of [390, 320]) {
     expect(await anonymous.json()).toMatchObject({error:{code:"cart_token_invalid"}});
   });
 }
+
+test("guest recovers the saved draft after an interrupted checkout and status lookup", async ({page}) => {
+  test.skip(!draftCheckout, "Requires local async draft checkout with the worker stopped");
+  await page.setViewportSize({width:390, height:844});
+  await page.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1"
+    ? route.continue()
+    : route.abort());
+  await page.goto("/products/stone-study");
+  await page.getByRole("button", {name:"Add to bag"}).tap();
+  await page.getByRole("dialog", {name:"Shopping bag"})
+    .getByRole("link", {name:"View shopping bag"}).tap();
+  await fillDelivery(page);
+  const quoted = nextResponse(page, "/checkout/quote", "POST");
+  await page.getByRole("button", {name:"Review order"}).tap();
+  const quote = await quoted;
+  expect(quote.status()).toBe(200);
+  const details = await quote.json();
+  await page.getByRole("checkbox", {name:/I confirm that the recipient/}).tap();
+
+  const orders: string[] = [];
+  await page.route(`**${api}/checkout`, async route => {
+    const response = await route.fetch();
+    expect(response.status()).toBe(202);
+    const order = await response.json();
+    expect(order).toMatchObject({payment_state:"preparing",payment_url:null,totals:details.totals});
+    orders.push(order.order_no);
+    // The API has committed the order, but the response never reaches the browser.
+    await route.abort("internetdisconnected");
+  });
+  const interrupted = page.getByText(/Your connection was interrupted/);
+  await page.getByRole("button", {name:"Continue to payment"}).tap();
+  await expect(interrupted).toBeVisible();
+  expect(orders).toHaveLength(1);
+
+  let offline = true;
+  await page.route(`**${api}/checkout/payment?*`, route => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get("quote_id")).toBe(details.quote_id);
+    expect(route.request().headers()["x-orfate-cart-token"]).toBeTruthy();
+    return offline ? route.abort("internetdisconnected") : route.continue();
+  });
+  await page.reload();
+  await expect(interrupted).toBeVisible();
+  const retry = page.getByRole("button", {name:"Check payment status"});
+  await expect(retry).toBeVisible();
+  await expect(page.getByRole("button", {name:"Continue to payment"})).toBeHidden();
+
+  offline = false;
+  const restoring = nextResponse(page, "/checkout/payment");
+  await retry.tap();
+  const restored = await restoring;
+  expect(restored.status()).toBe(200);
+  expect(await restored.json()).toMatchObject({
+    order_no:orders[0],payment_state:"preparing",payment_url:null,totals:details.totals,
+  });
+  await expect(page.getByText("Preparing your payment link…")).toBeVisible();
+  expect(orders).toHaveLength(1);
+});

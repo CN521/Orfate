@@ -85,6 +85,7 @@ export async function initCheckout() {
   const root = section;
   const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const status = find<HTMLElement>("[data-checkout-status]");
+  const progress = find<HTMLOListElement>(".checkout-progress");
   const contact = find<HTMLFormElement>("[data-checkout-contact]");
   const delivery = find<HTMLFormElement>("[data-checkout-delivery]");
   const review = find<HTMLFormElement>("[data-checkout-review]");
@@ -105,10 +106,10 @@ export async function initCheckout() {
   let placing = false;
   const steps = {contact,delivery,review};
 
-  async function showPayment(quoteId:string, result:Order) {
+  async function showPayment(quoteId:string, initial?:Order) {
     for (const form of Object.values(steps)) form.hidden = true;
-    const progress = root.querySelector<HTMLElement>(".checkout-progress");
-    if (progress) progress.hidden = true;
+    progress.hidden = true;
+    status.textContent = "Checking payment status…";
     const states = {
       preparing:"Preparing your payment link…",
       closing:"We’re confirming the closure of this order.",
@@ -117,6 +118,19 @@ export async function initCheckout() {
       paid:"Payment received.",
     };
     for (let attempt = 0; attempt < 6; attempt++) {
+      let result: Order;
+      try {
+        result = attempt === 0 && initial ? initial : await readPayment(quoteId);
+      } catch (error) {
+        if (attempt === 0 && !initial && error instanceof StorefrontError
+          && ["not_found","cart_token_invalid","payment_link_expired"].includes(error.code)) {
+          rememberPayment();
+          await loadCheckout();
+          return;
+        }
+        status.textContent = message(error);
+        break;
+      }
       if (!result.payment_state || result.payment_state === "ready") {
         const target = paymentLink(result);
         if (!target) {
@@ -139,20 +153,13 @@ export async function initCheckout() {
       }
       if (result.payment_state === "review" || attempt === 5) break;
       await new Promise(resolve => setTimeout(resolve,2000));
-      try {result = await readPayment(quoteId);}
-      catch (error) {
-        status.textContent = message(error);
-        break;
-      }
     }
     const check = add(status,"button","Check payment status","btn btn-outline");
     check.type = "button";
     check.onclick = async () => {
-      check.disabled = true;
-      try {await showPayment(quoteId,await readPayment(quoteId));}
-      catch (error) {
-        status.replaceChildren(document.createTextNode(message(error) + " "),check);
-        check.disabled = false;
+      await showPayment(quoteId);
+      if (document.activeElement === document.body) {
+        status.querySelector<HTMLElement>("button,a")?.focus();
       }
     };
   }
@@ -167,7 +174,8 @@ export async function initCheckout() {
     pendingQuote?.abort();
     current = phase;
     for (const [step,form] of Object.entries(steps)) form.hidden = step !== phase;
-    root.querySelectorAll<HTMLElement>("[data-checkout-progress]").forEach(item => {
+    progress.hidden = false;
+    progress.querySelectorAll<HTMLElement>("[data-checkout-progress]").forEach(item => {
       if (item.dataset.checkoutProgress === phase) item.setAttribute("aria-current","step");
       else item.removeAttribute("aria-current");
     });
@@ -288,7 +296,8 @@ export async function initCheckout() {
       });
       await showPayment(quoteId,result);
     } catch (error) {
-      if (error instanceof StorefrontError && error.status > 0 && error.status < 500) rememberPayment();
+      if (error instanceof StorefrontError && error.status >= 400 && error.status < 500
+        && ![408,429].includes(error.status)) rememberPayment();
       feedback(error);
     }
     finally {
@@ -298,27 +307,24 @@ export async function initCheckout() {
     }
   };
 
-  try {
-    const savedQuote = rememberedPayment();
-    if (savedQuote) {
-      try {
-        await showPayment(savedQuote,await readPayment(savedQuote));
+  async function loadCheckout() {
+    status.textContent = "Loading your bag…";
+    try {
+      bag = await readBag();
+      if (!bag.count) {
+        status.textContent = "Your shopping bag is empty.";
         return;
-      } catch (error) {
-        if (!(error instanceof StorefrontError) || ![404,409].includes(error.status)) throw error;
-        rememberPayment();
       }
-    }
-    bag = await readBag();
-    if (!bag.count) {
-      status.textContent = "Your shopping bag is empty.";
-      return;
-    }
-    if (bag.authenticated) {
-      const result = await request<{addresses:Saved[]}>("/checkout/addresses",{redirectOnLogin:false}).catch(() => null);
-      addresses = result?.addresses ?? [];
-    }
-    buildAddresses();
-    switchTo("contact");
-  } catch (error) {feedback(error);}
+      if (bag.authenticated) {
+        const result = await request<{addresses:Saved[]}>("/checkout/addresses",{redirectOnLogin:false}).catch(() => null);
+        addresses = result?.addresses ?? [];
+      }
+      buildAddresses();
+      switchTo("contact");
+    } catch (error) {feedback(error);}
+  }
+
+  const savedQuote = rememberedPayment();
+  if (savedQuote) await showPayment(savedQuote);
+  else await loadCheckout();
 }
