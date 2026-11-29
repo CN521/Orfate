@@ -451,6 +451,51 @@ def test_return_refund_private_evidence_and_inventory(
         ]
 
 
+@pytest.mark.parametrize("photo_count, with_video", [(1, False), (0, True), (2, True)])
+def test_aftersale_evidence_at_upload_limits(e6, photo_count, with_video):
+    call, _, buyer, _, shipment, delivery, _, _, payload = e6
+    delivery(shipment, "delivered")
+    evidence = []
+    if photo_count:
+        image = BytesIO()
+        Image.new("RGB", (64, 64), "white").save(image, format="JPEG")
+        raw = image.getvalue().ljust(2 * 1024 * 1024, b"\0")
+        photo = {"mime": "image/jpeg", "content": base64.b64encode(raw).decode()}
+        evidence.extend([photo] * photo_count)
+
+    if with_video:
+
+        def box(kind, content):
+            return (len(content) + 8).to_bytes(4, "big") + kind + content
+
+        # Synthetic MP4 boxes exercise upload validation and byte-preserving storage.
+        header = box(b"ftyp", b"isom\0\0\0\0") + box(b"moov", b"fixture")
+        video = header + box(b"mdat", bytes(12 * 1024 * 1024 - len(header) - 8))
+        evidence.append(
+            {"mime": "video/mp4", "content": base64.b64encode(video).decode()}
+        )
+
+    data = payload | {"type": "return", "evidence": evidence}
+    if photo_count == 2:
+        too_large = data | {"evidence": [*evidence, picture()]}
+        refused = call(API, customer=buyer, values=too_large)
+        assert refused.json()["error"]["code"] == "aftersale_evidence_invalid"
+
+    case = ok(call(API, customer=buyer, values=data))
+    assert sorted(item["mime"] for item in case["evidence"]) == sorted(
+        item["mime"] for item in evidence
+    )
+    for item in case["evidence"]:
+        response = call(API + "/evidence", customer=buyer, ticket=item["ticket"])
+        assert response.status_code == 200
+        assert response.headers["content-type"] == item["mime"]
+        if item["mime"] == "video/mp4":
+            assert response.content == video
+        else:
+            with Image.open(BytesIO(response.content)) as image:
+                assert (image.format, image.size) == ("JPEG", (64, 64))
+
+
 def test_shipping_photo_review_threshold_and_repair_keeps_card(
     e6, database, monkeypatch
 ):

@@ -45,6 +45,8 @@
 
 2 MiB 样本中断后，页面结束上传测试。12 MiB 视频和 16 MiB 合计附件待测。Shopify 请求体上限待确定。服务端分别延迟 5、15、32 秒的三个 GET 请求均返回 HTTP 200，浏览器耗时分别为 6.092、15.918、32.667 秒。端到端超时上限和业务轮询降级待验。[本机复测记录](../intake/workspace/shopify-v10-live/limits-results.jsonl)
 
+2026-11-29 使用本地签名请求直接调用 E6 售后接口，2 MiB JPEG、12 MiB 合成 MP4 和合计 16 MiB 的混合附件均可申请、存储及回读。合计超过 16 MiB 时返回 `aftersale_evidence_invalid`。测试使用临时 PostgreSQL 与 Redis，合成 MP4 用于校验文件结构和字节完整性。Shopify 代理传输及视频播放、拖动仍待开发店验证。[E6 上传边界测试](../tests/test_aftersales.py#L455)
+
 ## 法务、网络和灾备
 
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
