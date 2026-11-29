@@ -198,15 +198,16 @@ function renderDetail(root:HTMLElement, order:Order, status:HTMLElement, title:H
     add(pieces,"h2","Pieces","t-h3");
     const list = add(pieces,"ul",undefined,"checkout-lines");
     for (const piece of order.items) {
-      const row = add(list,"li");
-      add(row,"strong",piece.title);
+      const slot = add(list,"li",undefined,"order-piece-row");
+      const row = add(slot,"div");
+      add(row,"h3",piece.title,"t-h3");
       const lines = [piece.variant_title,piece.recipient ? `For ${piece.recipient}` : null];
       const amount = piece.paid_minor ?? piece.unit_price_minor;
       if (amount !== null) lines.push(money(amount,order.totals.currency));
       const description = lines.filter(Boolean).join(" · ");
       if (description) add(row,"p",description);
       if (piece.photo_ids?.length) {
-        const photos = add(row,"ul",undefined,"order-photos");
+        const photos = add(slot,"ul",undefined,"order-photos");
         for (const [index,id] of piece.photo_ids.entries()) {
           link(add(photos,"li"),`Piece photo ${index + 1}`,`/apps/orfate/v1/orders/${order.order_no}/photos/${id}`);
         }
@@ -264,11 +265,13 @@ async function loadOrders(root:HTMLElement) {
       const current = Math.max(1,Number.parseInt(query.get("page") ?? "",10) || 1);
       const result = await request<{orders:Summary[];next_page:number | null}>(`/orders?page=${current}`);
       if (!result.orders.length) add(content,"p","You don’t have any orders yet.");
+      const list = result.orders.length ? add(content,"div",undefined,"order-list") : content;
       for (const order of result.orders) {
-        const item = add(content,"article",undefined,"home-card");
+        const item = add(list,"article",undefined,"order-list-item");
         const heading = add(item,"h2",undefined,"t-h3");
         link(heading,order.order_no,href(order.order_no));
-        add(item,"p",`${state(order.status)} · ${date(order.created_at)} · ${money(order.totals.total_minor,order.totals.currency)}`);
+        add(item,"p",`${state(order.status)} · ${date(order.created_at)}`,"order-meta");
+        add(item,"p",money(order.totals.total_minor,order.totals.currency),"order-total");
       }
       const pages = add(content,"nav",undefined,"checkout-actions");
       pages.setAttribute("aria-label","Order pages");

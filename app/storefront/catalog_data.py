@@ -14,7 +14,9 @@ SELECT p.id,p.product_code,p.attributeless,p.created_at,c.name AS category,
        pc.wood,pc.fire,pc.earth,pc.metal,pc.water,
        m.payload->>'title' AS title,m.payload->>'handle' AS handle,
        m.payload->'tags' AS tags,
-       COALESCE(stock.in_stock,false) AS in_stock, stock.price, stock.currency,
+       COALESCE(stock.in_stock,false) AS in_stock,
+       COALESCE(stock.has_unavailable_variant,false) AS has_unavailable_variant,
+       stock.price, stock.currency,
        COALESCE(sales.sold,0) AS sales
 FROM products p
 JOIN shopify_mirror_products m ON m.shopify_id=p.shopify_product_id
@@ -22,6 +24,7 @@ LEFT JOIN categories c ON c.id=p.category_id AND c.deleted_at IS NULL
 LEFT JOIN product_compositions pc ON pc.id=p.composition_id AND pc.product_id=p.id
 LEFT JOIN LATERAL (
     SELECT bool_or(x.available_quantity>0) AS in_stock,
+           bool_or(x.available_quantity<=0) AS has_unavailable_variant,
            min(x.price_minor) AS price,min(x.currency) AS currency
     FROM variants x WHERE x.product_id=p.id AND x.deleted_at IS NULL
 ) stock ON true
@@ -168,6 +171,9 @@ def cards(connection, products):
             "price_minor": product["price"],
             "currency": product["currency"],
             "in_stock": product["in_stock"],
+            "has_unavailable_variant": product["has_unavailable_variant"],
+            "materials": sorted(product["materials"]),
+            "promotion": product["promotions"][0] if product["promotions"] else None,
         }
         for code, product in products.items()
         if product["title"] and SHOPIFY_HANDLE.fullmatch(product["handle"] or "")

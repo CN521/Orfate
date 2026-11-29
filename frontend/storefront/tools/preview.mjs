@@ -113,7 +113,7 @@ async function renderSections(config, context, templateName) {
     const blocks = (schema.block_order ?? []).map(key => ({id:key,...schema.blocks[key], shopify_attributes:""}));
     if (schema.type === "hero") {
       if (hasPicture && blocks[0]) blocks[0].settings = {...blocks[0].settings,image:picture};
-      blocks.push({id:"preview2",type:"slide",settings:{heading:"Notes on stone",text:"Explore texture, light and quiet color in the journal.",label:"Read the journal",link:story.url,...(hasPicture ? {image:picture} : {})}});
+      if (blocks.length === 1) blocks.push({id:"preview2",type:"slide",settings:{heading:"Notes on stone",text:"Explore texture, light and quiet color in the journal.",label:"Read the journal",link:story.url,...(hasPicture ? {image:picture} : {})}});
     }
     if (schema.type === "faq") blocks.push(
       {id:"shipping",type:"category",settings:{heading:"Shipping"}},
@@ -142,8 +142,9 @@ export async function renderPage(url) {
   const q = url.searchParams.get("q") ?? "";
   const matches = suggestions(q);
   const page = allPages[url.pathname] ?? {};
+  const collection = {handle:"all",title:"All pieces",url:routes.all_products_collection_url,products:pieces};
   const context = {
-    routes, page, product:pieces.find(item => item.url === url.pathname), collection:{handle:"all",title:"All pieces",products:pieces},
+    routes, page, product:pieces.find(item => item.url === url.pathname), collection, collections:{all:collection},
     customer:process.env.ORFATE_PREVIEW_API_PORT && process.env.ORFATE_PREVIEW_SIGNING_SECRET && process.env.ORFATE_PREVIEW_GUEST !== "true" ? {id:10001} : null,
     article:story, blog:{title:"Journal",articles:[story]},
     shop:{name:"Orfate",customer_accounts_enabled:true,policies:[{url:"/pages/policy",title:"Store policy"}]},

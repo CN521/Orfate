@@ -479,6 +479,13 @@ def test_catalog_signed_routes_and_private_projection(readings, database, monkey
         )
         assert result.status_code == 200, result.json()
         assert set(next(iter(result.json().values()))) == {visible}
+        if route == "cards":
+            card = result.json()["cards"][visible]
+            assert card["promotion"] == {
+                "title": "Early access",
+                "condition": "Online only",
+                "ends_at": None,
+            }
     assert (
         readings("/products/context", values={"codes": [visible] * 61}).status_code
         == 422

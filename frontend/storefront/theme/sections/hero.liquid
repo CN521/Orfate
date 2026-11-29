@@ -1,29 +1,52 @@
-<section class="hero" aria-label="Featured stories" data-carousel>
+{% assign reading_url = section.settings.primary_link | default: pages.reading.url | default: '/pages/reading' %}
+{% assign shop_url = section.settings.secondary_link | default: routes.all_products_collection_url %}
+<section class="hero{% if section.settings.heading != blank %} hero-masthead{% endif %}" aria-label="Featured stories" data-carousel>
   {% for block in section.blocks %}
-    <div class="hero-slide" data-slide{% unless forloop.first %} hidden{% endunless %} {{ block.shopify_attributes }}>
+    <div class="hero-slide" data-slide{% unless forloop.first %} hidden{% endunless %}{% if block.settings.background != blank %} style="--hero-background:{{ block.settings.background | escape }}"{% endif %} {{ block.shopify_attributes }}>
       {% if block.settings.image != blank %}
         {% assign image_loading = 'lazy' %}
         {% assign priority = 'auto' %}
         {% if forloop.first and section.index <= 1 %}{% assign image_loading = 'eager' %}{% assign priority = 'high' %}{% endif %}
         {{ block.settings.image | image_url: width: 2560 | image_tag: widths: '480,750,1200,1600,2000,2560', sizes: '100vw', loading: image_loading, fetchpriority: priority, class: 'hero-image' }}
       {% endif %}
-      <div class="hero-inner container-page">
+      {% if section.settings.heading == blank %}<div class="hero-inner container-page">
         <div class="hero-copy">
           {% if forloop.first %}<h1 class="t-display">{{ block.settings.heading | escape }}</h1>
           {% else %}<h2 class="t-display">{{ block.settings.heading | escape }}</h2>{% endif %}
           {% if block.settings.text != blank %}<p>{{ block.settings.text | escape }}</p>{% endif %}
           {% if block.settings.link != blank and block.settings.label != blank %}<a class="btn btn-inverse" href="{{ block.settings.link }}">{{ block.settings.label | escape }}</a>{% endif %}
         </div>
-      </div>
+      </div>{% elsif block.settings.link != blank and block.settings.label != blank %}
+        <a class="hero-story" href="{{ block.settings.link }}">
+          {% if block.settings.heading != blank %}<span>{{ block.settings.heading | escape }}</span>{% endif %}
+          {{ block.settings.label | escape }} <span aria-hidden="true">→</span>
+        </a>
+      {% endif %}
     </div>
   {% else %}
-    <div class="hero-slide"><div class="hero-inner container-page"><div class="hero-copy">
+    <div class="hero-slide">{% if section.settings.heading == blank %}<div class="hero-inner container-page"><div class="hero-copy">
       <h1 class="t-display">{{ shop.name | escape }}</h1><a class="btn btn-inverse" href="{{ routes.all_products_collection_url }}">Explore pieces</a>
-    </div></div></div>
+    </div></div>{% endif %}</div>
   {% endfor %}
+  {% if section.settings.heading != blank %}
+    <div class="hero-editorial"><div class="container-page">
+      {% if section.settings.eyebrow != blank %}<p class="editorial-eyebrow">{{ section.settings.eyebrow | escape }}</p>{% endif %}
+      <h1 class="t-display">{{ section.settings.heading | escape | newline_to_br }}</h1>
+      {% if section.settings.text != blank %}<p class="hero-intro">{{ section.settings.text | escape }}</p>{% endif %}
+      <div class="hero-actions">
+        <a class="btn btn-inverse" href="{{ reading_url }}">{{ section.settings.primary_label | default: 'Discover my elements' | escape }}</a>
+        <a class="btn btn-on-dark" href="{{ shop_url }}">{{ section.settings.secondary_label | default: 'Explore pieces' | escape }}</a>
+      </div>
+    </div></div>
+  {% endif %}
   {% if section.blocks.size > 1 %}
     <div class="hero-controls" data-carousel-controls hidden>
       <button class="icon-button" type="button" data-slide-prev aria-label="Previous slide">{% render 'icon', name: 'previous' %}</button>
+      <div class="hero-dots" role="group" aria-label="Choose a slide">
+        {% for block in section.blocks %}
+          <button type="button" data-slide-go="{{ forloop.index0 }}" aria-label="Slide {{ forloop.index }}" aria-pressed="{{ forloop.first }}"></button>
+        {% endfor %}
+      </div>
       <button class="carousel-pause" type="button" data-slide-pause>Pause</button>
       <button class="icon-button" type="button" data-slide-next aria-label="Next slide">{% render 'icon', name: 'next' %}</button>
       <span class="sr" data-slide-status aria-live="polite"></span>
@@ -31,8 +54,17 @@
   {% endif %}
 </section>
 {% schema %}
-{"name":"Editorial slideshow","max_blocks":5,"blocks":[{"type":"slide","name":"Slide","settings":[
+{"name":"Editorial slideshow","max_blocks":5,"settings":[
+  {"id":"eyebrow","type":"text","label":"Eyebrow"},
+  {"id":"heading","type":"textarea","label":"Shared heading"},
+  {"id":"text","type":"textarea","label":"Shared introduction"},
+  {"id":"primary_label","type":"text","label":"Primary link label"},
+  {"id":"primary_link","type":"url","label":"Primary link"},
+  {"id":"secondary_label","type":"text","label":"Secondary link label"},
+  {"id":"secondary_link","type":"url","label":"Secondary link"}
+],"blocks":[{"type":"slide","name":"Slide","settings":[
   {"id":"image","type":"image_picker","label":"Image"},
+  {"id":"background","type":"color","label":"Background color"},
   {"id":"heading","type":"text","label":"Heading","default":"Made to be worn"},
   {"id":"text","type":"textarea","label":"Introduction"},
   {"id":"label","type":"text","label":"Link label","default":"Explore pieces"},

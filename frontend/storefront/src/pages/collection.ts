@@ -34,32 +34,42 @@ function productCard(item: CatalogItem, details: Card, unmatched: boolean, listi
   link.href = `${listingRoot}products/${encodeURIComponent(details.handle)}`;
   link.className = "product-card-link";
   attachEntry(link, item.code, unmatched);
-  if (details.images.length) {
-    const frame = document.createElement("div");
-    frame.className = "product-image catalog-card-image";
-    for (const source of details.images) {
-      const image = document.createElement("img");
-      image.src = source;
-      image.loading = "lazy";
-      image.alt = "";
-      frame.append(image);
-    }
-    link.append(frame);
+  const frame = document.createElement("div");
+  frame.className = "product-image catalog-card-image";
+  for (const source of details.images) {
+    const image = document.createElement("img");
+    image.src = source;
+    image.loading = "lazy";
+    image.alt = "";
+    frame.append(image);
   }
+  link.append(frame);
   const title = document.createElement("h3");
   title.textContent = details.title;
   link.append(title);
-  const price = document.createElement("p");
-  price.className = "product-price";
-  price.textContent = [money(details.price_minor, details.currency), details.in_stock ? "" : "Sold out"].filter(Boolean).join(" · ");
+  const slot = (className: string, text: string) => {
+    const line = document.createElement("p");
+    line.className = className;
+    line.textContent = text;
+    if (text) line.title = text;
+    return line;
+  };
+  const price = slot("product-price", money(details.price_minor, details.currency));
+  const material = slot("product-material", details.materials?.join(" · ") ?? "");
+  const offer = details.promotion;
+  const promotion = slot("product-promotion", offer ? [offer.title, offer.condition].filter(Boolean).join(" · ") : "");
+  const stock = slot("product-stock", !details.in_stock ? "Sold out" : details.has_unavailable_variant ? "Some options are sold out" : "");
   const attrs = document.createElement("div");
   attrs.className = "piece-attributes";
   elementLabel(attrs, item.attributes);
+  const attributeSlot = document.createElement("div");
+  attributeSlot.className = "product-attributes-slot";
+  attributeSlot.append(attrs);
   const marker = document.createElement("p");
   marker.className = "piece-marker";
   marker.textContent = markerLabel(item.recommendation);
   marker.hidden = !marker.textContent;
-  article.append(link, price, attrs, marker);
+  article.append(link, attributeSlot, material, price, promotion, stock, marker);
   return article;
 }
 
@@ -120,7 +130,7 @@ export async function initCollection() {
     controls.querySelector<HTMLButtonElement>(`[data-mode="${current.mode}"]`)?.focus({preventScroll:true});
   }
 
-  async function render(focus = false) {
+  async function render(focus = false, enterUnmatched = false) {
     if (!result) return;
     cardRequest?.abort();
     const controller = new AbortController();
@@ -152,15 +162,29 @@ export async function initCollection() {
         button.className = "catalog-divider text-link";
         button.setAttribute("aria-expanded", String(expanded));
         button.textContent = expanded ? "Hide other pieces" : "Browse other pieces";
-        button.onclick = () => {
-          expanded = !expanded;
-          void render().then(() => output.querySelector<HTMLElement>("[aria-expanded]")?.focus());
+        button.onclick = async () => {
+          if (button.hasAttribute("aria-busy")) return;
+          button.setAttribute("aria-busy", "true");
+          const closing = expanded;
+          const pieces = button.nextElementSibling;
+          if (closing && pieces?.hasAttribute("data-unmatched-pieces") && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            await pieces.animate([{opacity:1}, {opacity:0,transform:"translateY(6px)"}], {duration:220,easing:"ease-out"}).finished.catch(() => undefined);
+          }
+          if (!button.isConnected) return;
+          expanded = !closing;
+          await render(false, !closing);
+          button.removeAttribute("aria-busy");
+          output.querySelector<HTMLElement>("button[aria-expanded]")?.focus({preventScroll:true});
         };
         content.append(button);
       }
       if (!part.items.length) continue;
       const grid = document.createElement("div");
       grid.className = list ? "catalog-list" : "product-grid";
+      if (part.key === "unmatched") {
+        grid.setAttribute("data-unmatched-pieces", "");
+        grid.classList.toggle("catalog-disclosure-enter", enterUnmatched);
+      }
       for (const item of part.items) {
         const detail = cardCache.get(item.code);
         if (detail) grid.append(productCard(item, detail, part.key === "unmatched", root));

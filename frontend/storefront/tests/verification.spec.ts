@@ -23,8 +23,12 @@ test("QR entry, checksum feedback and anonymous verification work without placin
   await page.goto("/pages/verify?code=evho%205pbn%20eeq2");
   await expect(page).toHaveURL(/\/pages\/verify$/);
   const form = page.locator("[data-verify-form]");
-  const code = form.getByLabel("Card code");
-  await expect(code).toHaveValue("EVH0-5PBN-EEQ2");
+  const code = form.getByLabel("Card code, part 1 of 3");
+  const middle = form.getByLabel("Card code, part 2 of 3");
+  const last = form.getByLabel("Card code, part 3 of 3");
+  await expect(code).toHaveValue("EVH0");
+  await expect(middle).toHaveValue("5PBN");
+  await expect(last).toHaveValue("EEQ2");
   await expect(page.locator("head meta[name=referrer]")).toHaveAttribute("content","no-referrer");
   await expect(form.getByLabel("Engraved piece number")).toHaveValue("");
   await expect(page.locator("[data-verify-status]")).toHaveText(/Card code added/);
@@ -38,6 +42,7 @@ test("QR entry, checksum feedback and anonymous verification work without placin
   expect(sent).toHaveLength(0);
 
   await code.fill("evho 5pbn eeq2");
+  await expect(last).toBeFocused();
   await form.getByRole("button",{name:"Verify piece",exact:true}).click();
   await expect(page.getByText(/We couldn’t verify the piece/)).toBeVisible();
   expect(sent).toEqual([{piece_no:"OF-00000021",random_code:"EVH0-5PBN-EEQ2"}]);
@@ -47,7 +52,15 @@ test("QR entry, checksum feedback and anonymous verification work without placin
   await expect(page.getByText("This piece has a registered owner.")).toBeVisible();
   await expect(page.getByRole("img",{name:"Photograph of this individual Stone Study"})).toBeVisible();
   await expect(page.getByRole("img",{name:"Product photo of Stone Study"})).toBeVisible();
+  await page.getByRole("button", {name:/Enlarge photograph of this individual/}).click();
+  const viewer = page.getByRole("dialog", {name:"Photo viewer"});
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByRole("img")).toHaveAttribute("referrerpolicy", "no-referrer");
+  await viewer.getByRole("button", {name:"Close photo"}).click();
+  await expect(viewer).toBeHidden();
   await expect(code).toHaveValue("");
+  await expect(middle).toHaveValue("");
+  await expect(last).toHaveValue("");
   expect(errors).toEqual([]);
   expect(await new AxeBuilder({page}).analyze().then(result => result.violations)).toEqual([]);
 });
@@ -55,10 +68,11 @@ test("QR entry, checksum feedback and anonymous verification work without placin
 test("a fragment carries only the card code and a conflicting QR value is discarded", async ({page}) => {
   await page.goto("/pages/verify#code=EVH0-5PBN-EEQ2");
   const form = page.locator("[data-verify-form]");
-  await expect(form.getByLabel("Card code")).toHaveValue("EVH0-5PBN-EEQ2");
+  await expect(form.getByLabel("Card code, part 1 of 3")).toHaveValue("EVH0");
+  await expect(form.getByLabel("Card code, part 3 of 3")).toHaveValue("EEQ2");
   await expect(page).toHaveURL(/\/pages\/verify$/);
   await page.goto("/pages/verify?code=EVH0-5PBN-EEQ2#code=0000-0000-0000");
   await expect(form.getByRole("button",{name:"Verify piece",exact:true})).toBeEnabled();
-  await expect(form.getByLabel("Card code")).toHaveValue("");
+  await expect(form.getByLabel("Card code, part 1 of 3")).toHaveValue("");
   await expect(page).toHaveURL(/\/pages\/verify$/);
 });

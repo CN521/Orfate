@@ -329,7 +329,7 @@ def listing_products(
 def product_cards(identity: Identity, body: Codes):
     catalog_ready()
     with connect() as connection:
-        products = data.catalog(connection, now_utc(), codes=body.codes, promos=False)
+        products = data.catalog(connection, now_utc(), codes=body.codes)
         return response({"cards": data.cards(connection, products)})
 
 

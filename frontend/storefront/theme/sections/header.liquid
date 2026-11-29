@@ -1,6 +1,7 @@
 <header class="store-header" data-site-header>
   {% assign account_url = section.settings.my_home_url | default: pages['my-home'].url | default: section.settings.account_details_url | default: routes.account_url %}
   {% assign wishlist_url = section.settings.wishlist_url %}
+  {% assign discover_url = section.settings.discover_url | default: pages.reading.url %}
   {% if settings.orfate_bag_enabled %}{% assign wishlist_url = wishlist_url | default: pages.wishlist.url %}{% endif %}
   <div class="nav-row">
     <nav class="nav-left" aria-label="Primary navigation">
@@ -8,7 +9,7 @@
       {% if section.settings.shop_menu.links.size > 0 %}
         <details class="nav-dropdown" data-hover-menu><summary>Shop</summary>{% render 'menu-links', links: section.settings.shop_menu.links %}</details>
       {% else %}<a href="{{ routes.all_products_collection_url }}">Shop</a>{% endif %}
-      {% if section.settings.discover_url != blank %}<a class="desktop-only" href="{{ section.settings.discover_url }}">Discover my elements</a>{% endif %}
+      {% if discover_url != blank %}<a class="desktop-only" href="{{ discover_url }}">Discover my elements</a>{% endif %}
       {% if section.settings.about_menu.links.size > 0 %}
         <details class="nav-dropdown desktop-only" data-hover-menu><summary>About</summary>{% render 'menu-links', links: section.settings.about_menu.links %}</details>
       {% endif %}
@@ -33,7 +34,7 @@
     <div class="drawer-bar"><h2 id="menu-title" class="t-h2">Menu</h2><form method="dialog"><button class="icon-button" aria-label="Close menu">{% render 'icon', name: 'close' %}</button></form></div>
     <div class="drawer-content">
       <nav aria-label="Store menu">
-        {% if section.settings.discover_url != blank %}<a class="drawer-entry" href="{{ section.settings.discover_url }}">Discover my elements</a>{% endif %}
+        {% if discover_url != blank %}<a class="drawer-entry" href="{{ discover_url }}">Discover my elements</a>{% endif %}
         <details open><summary>Shop</summary>
           {% if section.settings.shop_menu.links.size > 0 %}{% render 'menu-links', links: section.settings.shop_menu.links %}
           {% else %}<a href="{{ routes.all_products_collection_url }}">All pieces</a>{% endif %}

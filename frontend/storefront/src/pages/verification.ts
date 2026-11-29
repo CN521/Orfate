@@ -1,4 +1,5 @@
 import {request, StorefrontError} from "../api";
+import {openPhoto} from "./photo-viewer";
 import {formatCard, normalizeCard, normalizedPiece, validCard} from "./verify-code";
 
 const piecePattern = /^[A-Z][A-Z0-9]{0,15}(?:-[0-9]{1,19})?-[0-9]{1,15}$/;
@@ -28,7 +29,7 @@ function allowImage(value: string | null, privatePhoto: boolean) {
 export function initVerification(root: HTMLElement, qrCode: string | undefined) {
   const form = root.querySelector<HTMLFormElement>("[data-verify-form]")!;
   const piece = form.querySelector<HTMLInputElement>("[name=piece_no]")!;
-  const code = form.querySelector<HTMLInputElement>("[name=random_code]")!;
+  const segments = [...form.querySelectorAll<HTMLInputElement>("[data-card-segment]")];
   const submit = form.querySelector<HTMLButtonElement>("[type=submit]")!;
   const status = root.querySelector<HTMLElement>("[data-verify-status]")!;
   const result = root.querySelector<HTMLElement>("[data-verify-result]")!;
@@ -50,7 +51,7 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
     if (claim) claim.hidden = false;
     if (holdings) holdings.hidden = true;
     for (const figure of images) {
-      figure.querySelector("img")?.remove();
+      figure.querySelector("button")?.remove();
       figure.hidden = true;
     }
   }
@@ -66,7 +67,13 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
     image.alt = alt;
     image.onerror = () => {figure.hidden = true;};
     image.src = src;
-    figure.prepend(image);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "product-photo-open";
+    button.setAttribute("aria-label", `Enlarge ${alt.toLowerCase()}`);
+    button.onclick = () => openPhoto(image);
+    button.append(image);
+    figure.prepend(button);
     figure.hidden = false;
   }
 
@@ -88,27 +95,59 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
     }
     status.textContent = "";
     piece.removeAttribute("aria-invalid");
-    code.removeAttribute("aria-invalid");
+    segments.forEach(segment => segment.removeAttribute("aria-invalid"));
     clearResult();
   }
 
   piece.addEventListener("input",reset);
-  code.addEventListener("input",() => {
-    reset();
-    const offset = normalizeCard(code.value.slice(0,code.selectionStart ?? code.value.length)).length;
-    code.value = formatCard(code.value);
-    let point = 0;
-    let consumed = 0;
-    while (point < code.value.length && consumed < offset) {
-      if (code.value[point] !== "-") consumed++;
-      point++;
+  const codeValue = () => formatCard(segments.map(segment => segment.value).join(""));
+  function fillSegments(value: string, start = 0) {
+    const code = normalizeCard(value);
+    segments.slice(start).forEach((segment, position) => {
+      segment.value = code.slice(position * 4, position * 4 + 4);
+    });
+    return Math.min(start + Math.floor(code.length / 4), segments.length - 1);
+  }
+
+  segments.forEach((segment, index) => {
+    function distribute(code: string) {
+      const start = code.length === 12 ? 0 : index;
+      if (code.length > (segments.length - start) * 4) {
+        segment.value = "";
+        status.textContent = "Check the 12-character code on the card.";
+        return;
+      }
+      segments[fillSegments(code, start)]?.focus();
     }
-    code.setSelectionRange(point,point);
+    segment.addEventListener("input", () => {
+      reset();
+      const code = normalizeCard(segment.value);
+      if (code.length > 4) distribute(code);
+      else {
+        segment.value = code;
+        if (code.length === 4) segments[index + 1]?.focus();
+      }
+    });
+    segment.addEventListener("paste", event => {
+      const pasted = normalizeCard(event.clipboardData?.getData("text") ?? "");
+      if (pasted.length <= 4) return;
+      event.preventDefault();
+      reset();
+      distribute(pasted);
+    });
+    segment.addEventListener("keydown", event => {
+      if (event.key !== "Backspace" || segment.value || index === 0) return;
+      event.preventDefault();
+      const previous = segments[index - 1]!;
+      previous.value = previous.value.slice(0, -1);
+      previous.focus();
+      reset();
+    });
   });
 
   if (qrCode) {
-    code.value = formatCard(qrCode.slice(0,80));
-    if (validCard(code.value)) status.textContent = "Card code added. Enter the number engraved on the piece.";
+    if (validCard(qrCode)) fillSegments(qrCode);
+    if (validCard(codeValue())) status.textContent = "Card code added. Enter the number engraved on the piece.";
     else status.textContent = "Check the card code or scan the QR code again.";
   }
 
@@ -123,10 +162,12 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
       piece.focus();
       return;
     }
-    if (!validCard(code.value)) {
-      code.setAttribute("aria-invalid","true");
+    const code = codeValue();
+    if (!validCard(code)) {
+      const firstInvalid = segments.find(segment => segment.value.length !== 4) ?? segments[0]!;
+      firstInvalid.setAttribute("aria-invalid","true");
       status.textContent = "Check the 12-character code on the card.";
-      code.focus();
+      firstInvalid.focus();
       return;
     }
     piece.value = number;
@@ -135,7 +176,7 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
     checking = true;
     submit.disabled = true;
     status.textContent = "Checking the piece…";
-    const submitted = {piece_no:number,random_code:formatCard(code.value)};
+    const submitted = {piece_no:number,random_code:code};
     try {
       const verified = await request<Result>("/verify", {
         method:"POST",body:submitted,
@@ -144,7 +185,7 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
       if (controller.signal.aborted) return;
       status.textContent = "Piece verified.";
       if (claim) verifiedCodes = submitted;
-      code.value = "";
+      fillSegments("");
       show(verified);
     } catch (error) {
       if (!controller.signal.aborted) {

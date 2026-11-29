@@ -2,35 +2,82 @@
   "sections": {
     "hero": {
       "type": "hero",
+      "settings": {
+        "eyebrow": "Eastern philosophy · Contemporary objects",
+        "heading": "What you are born with.\nWhat you need now.",
+        "text": "Orfate reads the five elements of your birth and helps you find a piece to keep close in this moment.",
+        "primary_label": "Discover my elements",
+        "secondary_label": "Explore pieces"
+      },
       "blocks": {
         "intro": {
           "type": "slide",
           "settings": {
-            "heading": "Made to be worn",
-            "text": "Discover jewelry through the language of the five elements.",
-            "label": "Explore pieces",
+            "background": "#2A3540",
+            "heading": "Jewelry",
+            "label": "View the collection",
             "link": "/collections/all"
+          }
+        },
+        "journal": {
+          "type": "slide",
+          "settings": {
+            "background": "#5C4C38",
+            "heading": "Journal",
+            "label": "Read the journal",
+            "link": "/blogs/journal"
+          }
+        },
+        "elements": {
+          "type": "slide",
+          "settings": {
+            "background": "#4A2620",
+            "heading": "The five elements",
+            "label": "How it works",
+            "link": "/pages/how-it-works"
           }
         }
       },
-      "block_order": [
-        "intro"
-      ]
+      "block_order": ["intro", "journal", "elements"]
     },
     "story": {
       "type": "editorial",
       "blocks": {
-        "introduction": {
-          "type": "intro",
+        "belief": {
+          "type": "quote",
           "settings": {
-            "heading": "A closer look at the five elements",
-            "text": "<p>Wood, fire, earth, metal and water offer a way to explore the colors and materials you\u2019re drawn to.</p>"
+            "eyebrow": "What we believe",
+            "quote": "“What you are and what you need are two different things.”",
+            "text": "<p>The five elements describe five qualities we can observe in the seasons, in the world around us, and in ourselves.</p>"
+          }
+        },
+        "pieces": {
+          "type": "shelf",
+          "settings": {"heading": "Five forces, each with a form."}
+        },
+        "reading": {
+          "type": "action",
+          "settings": {
+            "eyebrow": "Your five elements",
+            "heading": "What is worth keeping close right now?",
+            "text": "Enter your birth details to see the elements you were born with and what can support you now.",
+            "label": "Discover my elements",
+            "link": "/pages/reading"
+          }
+        },
+        "about": {
+          "type": "split",
+          "settings": {
+            "show_image_space": true,
+            "eyebrow": "About Orfate",
+            "heading": "Eastern philosophy,\nin a form you can hold.",
+            "text": "<p>Orfate turns an old way of reading nature into something you can carry with you.</p>",
+            "label": "Our story",
+            "link": "/pages/about"
           }
         }
       },
-      "block_order": [
-        "introduction"
-      ]
+      "block_order": ["belief", "pieces", "reading", "about"]
     }
   },
   "order": [

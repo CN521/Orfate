@@ -62,7 +62,7 @@ window.addEventListener("orfate:theme", event => {
   if (event instanceof CustomEvent) setThemeElement(event.detail);
 });
 
-if (document.querySelector("[data-carousel],[data-reveal]")) {
+if (document.querySelector("[data-carousel],[data-reveal],[data-piece-shelf]")) {
   void import("./pages/editorial").then(module => module.initEditorial());
 }
 if (document.querySelector("[data-editorial],.shopify-policy__body")) {

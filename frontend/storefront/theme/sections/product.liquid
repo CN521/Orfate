@@ -4,10 +4,10 @@
     <div data-product-gallery>
       <div class="product-image" data-product-hero>
         {% for image in product.images %}
-          <div data-photo {% unless forloop.first %}hidden{% endunless %}>
+          <button class="product-photo-open" type="button" data-photo aria-label="Enlarge product photo {{ forloop.index }}" {% unless forloop.first %}hidden{% endunless %}>
             {% assign loading = 'lazy' %}{% if forloop.first %}{% assign loading = 'eager' %}{% endif %}
             {{ image | image_url: width: 1440 | image_tag: loading: loading, widths: '480,750,1080,1440', sizes: '(max-width: 1024px) 100vw, 50vw' }}
-          </div>
+          </button>
         {% endfor %}
       </div>
       {% if product.images.size > 1 %}

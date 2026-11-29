@@ -62,6 +62,12 @@ test("guest can select a district, calculate by hour and reopen without putting 
   await page.getByRole("button", {name:"Calculate my reading"}).click();
   await expect(page.getByRole("heading",{name:"Your reading points to Metal"})).toBeVisible();
   await expect(page.locator("[data-reading-result] > section")).toHaveCount(10);
+  const firstElement = page.locator(".reading-bars details").first();
+  await expect(firstElement.locator("summary")).toHaveText(/^Metal/);
+  await firstElement.locator("summary").click();
+  await expect(firstElement.getByText(/Clarity and refinement/)).toBeVisible();
+  await firstElement.locator("summary").click();
+  await expect(firstElement.getByText(/Clarity and refinement/)).toBeHidden();
   await expect(page.getByText("Add your sex recorded at birth")).toBeVisible();
   await expect(page.getByText(code)).toBeVisible();
   expect(sent).toEqual({

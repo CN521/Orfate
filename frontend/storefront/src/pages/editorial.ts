@@ -7,6 +7,7 @@ function mountCarousel(carousel: HTMLElement) {
   if (slides.length < 2 || !controls) return;
   const pause = controls.querySelector<HTMLButtonElement>("[data-slide-pause]");
   const status = controls.querySelector<HTMLElement>("[data-slide-status]");
+  const dots = [...controls.querySelectorAll<HTMLButtonElement>("[data-slide-go]")];
   let index = 0, timer: number | undefined, stopped = false, hovering = false, swipe: number | undefined;
   controls.hidden = false;
 
@@ -16,6 +17,7 @@ function mountCarousel(carousel: HTMLElement) {
       slide.hidden = position !== index;
       slide.toggleAttribute("data-visible", position === index);
     });
+    dots.forEach((dot, position) => dot.setAttribute("aria-pressed", String(position === index)));
     if (announce && status) status.textContent = `Slide ${index + 1} of ${slides.length}`;
   }
   function reconcile() {
@@ -31,6 +33,7 @@ function mountCarousel(carousel: HTMLElement) {
   function step(amount: number) { stopped = true; show(index + amount, true); reconcile(); }
   controls.querySelector("[data-slide-prev]")?.addEventListener("click", () => step(-1));
   controls.querySelector("[data-slide-next]")?.addEventListener("click", () => step(1));
+  dots.forEach((dot, position) => dot.addEventListener("click", () => step(position - index)));
   pause?.addEventListener("click", () => { stopped = !stopped; reconcile(); });
   carousel.addEventListener("pointerenter", event => { if (event.pointerType === "mouse") { hovering = true; reconcile(); } });
   carousel.addEventListener("pointerleave", () => { hovering = false; reconcile(); });
@@ -52,15 +55,32 @@ function mountCarousel(carousel: HTMLElement) {
   reconcile();
 }
 
+function mountShelf(section: HTMLElement) {
+  const shelf = section.querySelector<HTMLElement>("[data-shelf-track]");
+  if (!shelf) return;
+  section.querySelectorAll<HTMLButtonElement>("[data-shelf-scroll]").forEach(button => {
+    button.hidden = false;
+    button.addEventListener("click", () => {
+      const card = shelf.firstElementChild;
+      if (!card) return;
+      const gap = Number.parseFloat(getComputedStyle(shelf).columnGap) || 0;
+      const direction = getComputedStyle(shelf).direction === "rtl" ? -1 : 1;
+      const step = card.getBoundingClientRect().width + gap;
+      shelf.scrollBy({left: Number(button.dataset.shelfScroll) * step * direction, behavior: reducedMotion.matches ? "instant" : "smooth"});
+    });
+  });
+}
+
 export function initEditorial() {
   const observer = new IntersectionObserver(entries => entries.forEach(({target, isIntersecting}) => {
     if (isIntersecting) { target.setAttribute("data-revealed", ""); observer.unobserve(target); }
   }), {threshold: 0.12});
   function setup() {
-    document.querySelectorAll<HTMLElement>("[data-carousel],[data-reveal]").forEach(section => {
+    document.querySelectorAll<HTMLElement>("[data-carousel],[data-reveal],[data-piece-shelf]").forEach(section => {
       if (mounted.has(section)) return;
       mounted.add(section);
       if (section.hasAttribute("data-carousel")) mountCarousel(section);
+      if (section.hasAttribute("data-piece-shelf")) mountShelf(section);
       if (section.hasAttribute("data-reveal") && !reducedMotion.matches) observer.observe(section);
     });
   }

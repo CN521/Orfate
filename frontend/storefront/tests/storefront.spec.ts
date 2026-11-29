@@ -61,7 +61,13 @@ test("editorial templates and FAQ remain functional with reduced motion", async 
   await page.goto("/");
   await expect(page.getByRole("button", {name:"Pause"})).toBeHidden();
   await page.getByRole("button", {name:"Next slide"}).click();
-  await expect(page.getByRole("heading", {name:"Notes on stone"}).first()).toBeVisible();
+  await expect(page.getByRole("link", {name:/Journal Read the journal/})).toBeVisible();
+  await expect(page.getByRole("heading", {level:1})).toHaveText(/What you are born with\.\s*What you need now\./);
+  await expect(page.getByRole("button", {name:"Slide 2", exact:true})).toHaveAttribute("aria-pressed", "true");
+  const shelf = page.getByRole("region", {name:"Five forces, each with a form."});
+  await expect(shelf.getByRole("link", {name:"Stone Study"})).toHaveAttribute("href", "/products/stone-study");
+  await page.getByRole("button", {name:"Next pieces"}).click();
+  await expect.poll(() => shelf.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
   await page.goto("/pages/faq");
   await page.getByText("Where can I find shipping information?").click();
   await expect(page.getByText("See the store’s shipping policy for delivery information.")).toBeVisible();

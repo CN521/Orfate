@@ -5,7 +5,8 @@ const stone = item("DEMO-STONE", ["earth"], ["lifetime"]);
 const ember = item("DEMO-EMBER", ["fire"]);
 const ribbon = item("DEMO-RIBBON", []);
 const catalogCards = {
-  "DEMO-STONE":{title:"Stone Study", handle:"stone-study", images:[], price_minor:8800, currency:"USD", in_stock:true},
+  "DEMO-STONE":{title:"Stone Study", handle:"stone-study", images:[], price_minor:8800, currency:"USD", in_stock:true,
+    materials:["Stone"], promotion:{title:"Early access", condition:"Online only"}, has_unavailable_variant:true},
   "DEMO-EMBER":{title:"Ember Study", handle:"ember-study", images:[], price_minor:9600, currency:"USD", in_stock:true},
   "DEMO-RIBBON":{title:"Ribbon Wrap", handle:"ribbon-wrap", images:[], price_minor:2400, currency:"USD", in_stock:true},
 };
@@ -39,9 +40,15 @@ test("listing keeps sections, supports mobile filters and suppresses the unmatch
   await page.goto("/collections/all");
   await expect(page.getByRole("button", {name:"Current", exact:true})).toBeDisabled();
   await expect(page.getByRole("heading", {name:"Stone Study"})).toBeVisible();
+  const first = page.locator("[data-catalog-results] .product-card").first();
+  await expect(first.locator(".product-material")).toHaveText("Stone");
+  await expect(first.locator(".product-promotion")).toHaveText("Early access · Online only");
+  await expect(first.locator(".product-stock")).toHaveText("Some options are sold out");
   await expect(page.getByRole("heading", {name:"Ember Study"})).toBeHidden();
   await page.getByRole("button", {name:"Browse other pieces"}).click();
   await expect(page.getByRole("heading", {name:"Ember Study"})).toBeVisible();
+  await page.getByRole("button", {name:"Hide other pieces"}).click();
+  await expect(page.getByRole("heading", {name:"Ember Study"})).toBeHidden();
   await page.getByRole("button", {name:"For someone else"}).click();
   await page.getByRole("button", {name:"Sam", exact:true}).click();
   await expect(page.getByRole("heading", {name:"Ember Study"})).toBeHidden();

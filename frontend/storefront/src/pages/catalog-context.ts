@@ -8,7 +8,11 @@ export type Context = {mode: Mode; profile?: string; period: Period};
 export type Person = {id: string; name: string; self: boolean; current_available: boolean; group?:string | null; element?:string | null};
 export type ProductContext = {attributes: string[]; recommendation: Period[]};
 export type CatalogItem = ProductContext & {code: string};
-export type Card = {title: string; handle: string; images: string[]; price_minor: number | null; currency: string | null; in_stock: boolean};
+export type Card = {
+  title: string; handle: string; images: string[]; price_minor: number | null; currency: string | null;
+  in_stock: boolean; has_unavailable_variant?: boolean; materials?: string[];
+  promotion?: {title: string; condition: string | null} | null;
+};
 export type Listing = {
   sections: Partial<Record<"pieces" | "recommended" | "attributeless" | "unmatched", CatalogItem[]>>;
   filters: {categories: string[]; materials: string[]; series: string[]};

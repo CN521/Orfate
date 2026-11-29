@@ -3,6 +3,7 @@ import {setThemeElement} from "../appearance";
 import {mutateBag, openBag, orfateBagEnabled} from "./bag-client";
 import {context, elementLabel, label, markerLabel, matched, people, personQuery, preparePeople, remember} from "./catalog-context";
 import type {Context, Person, ProductContext} from "./catalog-context";
+import {openPhoto} from "./photo-viewer";
 
 type ProductDetails = ProductContext & {
   element: string | null; attributeless: boolean; promotions: {title: string; condition: string | null; ends_at: string | null}[];
@@ -31,6 +32,10 @@ export async function initProduct() {
   const gallery = host.querySelector<HTMLElement>("[data-product-gallery]");
   const imageButtons = [...(gallery?.querySelectorAll<HTMLButtonElement>("[data-photo-button]") ?? [])];
   const photos = [...(gallery?.querySelectorAll<HTMLElement>("[data-photo]") ?? [])];
+  photos.forEach(photo => photo.addEventListener("click", () => {
+    const image = photo.querySelector("img");
+    if (image) openPhoto(image);
+  }));
   let photo = 0;
   function showPhoto(index: number) {
     photos.forEach((image, position) => {image.hidden = index !== position;});

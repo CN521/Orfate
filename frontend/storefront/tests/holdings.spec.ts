@@ -26,7 +26,7 @@ test("a verified card can be claimed, shows a private notice and can be released
   });
   await page.goto("/pages/verify");
   await page.getByLabel("Engraved piece number").fill(piece);
-  await page.getByLabel("Card code",{exact:true}).fill(randomCode);
+  await page.getByLabel("Card code, part 1 of 3").fill(randomCode);
   await page.getByRole("button",{name:"Verify piece"}).click();
   await page.getByRole("button",{name:"Claim this piece"}).click();
   await expect(page.getByText("Piece claimed.",{exact:true})).toBeVisible();

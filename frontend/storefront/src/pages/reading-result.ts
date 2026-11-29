@@ -41,6 +41,13 @@ const symbols: Record<string, [string, ElementName]> = {
 };
 
 const label = (element: string) => element.charAt(0).toUpperCase() + element.slice(1);
+const elementNotes: Record<ElementName, string> = {
+  wood: "Growth and new beginnings. Think of plants coming into leaf in spring, or taking the first step toward something new.",
+  fire: "Warmth and light. Think of summer sunshine, enthusiasm, or time spent together.",
+  earth: "Support and grounding. Think of the soil beneath your feet, or a familiar routine that helps you settle.",
+  metal: "Clarity and refinement. Think of the crisp air of autumn, or making room for what matters.",
+  water: "Stillness and reserves. Think of the quiet of winter, or taking time to rest and gather your strength.",
+};
 
 function append<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, text?: string) {
   const node = document.createElement(tag);
@@ -49,22 +56,35 @@ function append<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag:
   return node;
 }
 
-function bars(parent: HTMLElement, values: Vector, ranges?: Record<ElementName, [number, number]>) {
+function bars(parent: HTMLElement, values: Vector, ranges?: Record<ElementName, [number, number]>, explain = false) {
   const list = append(parent, "ul");
   list.className = "reading-bars";
-  for (const element of elements) {
+  for (const [rank, element] of [...elements].sort((first, second) => values[second] - values[first]).entries()) {
     const item = append(list, "li");
-    item.className = "reading-bar";
-    append(item, "span", label(element));
-    const track = append(item, "span");
+    const detail = explain ? append(item, "details") : null;
+    const row = detail ? append(detail, "summary") : append(item, "div");
+    row.className = "reading-bar";
+    const name = append(row, "span", label(element));
+    name.className = "reading-bar-name";
+    const order = append(name, "span", `, rank ${rank + 1} of ${elements.length}`);
+    order.className = "sr";
+    const track = append(row, "span");
     track.className = "reading-bar-track";
     track.setAttribute("aria-hidden", "true");
     track.style.setProperty("--reading-element", colors[element]);
     const range = ranges?.[element];
+    if (range && range[0] !== range[1]) {
+      const lower = append(track, "span");
+      lower.className = "reading-bar-center";
+      lower.style.width = `${range[0]}%`;
+    }
     const bar = append(track, "span");
     bar.className = range ? "reading-bar-range" : "reading-bar-center";
     bar.style.width = `${range ? range[1] - range[0] || values[element] : values[element]}%`;
-    if (range && range[0] !== range[1]) bar.style.marginInlineStart = `${range[0]}%`;
+    if (detail) {
+      const note = append(detail, "p", elementNotes[element]);
+      note.className = "reading-element-note";
+    }
   }
 }
 
@@ -115,7 +135,7 @@ export function renderReading(host: HTMLElement, result: ReadingResult, catalog:
     });
   }
   const balance = section("Your element composition");
-  if (data.chart_composition.center) bars(balance, data.chart_composition.center, data.chart_composition.range);
+  if (data.chart_composition.center) bars(balance, data.chart_composition.center, data.chart_composition.range, true);
   if (data.chart_composition.range) append(balance, "p", "The bars show approximate ranges.");
   const center = data.chart_composition.center;
   const dominant = center ? elements.reduce((left, right) => center[left] >= center[right] ? left : right) : undefined;

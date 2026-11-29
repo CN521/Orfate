@@ -1,11 +1,29 @@
 <article class="product-card" data-product-code="{{ card_product.metafields.orfate.product_code.value | escape }}">
   <a href="{{ card_product.url }}" class="product-card-link">
-    {% if card_product.featured_image != blank %}
-      <div class="product-image">{{ card_product.featured_image | image_url: width: 960 | image_tag: loading: 'lazy', widths: '240,360,480,720,960', sizes: '(max-width: 640px) 50vw, (max-width: 1199px) 33vw, 20vw', alt: '' }}</div>
-    {% endif %}
+    <div class="product-image">
+      {% if card_product.featured_image != blank %}{{ card_product.featured_image | image_url: width: 960 | image_tag: loading: 'lazy', widths: '240,360,480,720,960', sizes: '(max-width: 640px) 72vw, (max-width: 1199px) 33vw, 25vw', alt: '' }}{% endif %}
+    </div>
     <h3>{{ card_product.title | escape }}</h3>
   </a>
-  <p class="product-price">{{ card_product.price | money }}{% unless card_product.available %} · Sold out{% endunless %}</p>
-  <div class="piece-attributes" data-piece-attributes hidden></div>
+  <div class="product-attributes-slot"><div class="piece-attributes" data-piece-attributes hidden></div></div>
+  <p class="product-material">
+    {%- assign listed_material = false -%}
+    {%- for tag in card_product.tags -%}
+      {%- assign prefix = tag | slice: 0, 9 -%}
+      {%- if prefix == 'material:' -%}
+        {%- if listed_material %} · {% endif -%}
+        {{- tag | remove_first: 'material:' | strip | escape -}}
+        {%- assign listed_material = true -%}
+      {%- endif -%}
+    {%- endfor -%}
+  </p>
+  <p class="product-price">{% if card_product.price_varies %}From {% endif %}{{ card_product.price | money }}</p>
+  <p class="product-promotion">{% if card_product.compare_at_price > card_product.price %}<s>{{ card_product.compare_at_price | money }}</s>{% endif %}</p>
+  <p class="product-stock">
+    {% unless card_product.available %}Sold out{% else %}
+      {% assign unavailable = card_product.variants | where: 'available', false %}
+      {% if unavailable.size > 0 %}Some options are sold out{% endif %}
+    {% endunless %}
+  </p>
   <p class="piece-marker" data-piece-marker hidden></p>
 </article>
