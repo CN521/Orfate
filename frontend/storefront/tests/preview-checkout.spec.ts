@@ -1,3 +1,5 @@
+import {execFile} from "node:child_process";
+import {promisify} from "node:util";
 import {expect, test} from "@playwright/test";
 import type {Page, Response} from "@playwright/test";
 
@@ -8,6 +10,7 @@ test.use({isMobile:true, hasTouch:true, reducedMotion:"reduce"});
 const api = "/apps/orfate/v1";
 const paymentPage = /\/pages\/payment-preview\?order=OF-[A-F0-9]{32}$/;
 const draftCheckout = process.env.ORFATE_SHOPIFY_DRAFT_CHECKOUT_ENABLED === "true";
+const draftWorker = process.env.ORFATE_PREVIEW_DRAFT_WORKER_PYTHON;
 
 function nextResponse(page: Page, path: string, method = "GET"): Promise<Response> {
   return page.waitForResponse(response => new URL(response.url()).pathname === api + path
@@ -119,7 +122,8 @@ for (const width of [390, 320]) {
 }
 
 test("guest recovers the saved draft after an interrupted checkout and status lookup", async ({page}) => {
-  test.skip(!draftCheckout, "Requires local async draft checkout with the worker stopped");
+  test.skip(!draftCheckout, "Requires local async draft checkout");
+  test.setTimeout(75_000);
   await page.setViewportSize({width:390, height:844});
   await page.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1"
     ? route.continue()
@@ -173,5 +177,25 @@ test("guest recovers the saved draft after an interrupted checkout and status lo
     order_no:orders[0],payment_state:"preparing",payment_url:null,totals:details.totals,
   });
   await expect(page.getByText("Preparing your payment link…")).toBeVisible();
+  if (draftWorker) {
+    const orderNo = orders[0]!;
+    const host = "orfate-preview.myshopify.com";
+    const invoice = `https://${host}/checkouts/worker-preview-${orderNo}`;
+    const {stdout} = await promisify(execFile)(
+      draftWorker, ["-m","tools.simulate_checkout_draft",orderNo],
+      {cwd:new URL("../../../",import.meta.url),timeout:55_000},
+    );
+    await test.info().attach("simulated draft Worker", {body:stdout,contentType:"text/plain"});
+    await expect(retry).toBeVisible();
+    const checking = nextResponse(page, "/checkout/payment");
+    await retry.tap();
+    const ready = await checking;
+    expect(ready.status()).toBe(200);
+    expect(await ready.json()).toMatchObject({
+      order_no:orderNo,payment_state:"ready",payment_host:host,payment_url:invoice,totals:details.totals,
+    });
+    await expect(page.getByRole("link", {name:"Continue to Shopify payment"})).toHaveAttribute("href",invoice);
+    await expect(page).toHaveURL(/\/pages\/checkout$/);
+  }
   expect(orders).toHaveLength(1);
 });

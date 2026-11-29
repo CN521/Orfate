@@ -113,6 +113,12 @@ Shopify 发货与库存对账已使用模拟响应验证。测试覆盖仓位变
 
 浏览器回归模拟付款链接随后就绪，验证重试失败后焦点回到重试按钮，成功后焦点移到有效付款链接。另验证报价没有对应订单时恢复结账表单。[浏览器回归][checkout-reconnect-browser]
 
+## 本地草稿 Worker 与付款链接
+
+2026-11-29 在同一笔 96.00 美元的本地订单上，继续执行草稿 Worker。模拟 Shopify 创建成功但回执超时。重试间隔结束后，Worker 按订单标签查回同一草稿，复核金额和预留截止时间，再保存模拟付款链接。创建和查找各执行一次。
+
+浏览器通过原报价查询到同一订单的付款链接，订单保持待付款。数据库核对只有一笔订单、一条关联报价、一条已恢复的草稿任务和一件库存预留。Shopify 响应由测试传输模拟，开发店的实际草稿、链接及收款仍待验收。[本地浏览器演练][draft-worker-preview-browser] · [数据库计数][draft-worker-preview-database] · [后端专项][draft-worker-preview-backend] · [浏览器回归][draft-worker-preview-regression]
+
 ## 本次运行与重现
 
 本地后端在临时 PostgreSQL、Redis 环境运行，共 114 项通过。需求引擎 311 条无差异，产品构成参考 27 项通过。主题构建通过，Theme Check 为 0 错误和 0 警告。前端单元测试 4 项通过，Chrome 浏览器测试 22 项通过。管理端构建通过，报告有打包体积提示。[后端][backend-log] · [原版算法][reference-log] · [店铺构建][build-log] · [Theme Check][theme-check-log] · [单元测试][unit-log] · [浏览器测试][browser-log] · [管理端构建][admin-log]
@@ -156,6 +162,10 @@ npm.cmd --prefix frontend/storefront run acceptance:visual
 [checkout-reconnect-live]: ../intake/workspace/checkout-reconnect/local-async.log
 [checkout-reconnect-database]: ../intake/workspace/checkout-reconnect/database.log
 [checkout-reconnect-browser]: ../intake/workspace/checkout-reconnect/browser.log
+[draft-worker-preview-browser]: ../intake/workspace/draft-worker-preview/browser-worker.log
+[draft-worker-preview-database]: ../intake/workspace/draft-worker-preview/database.log
+[draft-worker-preview-backend]: ../intake/workspace/draft-worker-preview/backend.log
+[draft-worker-preview-regression]: ../intake/workspace/draft-worker-preview/browser-regression.log
 [visual-baseline]: <../../Orfate系统建设技术交接包V1.0.2/F.依据与素材/Orfate_店铺预览_v2.6.html>
 [design-before]: ../intake/workspace/f3/design-variables-before.json
 [visual-before]: ../intake/workspace/f3/visual-2026-11-23T16-31-03.762Z/report.json
