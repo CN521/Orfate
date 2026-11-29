@@ -1,6 +1,6 @@
 # F5 上线日检查与 72 小时值守
 
-依据[阶段 F 的 F5][phase-f]和[卷 6 §6.1][vol6]。截至 2026-11-29（香港时间），开发店 `orfate-dev-bpug5ck1.myshopify.com` 已创建，App Proxy 待配置。按现有记录，AWS 测试环境尚未部署。本文件用于准备和交接，实际发布时间由技术负责人在上线条件通过后登记。
+依据[阶段 F 的 F5][phase-f]和[卷 6 §6.1][vol6]。截至 2026-11-29（香港时间），开发店 `orfate-dev-bpug5ck1.myshopify.com` 和 Orfate Dev 开发应用已创建，初始版本 `orfate-dev-1` 已生效。测试 API 的 HTTPS 地址待确认，App Proxy 配置和应用安装待完成。按现有记录，AWS 测试环境尚未部署。本文件用于准备和交接，实际发布时间由技术负责人在上线条件通过后登记。
 
 ## 上线关口
 
