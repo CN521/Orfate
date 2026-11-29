@@ -47,6 +47,16 @@
 
 2026-11-29 使用本地签名请求直接调用 E6 售后接口，2 MiB JPEG、12 MiB 合成 MP4 和合计 16 MiB 的混合附件均可申请、存储及回读。合计超过 16 MiB 时返回 `aftersale_evidence_invalid`。测试使用临时 PostgreSQL 与 Redis，合成 MP4 用于校验文件结构和字节完整性。Shopify 代理传输及视频播放、拖动仍待开发店验证。[E6 上传边界测试](../tests/test_aftersales.py#L455)
 
+同日改用 ngrok 固定 HTTPS 地址，经 Shopify 开发店前台复测合成请求。下列耗时来自开发店浏览器，实际接收字节数来自本地探针。Edge 为本次测试使用自定义 User-Agent，以免 ngrok 免费版访问提示遮挡探针页面。[ngrok 访问提示](https://ngrok.com/docs/pricing-limits/free-plan-limits#removing-the-interstitial-page) · [本机接收记录](../intake/workspace/shopify-v10-live/limits-ngrok-17944.jsonl)
+
+| 样本 | 请求体字节数 | 实收字节数 | 浏览器结果 |
+|---|---:|---:|---|
+| 1 KiB 小请求 | 1,536 | 1,536 | HTTP 200，1.306 秒，校验匹配 |
+| 256 KiB 照片 | 349,696 | 349,696 | HTTP 200，29.187 秒，校验匹配 |
+| 1 MiB 照片 | 1,398,272 | 293,800 | HTTP 500，29.155 秒，连接在探针 60 秒读限时前断开 |
+
+延迟 5、15、32 秒的 GET 样本均返回 HTTP 200，浏览器耗时分别为 6.319、15.739、32.807 秒。本轮在 1 MiB 样本中断后停止，2、12、16 MiB 尚待复测。页面结果回报未写入探针日志，浏览器状态以截图为准。使用截图中的同一组数据在本地重放回报请求，返回 HTTP 200。断开位置与 Shopify 的上传上限仍待查证。下一轮需对同一合成请求比较直连隧道和 Shopify 代理两条路径，再核对大附件可用范围。
+
 ## 法务、网络和灾备
 
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
