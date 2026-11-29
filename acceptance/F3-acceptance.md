@@ -11,7 +11,7 @@
 | 设计变量 | Codex / 2026-11-24 | **本地通过**。深色原色反色按钮的悬停背景已校为 `#E4DED4`。36 组合、1,527 次比较均一致。[首轮报告][design-before] · [复测报告][design-log] |
 | 减少动态效果 | Codex / 2026-11-24 | **本地通过**。在减少动态效果模式下，88 个页面与配色实例测得过渡数为 0。主视觉推进浏览器时钟 7 秒后仍停在原图。[视觉报告][visual-report] |
 | 作品图像素 | Codex / 2026-11-24 | **本地样图复测通过**。同一张预览作品图，按各宽度和配色比较深浅模式下中心 40 × 40 像素，最后一轮 18 组完全一致。[视觉报告][visual-report] |
-| 键盘、200% 放大、真实手机 | Codex / 2026-11-24 | **部分覆盖**。浏览器测试覆盖菜单、搜索、Esc、焦点返回。待逐流程辅助技术、浏览器 200% 放大、真实设备和内置浏览器验收。[店铺浏览器日志][browser-log] |
+| 键盘、200% 放大、真实手机 | Codex / 2026-11-29 | **部分覆盖**。浏览器测试覆盖菜单、搜索、Esc、焦点返回。390 和 320 px 触控模拟已走通访客测算至付款预览。待逐流程辅助技术、浏览器 200% 放大、真实设备和内置浏览器验收。[移动端结账](#本地移动端结账) · [店铺浏览器日志][browser-log] |
 
 ## 卷 2 · 算法引擎
 
@@ -101,6 +101,12 @@ Shopify 发货与库存对账已使用模拟响应验证。测试覆盖仓位变
 
 退回其中一件，原路退款 92.60 美元。退款确认后，本地库存从 3 回到 4，退回件的旧卡和照片链接失效，另一件的卡片和持有记录有效。模拟 Shopify 库存仍为 3 时，重复通知只登记一条差异。模拟商家将 Shopify 库存更正为 4 后，该差异关闭。审计流程没有生成库存写入任务，订单留存核对无缺项。[串联测试](../tests/test_shopify_transaction.py) · [专项日志][shopify-transaction-targeted] · [后端回归][shopify-transaction-regression] · [浏览器回归][shopify-transaction-browser]
 
+## 本地移动端结账
+
+2026-11-29 在 Chrome 的 390 和 320 px 触控视口中，使用本地签名代理、店铺 API、临时 PostgreSQL、Redis 和合成目录。路径从访客填写精确出生时间开始，经过结果与作品推荐、加袋、地址与收件人确认，到提交和付款预览。已核对各阶段页面宽度、关键步骤焦点、订单号和金额。
+
+修复本地预览的付款状态转发，并将报价编号纳入签名。通过同一访客购物袋令牌可查回该订单和金额，缺少令牌时 API 拒绝查询。异步结账页面刷新后恢复付款状态仍由已有的模拟 Shopify 浏览器用例覆盖。开发店支付、真实手机和实际 200% 浏览器缩放待验。[移动端用例](../frontend/storefront/tests/preview-checkout.spec.ts) · [连接本地 API 的运行日志][mobile-checkout-live] · [浏览器回归][mobile-checkout-regression]
+
 ## 本次运行与重现
 
 本地后端在临时 PostgreSQL、Redis 环境运行，共 114 项通过。需求引擎 311 条无差异，产品构成参考 27 项通过。主题构建通过，Theme Check 为 0 错误和 0 警告。前端单元测试 4 项通过，Chrome 浏览器测试 22 项通过。管理端构建通过，报告有打包体积提示。[后端][backend-log] · [原版算法][reference-log] · [店铺构建][build-log] · [Theme Check][theme-check-log] · [单元测试][unit-log] · [浏览器测试][browser-log] · [管理端构建][admin-log]
@@ -139,6 +145,8 @@ npm.cmd --prefix frontend/storefront run acceptance:visual
 [shopify-transaction-targeted]: ../intake/workspace/shopify-transaction/targeted.log
 [shopify-transaction-regression]: ../intake/workspace/shopify-transaction/backend.log
 [shopify-transaction-browser]: ../intake/workspace/shopify-transaction/browser.log
+[mobile-checkout-live]: ../intake/workspace/mobile-checkout/browser.log
+[mobile-checkout-regression]: ../intake/workspace/mobile-checkout/browser-regression.log
 [visual-baseline]: <../../Orfate系统建设技术交接包V1.0.2/F.依据与素材/Orfate_店铺预览_v2.6.html>
 [design-before]: ../intake/workspace/f3/design-variables-before.json
 [visual-before]: ../intake/workspace/f3/visual-2026-11-23T16-31-03.762Z/report.json

@@ -192,7 +192,7 @@ async function previewProxy(req, res, url) {
   const allowed = new Set([
     "q", "country", "parent", "after", "generation", "mode", "profile_id", "reading_id", "period",
     "sort", "category", "categories", "materials", "series", "attributes", "price_min", "price_max",
-    "in_stock", "on_sale", "from_unmatched", "ticket", "product_code", "order", "page", "before",
+    "in_stock", "on_sale", "from_unmatched", "ticket", "product_code", "order", "quote_id", "page", "before",
   ]);
   for (const [name, value] of url.searchParams) {
     if (allowed.has(name)) fields.append(name, value);
@@ -238,7 +238,7 @@ export function startPreview(port = Number(process.env.PORT ?? 4178)) {
       const localProxy = /^\/apps\/orfate\/v1\/(?:me|places|reading-relationships|readings(?:\/[A-Za-z0-9-]+(?:\/text)?)?|listing(?:\/people)?|products\/(?:cards|context|[A-Za-z0-9_-]+\/(?:context|favorite|waitlist)))$/;
       const profileProxy = /^\/apps\/orfate\/v1\/(?:preferences(?:\/email-link)?|profiles(?:\/[A-Za-z0-9_-]+(?:\/(?:[A-Za-z0-9_-]+|addresses\/[a-z0-9-]+(?:\/default)?))?)?)$/;
       const verificationProxy = /^\/apps\/orfate\/v1\/verify(?:\/photo)?$/;
-      const bagProxy = /^\/apps\/orfate\/v1\/(?:cart(?:\/session)?|wishlist(?:\/status)?|checkout(?:\/(?:quote|addresses|preview))?)$/;
+      const bagProxy = /^\/apps\/orfate\/v1\/(?:cart(?:\/session)?|wishlist(?:\/status)?|checkout(?:\/(?:quote|addresses|payment|preview))?)$/;
       const orderProxy = /^\/apps\/orfate\/v1\/orders(?:\/(?:lookup|OF-[A-F0-9]{32}(?:\/(?:cancel|holding|photos\/[0-9]+|items\/[0-9]+\/(?:card|holding)))?))?$/;
       const holdingsProxy = /^\/apps\/orfate\/v1\/holdings(?:\/(?:home|claim|gifts(?:\/[0-9]+)?|[0-9]+(?:\/photos\/[0-9]+)?))?$/;
       const aftersalesProxy = /^\/apps\/orfate\/v1\/aftersales(?:\/(?:evidence|AS-[A-F0-9]{32}))?$/;

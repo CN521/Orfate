@@ -258,6 +258,7 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 - 本地草稿生成待付款记录和库存预留，付款窗口为 12 小时。模拟付款页只展示订单摘要。运费默认 800 美分，税率默认 0%，分别由 `ORFATE_LOCAL_CHECKOUT_SHIPPING_MINOR` 和 `ORFATE_LOCAL_CHECKOUT_TAX_BPS` 配置，用于本地验收。
 - Shopify 草稿订单支持设置预留截止时间并返回付款链接。开发店需核对实际库存预留、付款链接、配送与税费。[草稿订单输入](https://shopify.dev/docs/api/admin-graphql/latest/input-objects/DraftOrderInput) · [草稿订单付款链接](https://shopify.dev/docs/api/admin-graphql/latest/objects/DraftOrder)
 - 迁移 `0026` 后，可在本地测试异步结账。提交时一起建立订单、库存预留和草稿任务，页面刷新后可继续查询付款状态。未付款取消与到期由 Worker 关闭远端草稿。异步开关默认关闭，已用模拟 Shopify 响应验收。[Worker 接入说明](infra/aws/README.md#shopify-草稿订单接入)
+- 复现访客手机端结账时，在临时本地库载入 D5 合成目录，启动 D2–D5 与 E1–E2 的 API 功能，保留 Shopify 异步结账关闭。在测试终端设置 `ORFATE_PREVIEW_API_PORT`、`ORFATE_PREVIEW_SIGNING_SECRET` 和 `ORFATE_PREVIEW_GUEST=true`，构建主题后执行 `npm.cmd --prefix frontend/storefront run test:browser -- preview-checkout.spec.ts`。测试会创建合成订单并核对付款状态，Playwright 自动启动本地预览。
 
 ## E3 订单
 
