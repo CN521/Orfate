@@ -1,4 +1,4 @@
-"""Exercise the draft Worker against a synthetic Shopify checkout on loopback."""
+"""Exercise draft recovery and payment reconciliation against synthetic Shopify data."""
 
 import argparse
 import json
@@ -6,7 +6,7 @@ import os
 import re
 import time
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -16,6 +16,9 @@ from sqlalchemy.engine import make_url
 
 from app.shopify.client import ShopifyClient
 from app.shopify.draft_orders import CALCULATE, CREATE, LOOKUP, READ, TOTAL_FIELDS
+from app.shopify.mirror import LIST
+from app.shopify.order_reconciliation import DRAFT_PAYMENT, ORDER_LIST
+from app.shopify.reconcile import reconcile
 from tools.simulate_order_payment import PREVIEW_SHOP
 
 PREVIEW_DATABASE = "orfate_mobile_test"
@@ -28,7 +31,103 @@ AMOUNTS = {
 }
 
 
-def exercise(worker_url, order_no):
+def reconcile_payment(engine, order_no, order, totals):
+    from app import tasks
+
+    shopify_order_id = f"gid://shopify/Order/{10**16 + order['id']}"
+    draft_id = order["draft_id"]
+    queries = []
+
+    def respond(request):
+        packet = json.loads(request.content)
+        query, variables = packet["query"], packet["variables"]
+        queries.append(query)
+        if query == DRAFT_PAYMENT:
+            assert variables == {"id": draft_id}
+            data = {
+                "draftOrder": {
+                    "id": draft_id,
+                    "order": {
+                        "id": shopify_order_id,
+                        "displayFinancialStatus": "PAID",
+                        "cancelledAt": None,
+                        "currentTotalPriceSet": totals["totalPriceSet"],
+                        "totalReceivedSet": totals["totalPriceSet"],
+                        "totalRefundedSet": {
+                            "presentmentMoney": {
+                                "amount": "0.00",
+                                "currencyCode": "USD",
+                            }
+                        },
+                    },
+                }
+            }
+        else:
+            nodes = []
+            if query == ORDER_LIST:
+                kind = "orders"
+                assert variables["filter"].endswith(" financial_status:paid")
+                nodes = [
+                    {"id": shopify_order_id, "tags": [order_no, order["group_no"]]}
+                ]
+            else:
+                assert query in (LIST["products"], LIST["customers"])
+                kind = "products" if query == LIST["products"] else "customers"
+            data = {kind: {"nodes": nodes, "pageInfo": {"hasNextPage": False}}}
+        return httpx.Response(200, json={"data": data})
+
+    client = ShopifyClient(
+        PREVIEW_SHOP, token="preview-fixture", transport=httpx.MockTransport(respond)
+    )
+    with (
+        closing(client.http),
+        patch.dict(
+            os.environ,
+            {
+                "ORFATE_WORKER_DATABASE_URL": engine.url.render_as_string(
+                    hide_password=False
+                ),
+                "ORFATE_SHOPIFY_ADMIN_TOKEN": "preview-fixture",
+                "ORFATE_LOCAL_ORDERS_ENABLED": "true",
+                "ORFATE_SHOPIFY_ORDER_RECONCILIATION_ENABLED": "true",
+            },
+        ),
+        patch.object(tasks, "configured_client", return_value=client),
+    ):
+        now = datetime.now(UTC)
+        tasks.shopify_reconcile.run(False)
+        reconcile(engine, client, now=now + timedelta(hours=2))
+    assert queries == [
+        LIST["products"],
+        LIST["customers"],
+        ORDER_LIST,
+        DRAFT_PAYMENT,
+        LIST["products"],
+        LIST["customers"],
+        ORDER_LIST,
+    ]
+    with engine.connect() as db:
+        runs = (
+            db.execute(
+                text(
+                    "SELECT record_count FROM shopify_sync_runs WHERE finished_at IS NOT NULL ORDER BY run_key"
+                )
+            )
+            .scalars()
+            .all()
+        )
+        paid = db.execute(
+            text("""
+            SELECT status,shopify_order_id,payment_url_enc IS NULL AS link_retired
+            FROM orders WHERE id=:id
+            """),
+            {"id": order["id"]},
+        ).one()
+    assert runs == [1, 0] and paid == ("paid", shopify_order_id, True)
+    print("Paid order recovered on the first scan. The next scan applied no changes.")
+
+
+def exercise(worker_url, order_no, *, payment=False):
     url = make_url(worker_url)
     if (
         url.drivername != "postgresql+psycopg"
@@ -68,11 +167,11 @@ def exercise(worker_url, order_no):
             drafts = db.scalar(text("SELECT count(*) FROM shopify_checkout_drafts"))
         if (
             drafts != 1
-            or order["state"] != "queued"
+            or order["state"] != ("ready" if payment else "queued")
             or order["order_status"] != "pending_payment"
         ):
             raise ValueError(
-                "The preview database must contain one queued draft for the supplied order."
+                "The preview database must contain one draft at the expected stage."
             )
 
         totals = {
@@ -84,6 +183,9 @@ def exercise(worker_url, order_no):
             }
             for key, field in TOTAL_FIELDS.items()
         }
+        if payment:
+            reconcile_payment(engine, order_no, order, totals)
+            return
         invoice_url = f"https://{PREVIEW_SHOP}/checkouts/worker-preview-{order_no}"
         draft_id = f"gid://shopify/DraftOrder/{order['id']}"
         tags = [order_no, order["group_no"]]
@@ -179,10 +281,15 @@ def exercise(worker_url, order_no):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("order_no")
+    parser.add_argument("--reconcile-payment", action="store_true")
     args = parser.parse_args()
     if not re.fullmatch(r"OF-[A-F0-9]{32}", args.order_no):
         parser.error("Provide a valid preview order number.")
-    exercise(os.environ["ORFATE_WORKER_DATABASE_URL"], args.order_no)
+    exercise(
+        os.environ["ORFATE_WORKER_DATABASE_URL"],
+        args.order_no,
+        payment=args.reconcile_payment,
+    )
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ const summary = {
 };
 
 test("guests find a minimal order summary using a POST without exposing their email in the URL", async ({page}) => {
+  await page.setViewportSize({width:320,height:844});
   const email = "order-fixture@example.test";
   await page.route("**/apps/orfate/v1/orders/lookup", route => {
     expect(route.request().method()).toBe("POST");
@@ -24,6 +25,7 @@ test("guests find a minimal order summary using a POST without exposing their em
   await expect(page.getByRole("heading",{name:reference})).toBeFocused();
   await expect(page.getByText("Paid",{exact:true})).toBeVisible();
   await expect(page).toHaveURL(/\/pages\/order-lookup$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   expect(await new AxeBuilder({page}).analyze().then(result => result.violations)).toEqual([]);
 });
 

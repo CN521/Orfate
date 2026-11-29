@@ -11,6 +11,7 @@ const api = "/apps/orfate/v1";
 const paymentPage = /\/pages\/payment-preview\?order=OF-[A-F0-9]{32}$/;
 const draftCheckout = process.env.ORFATE_SHOPIFY_DRAFT_CHECKOUT_ENABLED === "true";
 const draftWorker = process.env.ORFATE_PREVIEW_DRAFT_WORKER_PYTHON;
+const guestEmail = "mobile-preview@example.test";
 
 function nextResponse(page: Page, path: string, method = "GET"): Promise<Response> {
   return page.waitForResponse(response => new URL(response.url()).pathname === api + path
@@ -26,7 +27,7 @@ async function fitsScreen(page: Page) {
 
 async function fillDelivery(page: Page) {
   await page.getByRole("link", {name:"Checkout", exact:true}).tap();
-  await page.getByLabel("Email address").fill("mobile-preview@example.test");
+  await page.getByLabel("Email address").fill(guestEmail);
   await page.getByRole("button", {name:"Continue to delivery"}).tap();
   await page.getByLabel("Recipient", {exact:true}).fill("Preview Buyer");
   await page.getByLabel("Street address").fill("717 Fixture Street");
@@ -196,6 +197,56 @@ test("guest recovers the saved draft after an interrupted checkout and status lo
     });
     await expect(page.getByRole("link", {name:"Continue to Shopify payment"})).toHaveAttribute("href",invoice);
     await expect(page).toHaveURL(/\/pages\/checkout$/);
+
+    await page.setViewportSize({width:320, height:844});
+    await page.goto("/pages/order-lookup");
+    await page.getByLabel("Order number").fill(orderNo);
+    const email = page.getByLabel("Email used at checkout");
+    const findOrder = page.getByRole("button", {name:"Find order"});
+    await email.fill(guestEmail);
+    const unconfirmed = nextResponse(page, "/orders/lookup", "POST");
+    await findOrder.tap();
+    const pending = await unconfirmed;
+    expect(pending.status()).toBe(200);
+    expect(await pending.json()).toMatchObject({order_no:orderNo,status:"pending_payment",paid_at:null});
+    await expect(page.getByText("Awaiting payment", {exact:true})).toBeVisible();
+
+    const {stdout:paymentLog} = await promisify(execFile)(
+      draftWorker, ["-m","tools.simulate_checkout_draft",orderNo,"--reconcile-payment"],
+      {cwd:new URL("../../../",import.meta.url),timeout:15_000},
+    );
+    await test.info().attach("simulated payment reconciliation", {body:paymentLog,contentType:"text/plain"});
+    const confirmed = nextResponse(page, "/orders/lookup", "POST");
+    await findOrder.tap();
+    const paid = await confirmed;
+    expect(paid.status()).toBe(200);
+    expect(paid.request().postDataJSON()).toEqual({order_no:orderNo,email:guestEmail});
+    const summary = await paid.json();
+    expect(summary).toMatchObject({
+      order_no:orderNo,status:"paid",paid_at:expect.any(String),totals:details.totals,
+    });
+    expect(Object.keys(summary).sort()).toEqual([
+      "cancellation_reason","cancelled_at","created_at","order_no","paid_at",
+      "refund_at","refund_minor","status","totals","type",
+    ]);
+    await expect(page.getByRole("heading", {name:orderNo,exact:true})).toBeFocused();
+    await expect(page.getByText("Paid", {exact:true})).toBeVisible();
+    await expect(page.getByText("$96.00", {exact:true})).toBeVisible();
+    await expect(page).toHaveURL(/\/pages\/order-lookup$/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+    await email.fill("wrong-address@example.test");
+    await findOrder.tap();
+    await expect(page.getByText("We couldn’t find an order with those details.")).toBeVisible();
+    await expect(page.getByRole("heading", {name:orderNo,exact:true})).toHaveCount(0);
+
+    const checked = nextResponse(page, "/checkout/payment");
+    await page.goto("/pages/checkout");
+    const closed = await checked;
+    expect(closed.status()).toBe(200);
+    expect(await closed.json()).toMatchObject({order_no:orderNo,payment_state:"paid",payment_url:null});
+    await expect(page.getByText("Payment received.", {exact:true})).toBeVisible();
+    await expect(page.getByRole("link", {name:"Continue to Shopify payment"})).toHaveCount(0);
   }
   expect(orders).toHaveLength(1);
 });

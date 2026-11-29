@@ -32,7 +32,7 @@
 | 结果页 | Codex / 2026-11-24 | **部分覆盖**。截图覆盖稳健有结论、无当期和样例正文，现有测试覆盖 AI 写入、失败后的正文替换和访问控制。准确、稳健无结论等状态需逐项验视觉，共享档案留二期。[截图索引][visual-index] · [测算接口](../tests/test_reading_workflow.py) |
 | 列表页 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖匹配、当期和本命、分区规则、排序筛选、视图与翻页中的已测场景。四种模式与所有空态、异常和三种宽度的交互仍待逐项核对。[列表浏览器测试](../frontend/storefront/tests/catalog.spec.ts) · [截图索引][visual-index] |
 | 产品页 | Codex / 2026-11-24 | **部分覆盖**。本地验证商品推荐语境、售罄规格、到货提示、为谁选购的已测路径。实际目录、无属性商品及到货发送待联调。[列表浏览器测试](../frontend/storefront/tests/catalog.spec.ts) · [截图索引][visual-index] |
-| 结账与订单 | Codex / 2026-11-28 | **本地串联通过，开发店待验**。同一笔合成订单已跑通测算推荐、单地址购买、模拟付款、发货、签收和退货退款。开发店交易、实体设备和正式手续费仍待联调。增值服务、礼物通知、贺卡和多地址属二期。[本地交易演练](#本地交易演练) · [店铺浏览器日志][browser-log] |
+| 结账与订单 | Codex / 2026-11-29 | **本地串联通过，开发店待验**。同一笔合成订单已跑通测算推荐、单地址购买、模拟付款、发货、签收和退货退款。新增 320 px 访客查单的付款补拉演练。开发店交易、实体设备和正式手续费仍待联调。增值服务、礼物通知、贺卡和多地址属二期。[本地交易演练](#本地交易演练) · [付款补拉与访客查单](#本地付款补拉与访客查单) |
 | 我的主页 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖资料完善、亲友档案、地址上限、偏好、认领及持有；待核对三宽度逐流程、店铺真实账户与实体卡片。好友分享、关联和送礼通知属二期。[账户浏览器测试](../frontend/storefront/tests/my-home.spec.ts) · [持有测试](../tests/test_holdings.py) |
 | 查验 | Codex / 2026-11-24 | **部分覆盖**。测试覆盖两码查验、错误和锁定、认领及已有持有人。本地二维码输入有浏览器回归，实体卡与开发店访客真实 IP 联调待补。[查验测试](../tests/test_piece_verification.py) · [浏览器测试](../frontend/storefront/tests/verification.spec.ts) |
 | 横向操作 | Codex / 2026-11-29 | **部分覆盖**。本地验证菜单焦点、减少动态效果和结账断网恢复。内置浏览器、其余错误码文案和其他流程的断网验收待补。[异步结账恢复](#本地异步结账断网恢复) · [视觉报告][visual-report] |
@@ -119,6 +119,12 @@ Shopify 发货与库存对账已使用模拟响应验证。测试覆盖仓位变
 
 浏览器通过原报价查询到同一订单的付款链接，订单保持待付款。数据库核对只有一笔订单、一条关联报价、一条已恢复的草稿任务和一件库存预留。Shopify 响应由测试传输模拟，开发店的实际草稿、链接及收款仍待验收。[本地浏览器演练][draft-worker-preview-browser] · [数据库计数][draft-worker-preview-database] · [后端专项][draft-worker-preview-backend] · [浏览器回归][draft-worker-preview-regression]
 
+## 本地付款补拉与访客查单
+
+2026-11-29 将草稿恢复后的同一笔 96.00 美元订单继续演练到付款确认。首次访客查单显示「Awaiting payment」。模拟 Shopify 付款后丢失回调，实际每小时对账代码通过已付订单列表及关联草稿核对付款，并在下一轮重复扫描时处理零笔。数据库确认付款回调为零、扣库存流水一条，样品可用库存从 5 降至 4。[本地浏览器演练][paid-order-preview-browser] · [数据库计数][paid-order-preview-database]
+
+320 px 查单页显示同一订单「Paid」及金额。错误邮箱无法查询，正确邮箱通过 POST 提交，页面地址无邮箱。回到结账页显示「Payment received」，旧付款链接移除。针对窄屏订单号增加自动换行，核对查单结果无横向溢出。[后端专项][paid-order-preview-backend] · [浏览器回归][paid-order-preview-regression]
+
 ## 本次运行与重现
 
 本地后端在临时 PostgreSQL、Redis 环境运行，共 114 项通过。需求引擎 311 条无差异，产品构成参考 27 项通过。主题构建通过，Theme Check 为 0 错误和 0 警告。前端单元测试 4 项通过，Chrome 浏览器测试 22 项通过。管理端构建通过，报告有打包体积提示。[后端][backend-log] · [原版算法][reference-log] · [店铺构建][build-log] · [Theme Check][theme-check-log] · [单元测试][unit-log] · [浏览器测试][browser-log] · [管理端构建][admin-log]
@@ -166,6 +172,10 @@ npm.cmd --prefix frontend/storefront run acceptance:visual
 [draft-worker-preview-database]: ../intake/workspace/draft-worker-preview/database.log
 [draft-worker-preview-backend]: ../intake/workspace/draft-worker-preview/backend.log
 [draft-worker-preview-regression]: ../intake/workspace/draft-worker-preview/browser-regression.log
+[paid-order-preview-browser]: ../intake/workspace/paid-order-preview/browser-paid.log
+[paid-order-preview-database]: ../intake/workspace/paid-order-preview/database.log
+[paid-order-preview-backend]: ../intake/workspace/paid-order-preview-backend/backend.log
+[paid-order-preview-regression]: ../intake/workspace/paid-order-preview/browser-regression.log
 [visual-baseline]: <../../Orfate系统建设技术交接包V1.0.2/F.依据与素材/Orfate_店铺预览_v2.6.html>
 [design-before]: ../intake/workspace/f3/design-variables-before.json
 [visual-before]: ../intake/workspace/f3/visual-2026-11-23T16-31-03.762Z/report.json
