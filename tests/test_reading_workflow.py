@@ -119,10 +119,23 @@ def test_guest_lookup_claim_and_projection(readings, database):
         == "time_unknown"
     )
     body = {"birth": BIRTH}
-    first = readings("/readings", values=body, key="sample")
-    assert first.status_code == 200, first.json()
-    data = first.json()
-    assert readings("/readings", values=body, key="sample").json() == data
+    with psycopg.connect(database, user="postgres", autocommit=True) as connection:
+        count_rows = """
+            SELECT (SELECT count(*) FROM guest_readings),
+                   (SELECT count(*) FROM readings),
+                   (SELECT count(*) FROM reading_requests)
+        """
+        before = connection.execute(count_rows).fetchone()
+        first = readings("/readings", values=body, key="sample")
+        assert first.status_code == 200, first.json()
+        data = first.json()
+        after_first = connection.execute(count_rows).fetchone()
+        assert after_first == tuple(count + 1 for count in before)
+
+        retry = readings("/readings", values=body, key="sample")
+        assert retry.status_code == 200, retry.json()
+        assert retry.json() == data
+        assert connection.execute(count_rows).fetchone() == after_first
     assert set(data["reading"]) == {
         "chart",
         "chart_composition",

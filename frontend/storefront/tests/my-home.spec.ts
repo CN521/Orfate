@@ -65,10 +65,12 @@ test("mobile account home edits profiles, manages addresses and persists prefere
   });
 
   await page.goto("/pages/my-home");
+  await expect(page.locator("body")).toHaveAttribute("data-theme-scope", "context");
   await expect(page.getByRole("heading",{name:"Avery"})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Four pillars"})).toBeVisible();
   await expect(page.getByText("Birth date · ••••–06–12")).toBeVisible();
   const ownCard = page.locator("article").filter({has:page.getByRole("heading",{name:"Avery",exact:true})});
+  await expect(ownCard.getByRole("link",{name:"View reading"})).toHaveAttribute("href", new URL(`/pages/reading?reading=${own.reading_id}`, page.url()).href);
   await expect(ownCard.getByRole("button",{name:"Delete profile"})).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   const results = await new AxeBuilder({page}).analyze();

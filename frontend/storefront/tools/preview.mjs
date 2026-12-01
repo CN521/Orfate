@@ -58,8 +58,8 @@ const story = {title:"Notes on stone",url:"/blogs/journal/notes-on-stone",publis
 const faq = {title:"Frequently asked questions",url:"/pages/faq",object_type:"page",content:""};
 const allPages = {
   "/pages/preview":{title:"Sample page",content:"<p>This page illustrates the general content template.</p>"},
-  "/pages/reading":{title:"Discover my elements",url:"/pages/reading"},
-  "/pages/my-home":{title:"My account",url:"/pages/my-home"},
+  "/pages/reading":{handle:"reading",title:"Discover my elements",url:"/pages/reading"},
+  "/pages/my-home":{handle:"my-home",title:"My account",url:"/pages/my-home"},
   "/pages/account-details":{title:"Account details",url:"/pages/account-details"},
   "/pages/verify":{title:"Verify a piece",url:"/pages/verify"},
   "/pages/wishlist":{title:"Favorites",url:"/pages/wishlist"},
@@ -83,7 +83,7 @@ export const previewTemplates = {
   "/blogs/journal/interview":"article.interview", "/cart":"cart", "/pages/preview":"page", "/pages/about":"page.about",
   "/pages/our-world":"page.our-world", "/pages/how-it-works":"page.how-it-works", "/pages/policy":"page.policy", "/pages/faq":"page.faq",
   "/pages/account-details":"page.account-details",
-  "/pages/my-home":"page.my-home",
+  "/pages/my-home":"page",
   "/pages/verify":"page.verify",
   "/pages/wishlist":"page.wishlist",
   "/pages/checkout":"page.checkout",
@@ -93,7 +93,7 @@ export const previewTemplates = {
   "/pages/my-pieces":"page.my-pieces",
   "/pages/order-lookup":"page.order-lookup",
   "/pages/payment-preview":"page.payment-preview",
-  "/pages/reading":"page.reading",
+  "/pages/reading":"page",
 };
 const typeByTemplate = {index:"index","404":"404"};
 

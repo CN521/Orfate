@@ -154,7 +154,7 @@ npm run package --prefix frontend/storefront
 - Journal 有标准、图集和访谈三种文章模板。可按需定义文章元字段 `orfate.subtitle`（单行文本）、`orfate.elements`（单行文本列表，值为 Wood、Fire、Earth、Metal 或 Water）和 `orfate.related_products`（商品引用列表）。
 - 前端设计以项目目录中的 `Orfate_店铺预览_v2.7.5.html` 为参考。首页沿用轮播、品牌引言、横向作品、测算入口和品牌故事的顺序。商品卡片留出材质、促销和库存信息的位置。解读的构成条可展开五行释义，查验页使用三段卡码输入。
 - 配色支持设备设置、浅色和深色。商品及合集应用服务器返回的五行配色。浏览器保存外观偏好，登录后偏好同步随 D6 接入。
-- Orfate 请求封装见 `frontend/storefront/src/api.ts`。业务调用使用 `/apps/orfate/v1/`，写请求携带幂等键。同一次用户操作重试时复用原键。D2 接入实际顾客登录和签名身份。本地预览通过模拟路由展示，开发店的主题上传、编辑器及实际路由联调仍待验收。[顾客登录](https://shopify.dev/docs/storefronts/themes/sign-in)
+- Orfate 请求封装见 `frontend/storefront/src/api.ts`。业务调用使用 `/apps/orfate/v1/`，写请求携带幂等键。同一次用户操作重试时复用原键。D2 接入实际顾客登录和签名身份。本地预览通过模拟路由展示。`Orfate v2.7.5` 已上传开发店并保留未发布状态。Edge 已核对首页测试商品卡片和测算表单。经临时 ngrok 隧道与真实 Shopify App Proxy，开发店已用自定义 User-Agent 验证访客城市查询、测算提交、结果回读及同键重试。重发返回同一测算编号，隔离库没有重复记录。[开发店验收记录](acceptance/F3-acceptance.md#卷-3--店铺-9) · [顾客登录](https://shopify.dev/docs/storefronts/themes/sign-in)
 
 ## D2 客户身份与资料
 
@@ -191,7 +191,7 @@ $env:ORFATE_CELERY_BROKER_URL = 'redis://127.0.0.1:6379/0'
 $env:ORFATE_LOCAL_READING_KEY = python -c "import base64,secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
 ```
 
-浏览器打开 `http://127.0.0.1:4178/pages/reading`。在预览终端设 `ORFATE_PREVIEW_GUEST=true` 可测试访客，取消或设为 `false` 后重启预览可用 D2 的测试账户认领。在浏览器重新打开访客解读时，填写解读链接和代码。链接只包含解读编号。
+浏览器打开 `http://127.0.0.1:4178/pages/reading`。在预览终端设 `ORFATE_PREVIEW_GUEST=true` 可测试访客，取消或设为 `false` 后重启预览可用 D2 的测试账户认领。在浏览器重新打开访客解读时，填写解读链接和代码。链接只包含解读编号。Shopify 中建立句柄为 `reading` 的页面即可在 Orfate 草稿中预览测算表单。该句柄使用默认模板或显式分配的 `reading` 模板时，均渲染同一测算表单。
 
 - 选择美国、英国、香港或中国可体验本地地点样例。纽约和北京支持常见别名，北京可测试区县选择。出生信息只留在本地服务与测试库。真实地点服务待 D30 选型，邮件发送待 D31。真实店联调需验收 App Proxy 身份、幂等与访客代码请求头，并接入正式密钥。作品推荐和定制分别随对应阶段接入。
 
@@ -224,7 +224,7 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 - 本人档案展示四柱、需求概览和剩余重测次数。亲友档案可修改备注、关系、分组和提醒，且只展示生日月日。备注与原称呼分别保存，修改备注后仍可以原称呼识别重复测算。十个有效档案为上限。
 - 每档案最多五个地址。收件人、详细地址和电话用独立地址密钥类别加密，只有档案所属账户可以读取、修改及设为默认。删除亲友档案后可在三十天内恢复，届满由 Worker 清除出生资料、解读和地址。本人档案保留在账户中。
 - 通知偏好保存邮件和短信选择，事务性通知始终启用。配色、外观和列表视图可在账户中保存。到货和亲友等通知的实际发送随 D31 接入。持有与赠购区保留空状态，数据随 E 阶段接入。
-- 开发店创建 My account 页面并分配 `my-home` 模板，在 Header 的 **Orfate account home** 选择该页面。开发店核实 App Proxy 的签名客户身份后再验收账户页面。
+- 开发店创建句柄为 `my-home` 的 My account 页面。可分配 `my-home` 模板时使用该模板，草稿预览也支持默认页面模板。Header 优先使用 **Orfate account home** 设置，其次自动使用 `my-home` 页面。开发店账号联调服务需开放签名请求的 `/me`、`/profiles` 和 `/preferences` 读取后再接入顾客入口。
 
 ## D7 作品查验
 

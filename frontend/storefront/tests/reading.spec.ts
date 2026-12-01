@@ -83,6 +83,89 @@ test("guest can select a district, calculate by hour and reopen without putting 
   await expect(page.getByRole("heading",{name:"Your reading points to Metal"})).toBeVisible();
 });
 
+test("retry after a lost reading response reuses the original request key and payload", async ({page}) => {
+  const submissions: Array<{key: string | undefined; body: string | null}> = [];
+  await page.route("**/apps/orfate/v1/**", async route => {
+    const request = route.request();
+    const {pathname} = new URL(request.url());
+    if (pathname.endsWith("/places")) {
+      await route.fulfill({json:{places:[
+        {id:"cn-beijing",label:"Beijing",country:"CN",district_available:false},
+      ]}});
+    } else if (pathname.endsWith("/readings") && request.method() === "POST") {
+      submissions.push({key:request.headers()["idempotency-key"],body:request.postData()});
+      if (submissions.length === 1) {
+        await route.abort("connectionreset");
+      } else {
+        await route.fulfill({json:result});
+      }
+    } else {
+      await route.fulfill({status:404,json:{error:{code:"not_found"}}});
+    }
+  });
+
+  await page.goto("/pages/reading");
+  await page.getByRole("button", {name:"Start my reading"}).click();
+  await page.getByRole("button", {name:"Continue",exact:true}).click();
+  await page.getByLabel("Birth date").fill("1990-06-12");
+  await page.getByLabel("Birth time", {exact:true}).selectOption("hour");
+  await page.getByLabel("Hour (0–23)").fill("11");
+  await page.getByLabel("Birth country or region").selectOption("CN");
+  await page.getByLabel("Birth city").selectOption("cn-beijing");
+  const calculate = page.getByRole("button", {name:"Calculate my reading"});
+  await calculate.click();
+  await expect(page.getByText("Your connection was interrupted.", {exact:false})).toBeVisible();
+  await expect(calculate).toBeEnabled();
+  await calculate.click();
+  await expect(page.getByRole("heading", {name:"Your reading points to Metal"})).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`reading=${id}$`));
+
+  expect(submissions).toHaveLength(2);
+  expect(submissions[0]?.key).toBeTruthy();
+  expect(submissions[0]?.body).toBeTruthy();
+  expect(submissions[1]).toEqual(submissions[0]);
+});
+
+test("an account reading reopens after reload without sending a guest code", async ({page}) => {
+  const owned = {reading_id:id, reading:result.reading, profile_id:"profile_test"};
+  const readbacks: Array<string | undefined> = [];
+  const entryUrls: string[] = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (url.pathname === "/assets/orfate.js") entryUrls.push(url.search);
+  });
+  await page.route(url => url.pathname === "/pages/reading" && url.searchParams.has("reading"), async route => {
+    const response = await route.fetch();
+    const html = await response.text();
+    expect(html).toContain('src="/assets/orfate.js"');
+    // Shopify's asset_url versions the entry script, while chunk imports use relative URLs.
+    await route.fulfill({response, body:html.replace('src="/assets/orfate.js"', 'src="/assets/orfate.js?v=shopify-test"')});
+  });
+  await page.route("**/apps/orfate/v1/**", async route => {
+    const request = route.request();
+    const {pathname} = new URL(request.url());
+    if (pathname.endsWith("/reading-relationships")) {
+      await route.fulfill({json:{tags:[]}});
+    } else if (pathname.endsWith(`/readings/${id}`) && request.method() === "GET") {
+      readbacks.push(request.headers()["x-orfate-guest-code"]);
+      await route.fulfill({json:owned});
+    } else {
+      await route.fulfill({status:404,json:{error:{code:"not_found"}}});
+    }
+  });
+
+  const url = `/pages/reading?reading=${id}`;
+  await page.goto(url);
+  await expect(page.getByText("Saved to your account.")).toBeVisible();
+  await expect(page.locator(".reading-code")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", {name:"Your reading points to Metal"})).toBeVisible();
+  await expect(page.getByText("Saved to your account.")).toBeVisible();
+  expect(new URL(page.url()).search).toBe(`?reading=${id}`);
+  expect(entryUrls).toEqual(["?v=shopify-test", "?v=shopify-test"]);
+  expect(readbacks).toEqual([undefined,undefined]);
+});
+
 test("interpretation polls incrementally and replaces partial copy on fallback", async ({page}) => {
   await page.emulateMedia({reducedMotion:"reduce"});
   const requests: Array<[string | null, string | null]> = [];

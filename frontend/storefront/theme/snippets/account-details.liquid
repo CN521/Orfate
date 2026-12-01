@@ -1,0 +1,27 @@
+<section class="container-page section-space" data-account-details data-account-home="{{ pages['my-home'].url | default: '/pages/my-home' | escape }}">
+  <div class="container-text account-details">
+    <h1 class="t-h1">Account details</h1>
+    {% if pages['my-home'] != blank %}<p><a href="{{ pages['my-home'].url }}">Back to my account</a></p>{% endif %}
+    <p data-account-load aria-live="polite">Loading account details…</p>
+    <button type="button" class="btn" data-account-retry hidden>Try again</button>
+    <div data-account-inline>
+      <form class="account-fields" data-account-form hidden>
+        <label for="AccountName">Display name</label>
+        <input id="AccountName" name="display_name" autocomplete="nickname" maxlength="64" required aria-describedby="AccountNameChanges">
+        <p id="AccountNameChanges" data-account-name-changes hidden></p>
+        <label for="AccountHandle">Custom ID</label>
+        <input id="AccountHandle" name="handle" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="3" maxlength="20" pattern="[A-Za-z0-9._]{3,20}" required aria-describedby="AccountHandleHelp AccountHandleChanges">
+        <p id="AccountHandleHelp">Use 3–20 letters, numbers, periods or underscores.</p>
+        <p id="AccountHandleChanges" data-account-handle-changes hidden></p>
+        <button class="btn" type="submit">Save details</button>
+        <p class="account-feedback" data-account-feedback role="status" aria-live="polite"></p>
+      </form>
+      <p data-account-saved role="status"></p>
+    </div>
+  </div>
+  <dialog class="account-dialog" data-account-onboarding aria-labelledby="AccountOnboardingTitle">
+    <h2 class="t-h2" id="AccountOnboardingTitle">Complete your profile</h2>
+    <p>Choose the display name and custom ID you want to use on Orfate.</p>
+    <div data-account-onboarding-fields></div>
+  </dialog>
+</section>
