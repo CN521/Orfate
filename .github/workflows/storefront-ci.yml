@@ -1,0 +1,47 @@
+name: Orfate Storefront CI
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'frontend/storefront/**'
+      - '.github/workflows/storefront-ci.yml'
+  pull_request:
+    paths:
+      - 'frontend/storefront/**'
+      - '.github/workflows/storefront-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  storefront:
+    if: ${{ github.event_name != 'push' || github.ref_name == github.event.repository.default_branch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend/storefront
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/storefront/package-lock.json
+      - run: npm ci
+      - name: Check Liquid theme
+        run: npm run check
+      - name: Run unit tests
+        run: npm test
+      - name: Type-check and build theme assets
+        run: npm run build
+      - name: Run storefront browser tests
+        run: npm run test:browser -- --reporter=dot --workers=2
