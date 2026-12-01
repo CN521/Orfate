@@ -37,11 +37,11 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/storefront/package-lock.json
       - run: npm ci
+      - name: Type-check and build theme assets
+        run: npm run build
       - name: Check Liquid theme
         run: npm run check
       - name: Run unit tests
         run: npm test
-      - name: Type-check and build theme assets
-        run: npm run build
       - name: Run storefront browser tests
         run: npm run test:browser -- --reporter=dot --workers=2
