@@ -4,6 +4,12 @@
   {% render 'account-details' %}
 {% elsif page.handle == 'my-home' and template.suffix == blank %}
   {% render 'my-home' %}
+{% elsif page.handle == 'checkout' and template.suffix == blank %}
+  {% render 'checkout-form', enabled: settings.orfate_checkout_enabled, cart_url: routes.cart_url %}
+{% elsif page.handle == 'order-lookup' and template.suffix == blank %}
+  {% render 'order-lookup-form', enabled: settings.orfate_orders_enabled %}
+{% elsif page.handle == 'orders' and template.suffix == blank %}
+  {% render 'orders-page', enabled: settings.orfate_orders_enabled, aftersales_enabled: settings.orfate_aftersales_enabled, aftersales_url: pages.aftersales.url, account_url: pages['my-home'].url %}
 {% else %}
   <article class="container-page section-space">
     <div class="container-text">

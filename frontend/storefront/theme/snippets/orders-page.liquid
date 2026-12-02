@@ -1,0 +1,13 @@
+<section class="container-page section-space">
+  <div class="container-text checkout-page" {% if enabled %}data-orders{% endif %}{% if aftersales_enabled %} data-aftersales-url="{{ aftersales_url | default: '/pages/aftersales' | escape }}"{% endif %}>
+    <h1 class="t-h1" tabindex="-1" data-orders-heading>Orders</h1>
+    {% if enabled %}
+      <p data-order-status role="status">Loading your orders…</p>
+      <div data-order-content class="home-stack"></div>
+      <noscript><p>Enable JavaScript to view your orders.</p></noscript>
+      <a class="text-link checkout-return" href="{{ account_url | default: '/pages/my-home' | escape }}">Back to my account</a>
+    {% else %}
+      <p>Orders are currently unavailable.</p>
+    {% endif %}
+  </div>
+</section>

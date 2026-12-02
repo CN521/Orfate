@@ -12,9 +12,9 @@
           {% if block.settings.heading == 'Service' and block.settings.menu.links.size == 0 and pages.verify != blank %}
             <a href="{{ pages.verify.url }}">Verify a piece</a>
           {% endif %}
-          {% if block.settings.heading == 'Service' and settings.orfate_orders_enabled %}
+          {% if block.settings.heading == 'Service' and settings.orfate_orders_enabled and pages['order-lookup'] != blank %}
             {% unless block.settings.menu.links.size > 0 %}
-              <a href="{{ pages['order-lookup'].url | default: '/pages/order-lookup' | escape }}">Find an order</a>
+              <a href="{{ pages['order-lookup'].url | escape }}">Find an order</a>
             {% endunless %}
           {% endif %}
         </div>

@@ -93,6 +93,9 @@ export async function request<T>(path: string, options: APIOptions = {}): Promis
   const {method = "GET", body, signal, idempotencyKey, redirectOnLogin = true, guestCode, cartToken} = options;
   const url = proxyUrl(path);
   const headers = new Headers({Accept: "application/json"});
+  if (method === "GET" && typeof document !== "undefined" && document.body?.hasAttribute("data-orfate-ngrok-preview")) {
+    headers.set("ngrok-skip-browser-warning", "1");
+  }
   if (guestCode) headers.set("X-Orfate-Guest-Code", guestCode);
   if (cartToken) headers.set("X-Orfate-Cart-Token", cartToken);
   if (method !== "GET") headers.set("Idempotency-Key", idempotencyKey ?? newRequestKey());

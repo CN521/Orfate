@@ -12,8 +12,8 @@
     <button type="button" class="btn btn-outline" data-tab="notifications" aria-pressed="false">Notifications</button>
     <button type="button" class="btn btn-outline" data-tab="display" aria-pressed="false">Display</button>
     <a class="btn btn-outline" href="{{ details_page }}">Account details</a>
-    {% if settings.orfate_orders_enabled %}
-      <a class="btn btn-outline" href="{{ pages.orders.url | default: '/pages/orders' | escape }}">Orders</a>
+    {% if settings.orfate_orders_enabled and pages.orders != blank %}
+      <a class="btn btn-outline" href="{{ pages.orders.url | escape }}">Orders</a>
     {% endif %}
     {% if settings.orfate_aftersales_enabled %}
       <a class="btn btn-outline" href="{{ pages.aftersales.url | default: '/pages/aftersales' | escape }}">Returns and support</a>

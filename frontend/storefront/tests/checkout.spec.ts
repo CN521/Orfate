@@ -27,6 +27,7 @@ test("single-address checkout requires confirmation and opens the local payment 
   await page.addInitScript(value => localStorage.setItem("orfate.guest-bag.v1",value),token);
   await page.route("**/apps/orfate/v1/cart", route => {
     expect(route.request().headers()["x-orfate-cart-token"]).toBe(token);
+    expect(route.request().headers()["ngrok-skip-browser-warning"]).toBeUndefined();
     return route.fulfill({json:{authenticated:false,count:1,items:[stone],recipients:[],
       totals:[{currency:"USD",amount_minor:8800}]}});
   });
@@ -67,6 +68,18 @@ test("single-address checkout requires confirmation and opens the local payment 
   await expect(page).toHaveURL(/\/pages\/payment-preview\?order=OF-/);
   await expect(page.getByText(orderNo,{exact:true})).toBeVisible();
   await expect(page.getByText(/does not collect payment/)).toBeVisible();
+});
+
+test("ngrok preview sends its API header on shopping bag reads", async ({page}) => {
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => document.body.setAttribute("data-orfate-ngrok-preview", ""), {once:true});
+  });
+  await page.route("**/apps/orfate/v1/cart", route => {
+    expect(route.request().headers()["ngrok-skip-browser-warning"]).toBe("1");
+    return route.fulfill({json:{authenticated:false,count:0,items:[],recipients:[],totals:[]}});
+  });
+  await page.goto("/pages/checkout");
+  await expect(page.getByText("Your shopping bag is empty.", {exact:true})).toBeVisible();
 });
 
 test("queued checkout survives an interrupted status check after reload and verifies the payment host", async ({page}) => {
