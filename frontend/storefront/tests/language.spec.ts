@@ -46,7 +46,7 @@ test("Chinese catalog controls and asynchronous cards keep the same storefront l
   expect(wordmark).toBeTruthy();
   expect(switcher).toBeTruthy();
   expect(wordmark!.x + wordmark!.width).toBeLessThanOrEqual(switcher!.x);
-  await card.getByRole("link",{name:"Stone Study"}).click();
+  await card.getByRole("link",{name:"棕灰天然石手串"}).click();
   await expect(page).toHaveURL(/\/zh-cn\/products\/stone-study$/);
   const photo = page.getByRole("button",{name:"放大第 1 张商品图片"});
   await expect(photo).toBeVisible();

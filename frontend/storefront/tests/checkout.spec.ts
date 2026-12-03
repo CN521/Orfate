@@ -139,7 +139,7 @@ test("queued checkout survives an interrupted status check after reload and veri
   readyUrl = invoice;
   await check.click();
   const payment = page.getByRole("link",{name:"Continue to Shopify payment"});
-  await expect(payment).toHaveAttribute("href",invoice);
+  await expect(payment).toHaveAttribute("href",invoice + "?locale=en");
   await expect(payment).toBeFocused();
   expect(posts).toBe(1);
 });

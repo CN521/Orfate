@@ -172,6 +172,10 @@ Edge 在同一开发店草稿的推荐列表中，从 Current 切换到 Lifetime
 
 2026-12-03 将最新中英文主题同步至开发店草稿 `Orfate v2.7.5`（`160807059646`），在 Shopify 后台将已发布的简体中文分配给 `orfate-dev-bpug5ck1.myshopify.com` 并在 United States 市场生效。开发店前台实测页头语言按钮可在英文与简体中文间切换（Shopify 简体中文路径为 `/zh`，`<html lang="zh-CN">`），首页、`/zh/collections/all`、`/zh/products/ember-study-dev-sample`、`/zh/pages/reading` 主题界面文案均以简体中文渲染，商品详情刷新后保持 `/zh/` 与中文状态，390 px 移动端页头品牌标识与语言切换按钮无重叠，切回英文后页面恢复英文且无主题脚本错误。Shopify 托管登录、支付页及商品／品牌内容译文仍待配置与复核，测算解读正文由服务端内容配置提供。 [双语浏览器回归](../frontend/storefront/tests/language.spec.ts)
 
+2026-12-03 在 Edge 从中文测算页打开 Shopify 托管账户入口，已登录会话显示中文订单页，无痕窗口显示中文登录及电子邮件字段。开发店新建 `#D4` 语言验证草稿，使用 USD 1.00 自定义测试商品，无客户资料或库存关联。结账链接带 `locale=en` 时显示英文付款字段，带 `locale=zh-CN` 时显示中文字段。仅查看付款表单，未发送发票或提交支付，草稿保留。
+
+结账进度页及订单详情将当前前台语言加到已校验的 Shopify 付款链接。定向 Playwright 7 项通过，4 项依赖独立结账环境的用例跳过。构建和 Theme Check 通过。草稿主题上传并回读核对四个 JavaScript 文件。红棕手串详情已显示中文售罄提示，商品名称仍使用英文，商品及品牌正文译文待补。 [付款链接回归](../frontend/storefront/tests/checkout.spec.ts) · [订单详情回归](../frontend/storefront/tests/orders.spec.ts)
+
 ## 本次运行与重现
 
 本地后端在临时 PostgreSQL、Redis 环境运行，共 114 项通过。需求引擎 311 条无差异，产品构成参考 27 项通过。主题构建通过，Theme Check 为 0 错误和 0 警告。前端单元测试 4 项通过，Chrome 浏览器测试 22 项通过。管理端构建通过，报告有打包体积提示。[后端][backend-log] · [原版算法][reference-log] · [店铺构建][build-log] · [Theme Check][theme-check-log] · [单元测试][unit-log] · [浏览器测试][browser-log] · [管理端构建][admin-log]

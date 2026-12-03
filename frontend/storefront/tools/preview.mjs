@@ -45,6 +45,7 @@ function localizePreview(value, language) {
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).map(([key, item]) => {
     if (typeof item !== "string") return [key, localizePreview(item, language)];
+    if (key === "root_url" && item === "/") return [key, chineseRoot];
     if (key === "url" || key === "link" || key.endsWith("_url")) {
       return [key, /^\/(assets|preview)\//.test(item) ? item : inLanguage(item, language)];
     }

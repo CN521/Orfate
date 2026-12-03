@@ -1,4 +1,4 @@
-import {t} from "../language";
+import {storePath, t} from "../language";
 import {request, StorefrontError} from "../api";
 import {listingView, setThemeElement} from "../appearance";
 import {
@@ -27,12 +27,12 @@ function choice(group: HTMLElement, name: string, value: string) {
   group.append(wrapper);
 }
 
-function productCard(item: CatalogItem, details: Card, unmatched: boolean, listingRoot: string, recipient: Context) {
+function productCard(item: CatalogItem, details: Card, unmatched: boolean, recipient: Context) {
   const article = document.createElement("article");
   article.className = "product-card";
   article.dataset.productCode = item.code;
   const link = document.createElement("a");
-  link.href = `${listingRoot}products/${encodeURIComponent(details.handle)}`;
+  link.href = storePath(`/products/${encodeURIComponent(details.handle)}`);
   link.className = "product-card-link";
   attachEntry(link, item.code, unmatched);
   link.addEventListener("click", () => remember(recipient));
@@ -94,6 +94,12 @@ export async function initCollection() {
   const controls = host.querySelector<HTMLElement>("[data-catalog-controls]")!;
   const output = host.querySelector<HTMLElement>("[data-catalog-results]")!;
   const fallback = host.querySelector<HTMLElement>("[data-catalog-native]")!;
+  const storefrontTitles = new Map<string, string>();
+  for (const card of fallback.querySelectorAll<HTMLElement>("[data-product-code]")) {
+    const code = card.dataset.productCode;
+    const title = card.querySelector("h3")?.textContent?.trim();
+    if (code && title) storefrontTitles.set(code, title);
+  }
   const status = host.querySelector<HTMLElement>("[data-catalog-status]")!;
   const chips = host.querySelector<HTMLElement>("[data-catalog-chips]")!;
   const pageNav = host.querySelector<HTMLElement>("[data-catalog-pages]")!;
@@ -103,7 +109,6 @@ export async function initCollection() {
   const form = drawer.querySelector<HTMLFormElement>(".catalog-filters")!;
   drawer.querySelector<HTMLButtonElement>("[data-close]")!.onclick = () => drawer.close();
   const price = form.querySelector<HTMLButtonElement>("[data-price-order]")!;
-  const root = host.dataset.storeRoot ?? "/";
   const orderButtons = [...form.querySelectorAll<HTMLButtonElement>("[data-sort]")];
   const groups = [...form.querySelectorAll<HTMLElement>("[data-facets]")];
   const modeButtons = [...controls.querySelectorAll<HTMLButtonElement>("[data-mode]")];
@@ -191,7 +196,10 @@ export async function initCollection() {
       }
       for (const item of part.items) {
         const detail = cardCache.get(item.code);
-        if (detail) grid.append(productCard(item, detail, part.key === "unmatched", root, recipient));
+        if (detail) {
+          const title = storefrontTitles.get(item.code) ?? detail.title;
+          grid.append(productCard(item, {...detail, title}, part.key === "unmatched", recipient));
+        }
       }
       content.append(grid);
     }

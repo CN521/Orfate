@@ -29,6 +29,18 @@ test("guests find a minimal order summary using a POST without exposing their em
   expect(await new AxeBuilder({page}).analyze().then(result => result.violations)).toEqual([]);
 });
 
+test("Chinese order details hand off to Shopify using the selected language", async ({page}) => {
+  const host = "orfate-fixture.myshopify.com";
+  const pending = {...summary,status:"awaiting_payment",paid_at:null,group_no:"fixture",no_price_slip:false,
+    can_cancel:false,payment_url:`https://${host}/invoices/test?ref=fixture&locale=en`,
+    payment_host:host,payment_due_at:at,status_times:{},items:[],shipments:[],related_orders:[],holding:null};
+  await page.route(`**/apps/orfate/v1/orders/${reference}`, route => route.fulfill({json:pending}));
+  await page.goto(`/zh-cn/pages/orders?order=${reference}`);
+  await expect(page.getByRole("link",{name:"前往 Shopify 付款"})).toHaveAttribute(
+    "href", `https://${host}/invoices/test?ref=fixture&locale=zh-CN`,
+  );
+});
+
 test("the order detail records a holding choice and asks again before accepting a cancellation fee", async ({page}) => {
   const detail = {...summary,group_no:"fixture",no_price_slip:false,can_cancel:true,
     payment_url:null,payment_due_at:null,status_times:{paid:at},

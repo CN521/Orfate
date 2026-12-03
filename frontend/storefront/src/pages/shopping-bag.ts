@@ -1,4 +1,4 @@
-import {t} from "../language";
+import {storePath, t} from "../language";
 import {loginReturnUrl, request, StorefrontError} from "../api";
 import {money, remember} from "./catalog-context";
 import {add, busy, button, link, message, mutations} from "./home-controls";
@@ -46,7 +46,6 @@ function recipientSelect(recipients: Recipient[], current: string | null) {
 
 function showItem(parent: HTMLElement, root: HTMLElement, item: SavedItem, known: Recipient[]) {
   const row = add(parent,"article","","bag-line");
-  const rootUrl = root.dataset.root ?? "/";
   const info = add(row,"div","","bag-line-info");
   if (item.image) {
     const image = add(info,"img");
@@ -59,7 +58,7 @@ function showItem(parent: HTMLElement, root: HTMLElement, item: SavedItem, known
   const caption = add(info,"div");
   const title = add(caption,root.hasAttribute("data-bag-drawer") ? "h4" : "h3",undefined,"bag-line-title");
   if (item.handle) {
-    const anchor = link(title,item.title,`${rootUrl}products/${encodeURIComponent(item.handle)}`);
+    const anchor = link(title,item.title,storePath(`/products/${encodeURIComponent(item.handle)}`));
     anchor.onclick = () => {
       const recipient = known.find(person => person.id === item.profile_id);
       remember(recipient
