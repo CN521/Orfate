@@ -170,7 +170,7 @@ Edge 在同一开发店草稿的推荐列表中，从 Current 切换到 Lifetime
 
 2026-12-03 本地主题验证 English 和简体中文切换。关闭 JavaScript 时也能切换并保留搜索词，目录到商品详情和刷新后保留语言。Chrome 验证中文目录卡片、材质筛选、详情图片和订单查询错误提示。签名本地预览已走通首页、我的账户、订单列表、刷新、切回英文，使用已有的已送达测试订单。320、390、768、1024 和 1280 px 下语言按钮与品牌标识无重叠。
 
-开发店待启用简体中文并验证 Shopify 登录与支付。商品及品牌内容译文由 Shopify 管理，测算解读正文由服务端内容配置提供。 [双语浏览器回归](../frontend/storefront/tests/language.spec.ts)
+2026-12-03 将最新中英文主题同步至开发店草稿 `Orfate v2.7.5`（`160807059646`），在 Shopify 后台将已发布的简体中文分配给 `orfate-dev-bpug5ck1.myshopify.com` 并在 United States 市场生效。开发店前台实测页头语言按钮可在英文与简体中文间切换（Shopify 简体中文路径为 `/zh`，`<html lang="zh-CN">`），首页、`/zh/collections/all`、`/zh/products/ember-study-dev-sample`、`/zh/pages/reading` 主题界面文案均以简体中文渲染，商品详情刷新后保持 `/zh/` 与中文状态，390 px 移动端页头品牌标识与语言切换按钮无重叠，切回英文后页面恢复英文且无主题脚本错误。Shopify 托管登录、支付页及商品／品牌内容译文仍待配置与复核，测算解读正文由服务端内容配置提供。 [双语浏览器回归](../frontend/storefront/tests/language.spec.ts)
 
 ## 本次运行与重现
 
