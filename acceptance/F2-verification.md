@@ -67,6 +67,8 @@
 
 2026-12-03 在 `us-east-1` 签发 ACM 公有不可导出证书 `4c599d61-7114-4e87-b48b-b5862356deac`，覆盖 `api-test.zhonghaohao.win`、`admin-test.zhonghaohao.win`、`intake-test.zhonghaohao.win`。Cloudflare 的三条验证 CNAME 均已公开解析，目标与 ACM 一致，三个域名的验证状态均为成功。下一次部署先核对 D20 专用网段，再配置测试网络和内外 ALB。公网接口的流量记录待 ALB 就绪后设置，管理与录入的流量解析通过专用网络配置。
 
+2026-12-03 AWS `us-east-1` 新建 `orfate-test-network`，CloudFormation 状态为 `CREATE_COMPLETE`。网段 `10.70.0.0/22`，VPC `vpc-00f00df7d970b0f99`。输出已核对，包含两个公有子网、两个私有子网、数据库操作员安全组和 NAT 公网地址。测试网络包含单个 NAT 网关和一个公网 IPv4，已开始计用量。后续按已选 Tailscale 方案接入测试子网路由，确认内网流量来源，再部署底座。
+
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
 |---|---|---|---|---|
 | V6 · 换手机号继承营销短信授权 | **待法务确认**。美国联邦规则对适用的营销触达有书面同意条件，涉及授权覆盖的电话号码。已有号码同意能否用于新号码，需正式评估卷 4 §4.7 的做法。 | 美国电信/隐私法务签署适用场景，账户负责人据此确认新号码授权、凭证留存、退订与重新授权策略。 | Codex · 2026-11-24 | [47 CFR §64.1200](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200) · [卷 4 §4.7][identity] |
