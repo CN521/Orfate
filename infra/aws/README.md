@@ -32,6 +32,12 @@
 2. 由有权限的人员在 `us-east-1` 的 CloudFormation 中用 [staging-network.json](staging-network.json) 创建 `orfate-test-network` 栈，传入获批的 `VpcCidr`。每个可用区各有一个公有和一个私有子网，都关闭了自动分配公网 IP。两个私有子网共用一个 NAT 网关作为测试出站路径。NAT 所在可用区故障时，两边的公网出站均受影响，跨区出站也可能计费。[AWS 公有与私有子网示例](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-example-private-subnets-nat.html)
 3. 栈创建成功后，将 `VpcId`、`PublicSubnets`、`PrivateSubnets` 和 `DbOperatorSecurityGroupId` 四个同名输出填入底座模板，并设 `EnvironmentName=test`。数据库初始化主机使用输出的数据库操作员安全组。内网访问仍需按 D20 完成路由并填写实际的 `PrivateAdminCidr`。
 
+### Tailscale 测试子网路由
+
+1. Windows 测试设备加入项目 tailnet 后，在测试账户用 [路由器模板](tailscale-router.json) 创建 `orfate-test-tailscale`。使用现有测试 VPC 和与 NAT 网关同可用区的第一个私有子网。模板创建一台仅出站 HTTPS 的 `t3.micro` 和仅供该实例使用的 Systems Manager 角色。实例无公网地址和入站规则。
+2. 在 Systems Manager 确认实例在线，经 Session Manager 核对 `tailscaled` 服务。由 tailnet 管理员审核访问策略，仅允许获批测试人员访问测试私有子网的 TCP 443。首次加入在交互会话执行 `sudo tailscale up --hostname=orfate-test-router --accept-dns=false --advertise-routes=10.70.2.0/24,10.70.3.0/24`，打开服务生成的登录链接，并在 Tailscale Machines 确认该设备与两条路由。启动模板中没有认证密钥。
+3. 保留 Tailscale 的默认源地址转换。以 CloudFormation 输出 `RouterPrivateIp` 的单个 `/32` 作为底座的 `PrivateAdminCidr`。部署内网 ALB 和私有解析后，从已加入的 Windows 验证后台和录入的 HTTPS，从未授权客户端验证访问被拒绝。更换路由器时同时更新这个入站来源。[Tailscale AWS 子网路由](https://tailscale.com/docs/install/cloud/aws) · [子网路由源地址转换](https://tailscale.com/docs/features/subnet-routers)
+
 ## 密钥与入口
 
 - 按 D23 配置主密钥保管与数据密钥。应用的主密钥、数据库存储 KMS 和备份接收方公钥用途各异。各 Secrets Manager JSON 对象的键与模板中 `ContainerDefinitions.Secrets` 的名称一致。
@@ -103,7 +109,7 @@
 加密备份下载、空库恢复、附件版本重放和服务启动见 [本地恢复演练](../../acceptance/Recovery-drill.md)。
 
 ```powershell
-cfn-lint --regions us-east-1 us-east-2 us-west-1 us-west-2 --template infra/aws/staging-network.json infra/aws/foundation.json infra/aws/services.json infra/aws/operations.json
+cfn-lint --regions us-east-1 us-east-2 us-west-1 us-west-2 --template infra/aws/staging-network.json infra/aws/tailscale-router.json infra/aws/foundation.json infra/aws/services.json infra/aws/operations.json
 docker build -t orfate-a6:local .
 docker build -f infra/aws/backup.Dockerfile -t orfate-a6-backup:local infra/aws
 ```

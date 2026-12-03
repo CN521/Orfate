@@ -1,0 +1,107 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Orfate test Tailscale subnet router in an existing private subnet",
+  "Parameters": {
+    "VpcId": {"Type": "AWS::EC2::VPC::Id"},
+    "PrivateSubnetId": {"Type": "AWS::EC2::Subnet::Id"},
+    "AmiId": {
+      "Type": "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>",
+      "Default": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+    }
+  },
+  "Resources": {
+    "RouterSecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "VpcId": {"Ref": "VpcId"},
+        "GroupDescription": "Tailscale test router outbound HTTPS only",
+        "SecurityGroupEgress": [
+          {
+            "Description": "HTTPS for SSM, package updates, Tailscale relay and internal ALB",
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "CidrIp": "0.0.0.0/0"
+          }
+        ]
+      }
+    },
+    "RouterRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {"Service": "ec2.amazonaws.com"},
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {"Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"}
+        ]
+      }
+    },
+    "RouterProfile": {
+      "Type": "AWS::IAM::InstanceProfile",
+      "Properties": {"Roles": [{"Ref": "RouterRole"}]}
+    },
+    "Router": {
+      "Type": "AWS::EC2::Instance",
+      "Properties": {
+        "ImageId": {"Ref": "AmiId"},
+        "InstanceType": "t3.micro",
+        "CreditSpecification": {"CPUCredits": "standard"},
+        "IamInstanceProfile": {"Ref": "RouterProfile"},
+        "MetadataOptions": {"HttpTokens": "required", "HttpPutResponseHopLimit": 1},
+        "NetworkInterfaces": [
+          {
+            "DeviceIndex": "0",
+            "AssociatePublicIpAddress": false,
+            "SubnetId": {"Ref": "PrivateSubnetId"},
+            "GroupSet": [{"Ref": "RouterSecurityGroup"}]
+          }
+        ],
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/xvda",
+            "Ebs": {
+              "DeleteOnTermination": true,
+              "Encrypted": true,
+              "VolumeType": "gp3",
+              "VolumeSize": 8
+            }
+          }
+        ],
+        "Tags": [
+          {"Key": "Name", "Value": {"Ref": "AWS::StackName"}},
+          {"Key": "Environment", "Value": "test"}
+        ],
+        "UserData": {
+          "Fn::Base64": {
+            "Fn::Join": [
+              "\n",
+              [
+                "#!/bin/bash",
+                "set -euo pipefail",
+                "curl --fail --silent --show-error --retry 3 https://pkgs.tailscale.com/stable/amazon-linux/2023/tailscale.repo --output /etc/yum.repos.d/tailscale.repo",
+                "dnf install -y tailscale",
+                "printf '%s\\n' 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/99-orfate-tailscale.conf",
+                "sysctl -p /etc/sysctl.d/99-orfate-tailscale.conf",
+                "systemctl enable --now tailscaled",
+                ""
+              ]
+            ]
+          }
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "RouterInstanceId": {"Value": {"Ref": "Router"}},
+    "RouterPrivateIp": {"Value": {"Fn::GetAtt": ["Router", "PrivateIp"]}},
+    "RouterSecurityGroupId": {"Value": {"Ref": "RouterSecurityGroup"}}
+  }
+}
