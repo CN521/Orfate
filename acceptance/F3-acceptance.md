@@ -49,7 +49,7 @@
 | 手册条目 | 谁 / 日期 | 结果与证据 |
 | --- | --- | --- |
 | §4.8 入口、隐私和幂等 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖缺签或非法签名、只使用签名客户身份、限频、幂等、随机错误追踪和签名范围。开发店代理真实标头、请求大小、响应和全量输出字段扫描待补。[入口测试](../tests/test_shopify_ingress.py) · [业务后端日志][backend-log] · [F2 V10 系列](F2-verification.md) |
-| §6.10 Shopify 适配 | Codex / 2026-11-28 | **部分覆盖**。商品和库存同步、重复事件、乱序、越界及熔断已有本地测试。模拟 Shopify 响应验证每小时订单补拉、补拉后收到付款 Webhook、重复对账，以及过期、金额、币种和草稿冲突。开发店已验证 Shopify 草稿、真实付款回传和订单对账，漏收恢复仍待开发店验收。[对账实现](../app/shopify/order_reconciliation.py) · [专项日志][payment-reconciliation-log] |
+| §6.10 Shopify 适配 | Antigravity / 2026-12-03 | **部分覆盖**。商品和库存同步、重复事件、乱序、越界及熔断已有本地测试。开发店（`orfate-dev-bpug5ck1.myshopify.com`）已实测：Shopify 草稿创建、真实付款回传、**漏收付款回调后的 `recover_paid_orders` 补拉与二次重跑幂等**（真实订单 `OF-3EDF349B789948CBADCD130B365684D4` / `Order/8625541513406`，补拉 1 笔、扣减 1 条流水、留存缺项为 0），以及**真实草稿 `DraftOrder/1203266453694` 12 小时到期触发、远端 `draftOrderDelete`、两次查单确认无成交后取消并释放本地预留**。付款与删除并发、真实原路退款与发货回写仍待开发店验收。[对账实现](../app/shopify/order_reconciliation.py) · [专项日志][payment-reconciliation-log] |
 | §8.9 交易与履约 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖单地址、12 小时到期释放库存、取消、签收与售后流转。实际草稿、税额、运费、承运商和真实退款待联调。多地址、贺卡、礼物通知和增值服务属二期。[结账](../tests/test_checkout.py) · [订单](../tests/test_orders.py) · [发货](../tests/test_shipping.py) · [售后](../tests/test_aftersales.py) |
 | §9.6 作品号、卡和持有 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖编号与校验、泛化失败提示、限频、持有唯一、补发、解除与维修。实体卡、报告锁定和生产照片抽验待联调和操作复核。[编号](../tests/test_pieces.py) · [查验](../tests/test_piece_verification.py) · [持有](../tests/test_holdings.py) |
 | §12.8 安全与隐私 | Codex / 2026-11-24 | **部分覆盖**。本地验证最小权限、脱敏日志、数据密钥轮换兼容和拒绝越权。外部入口核对、真实备份密文抽验、删除与法定留存的生产复核待补。[数据库权限](../tests/test_database_migration.py) · [安全与日志](../tests/test_core_mechanisms.py) |
@@ -96,7 +96,7 @@ Codex 于 2026-11-28 使用临时 PostgreSQL、Redis 和合成数据验证同一
 - 经本地录入工具上传实拍样例，拣货、绑卡、发货，再投递运输中和签收事件。重复签收后只有一条有效持有记录。作品可查验，短时照片链接可读。
 - 完成退货审核、收件、检验、入库及模拟退款。核对退款金额、库存回补，确认旧卡和旧照片链接失效，持有已解除。这笔订单的留存审计没有缺项。
 
-漏收付款回调后的订单补拉已通过本地模拟。异步结账覆盖重试、刷新后查回付款状态、付款链接归属、未付取消与到期。测试覆盖删除草稿后查到正式订单时进入人工核对并保留库存。开发店实际测试支付和签名回传已通过。付款与删除并发、退款与漏收恢复仍待验收。[串联测试](../tests/test_aftersales.py) · [订单补拉日志][payment-reconciliation-log] · [异步结账测试](../tests/test_checkout_shopify.py) · [后端回归][async-checkout-regression] · [浏览器回归][async-checkout-browser]
+漏收付款回调后的订单补拉与草稿到期关闭已于 2026-12-03 在隔离临时 PostgreSQL 库直连开发店 `orfate-dev-bpug5ck1.myshopify.com` 实测通过：`recover_paid_orders` 补拉真实已付款订单 `OF-3EDF349B789948CBADCD130B365684D4`（`Order/8625541513406` / `DraftOrder/1202477433022`）1 笔，二次重跑补拉 0 笔，扣减 1 条库存流水且留存审计无缺项；另创建真实草稿 `DraftOrder/1203266453694`（订单 `OF-06EA933FF61743DE87202EB9668DF89D`），触发到期后保持本地预留直到完成远端 `draftOrderDelete` 及两次无成交查单，随后本地转 `cancelled`（`payment_expired`）并释放预留。付款与删除并发及真实原路退款仍待开发店验收。[串联测试](../tests/test_aftersales.py) · [订单补拉日志][payment-reconciliation-log] · [异步结账测试](../tests/test_checkout_shopify.py) · [后端回归][async-checkout-regression] · [浏览器回归][async-checkout-browser]
 
 退款 Worker 已通过原交易校验、超时重试、Shopify 退款后本地提交中断与金额冲突的模拟测试。已付款取消与售后审批通过本地接口测试，覆盖手续费、取消超时、退货库存、旧卡和持有变化。开发店原路退款、远端订单和库存联动待验收。[退款测试](../tests/test_shopify_refunds.py) · [流程专项日志][refund-workflows-targeted] · [完整回归][refund-workflows-regression] · [浏览器回归][refund-workflows-browser]
 
