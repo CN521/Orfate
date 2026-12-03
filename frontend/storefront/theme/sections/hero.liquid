@@ -1,6 +1,8 @@
 {% assign reading_url = section.settings.primary_link | default: pages.reading.url | default: '/pages/reading' %}
 {% assign shop_url = section.settings.secondary_link | default: routes.all_products_collection_url %}
-<section class="hero{% if section.settings.heading != blank %} hero-masthead{% endif %}" aria-label="Featured stories" data-carousel>
+{% assign primary_label = 'storefront.discover_my_elements' | t %}
+{% assign secondary_label = 'storefront.explore_pieces' | t %}
+<section class="hero{% if section.settings.heading != blank %} hero-masthead{% endif %}" aria-label="{{ 'storefront.featured_stories' | t }}" data-carousel>
   {% for block in section.blocks %}
     <div class="hero-slide" data-slide{% unless forloop.first %} hidden{% endunless %}{% if block.settings.background != blank %} style="--hero-background:{{ block.settings.background | escape }}"{% endif %} {{ block.shopify_attributes }}>
       {% if block.settings.image != blank %}
@@ -25,7 +27,7 @@
     </div>
   {% else %}
     <div class="hero-slide">{% if section.settings.heading == blank %}<div class="hero-inner container-page"><div class="hero-copy">
-      <h1 class="t-display">{{ shop.name | escape }}</h1><a class="btn btn-inverse" href="{{ routes.all_products_collection_url }}">Explore pieces</a>
+      <h1 class="t-display">{{ shop.name | escape }}</h1><a class="btn btn-inverse" href="{{ routes.all_products_collection_url }}">{{ 'storefront.explore_pieces' | t }}</a>
     </div></div>{% endif %}</div>
   {% endfor %}
   {% if section.settings.heading != blank %}
@@ -34,21 +36,21 @@
       <h1 class="t-display">{{ section.settings.heading | escape | newline_to_br }}</h1>
       {% if section.settings.text != blank %}<p class="hero-intro">{{ section.settings.text | escape }}</p>{% endif %}
       <div class="hero-actions">
-        <a class="btn btn-inverse" href="{{ reading_url }}">{{ section.settings.primary_label | default: 'Discover my elements' | escape }}</a>
-        <a class="btn btn-on-dark" href="{{ shop_url }}">{{ section.settings.secondary_label | default: 'Explore pieces' | escape }}</a>
+        <a class="btn btn-inverse" href="{{ reading_url }}">{{ section.settings.primary_label | default: primary_label | escape }}</a>
+        <a class="btn btn-on-dark" href="{{ shop_url }}">{{ section.settings.secondary_label | default: secondary_label | escape }}</a>
       </div>
     </div></div>
   {% endif %}
   {% if section.blocks.size > 1 %}
     <div class="hero-controls" data-carousel-controls hidden>
-      <button class="icon-button" type="button" data-slide-prev aria-label="Previous slide">{% render 'icon', name: 'previous' %}</button>
-      <div class="hero-dots" role="group" aria-label="Choose a slide">
+      <button class="icon-button" type="button" data-slide-prev aria-label="{{ 'storefront.previous_slide' | t }}">{% render 'icon', name: 'previous' %}</button>
+      <div class="hero-dots" role="group" aria-label="{{ 'storefront.choose_a_slide' | t }}">
         {% for block in section.blocks %}
-          <button type="button" data-slide-go="{{ forloop.index0 }}" aria-label="Slide {{ forloop.index }}" aria-pressed="{{ forloop.first }}"></button>
+          <button type="button" data-slide-go="{{ forloop.index0 }}" aria-label="{{ 'storefront.slide_number' | t: number: forloop.index }}" aria-pressed="{{ forloop.first }}"></button>
         {% endfor %}
       </div>
-      <button class="carousel-pause" type="button" data-slide-pause>Pause</button>
-      <button class="icon-button" type="button" data-slide-next aria-label="Next slide">{% render 'icon', name: 'next' %}</button>
+      <button class="carousel-pause" type="button" data-slide-pause>{{ 'storefront.pause' | t }}</button>
+      <button class="icon-button" type="button" data-slide-next aria-label="{{ 'storefront.next_slide' | t }}">{% render 'icon', name: 'next' %}</button>
       <span class="sr" data-slide-status aria-live="polite"></span>
     </div>
   {% endif %}

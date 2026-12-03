@@ -4,44 +4,44 @@
   {% if settings.orfate_holdings_enabled %}data-holdings-href="{{ pages['my-pieces'].url | default: '/pages/my-pieces' | escape }}"{% endif %}
   data-reading="{{ reading_page | escape }}" data-account="{{ details_page | escape }}"
   data-catalog-url="{{ routes.all_products_collection_url | escape }}">
-  <h1 class="t-h1">My account</h1>
-  <p data-home-status role="status">Loading your account…</p>
-  <button type="button" class="btn btn-outline" data-home-retry hidden>Try again</button>
-  <nav class="home-tabs" data-home-nav aria-label="Account pages" hidden>
-    <button type="button" class="btn btn-outline" data-tab="profiles" aria-pressed="true">Five-element profiles</button>
-    <button type="button" class="btn btn-outline" data-tab="notifications" aria-pressed="false">Notifications</button>
-    <button type="button" class="btn btn-outline" data-tab="display" aria-pressed="false">Display</button>
-    <a class="btn btn-outline" href="{{ details_page }}">Account details</a>
+  <h1 class="t-h1">{{ 'storefront.my_account' | t }}</h1>
+  <p data-home-status role="status">{{ 'storefront.loading_your_account' | t }}</p>
+  <button type="button" class="btn btn-outline" data-home-retry hidden>{{ 'storefront.try_again' | t }}</button>
+  <nav class="home-tabs" data-home-nav aria-label="{{ 'storefront.account_pages' | t }}" hidden>
+    <button type="button" class="btn btn-outline" data-tab="profiles" aria-pressed="true">{{ 'storefront.five_element_profiles' | t }}</button>
+    <button type="button" class="btn btn-outline" data-tab="notifications" aria-pressed="false">{{ 'storefront.notifications' | t }}</button>
+    <button type="button" class="btn btn-outline" data-tab="display" aria-pressed="false">{{ 'storefront.display' | t }}</button>
+    <a class="btn btn-outline" href="{{ details_page }}">{{ 'storefront.account_details' | t }}</a>
     {% if settings.orfate_orders_enabled and pages.orders != blank %}
-      <a class="btn btn-outline" href="{{ pages.orders.url | escape }}">Orders</a>
+      <a class="btn btn-outline" href="{{ pages.orders.url | escape }}">{{ 'storefront.orders' | t }}</a>
     {% endif %}
     {% if settings.orfate_aftersales_enabled %}
-      <a class="btn btn-outline" href="{{ pages.aftersales.url | default: '/pages/aftersales' | escape }}">Returns and support</a>
+      <a class="btn btn-outline" href="{{ pages.aftersales.url | default: '/pages/aftersales' | escape }}">{{ 'storefront.returns_and_support' | t }}</a>
     {% endif %}
     {% if settings.orfate_holdings_enabled %}
-      <a class="btn btn-outline" href="{{ pages['my-pieces'].url | default: '/pages/my-pieces' | escape }}">My pieces</a>
+      <a class="btn btn-outline" href="{{ pages['my-pieces'].url | default: '/pages/my-pieces' | escape }}">{{ 'storefront.my_pieces' | t }}</a>
     {% endif %}
   </nav>
   <section data-home-panel="profiles" hidden>
     <div class="home-heading">
-      <h2 class="t-h2">Five-element profiles</h2>
+      <h2 class="t-h2">{{ 'storefront.five_element_profiles' | t }}</h2>
       <div class="home-actions">
-        <a class="btn" data-add-profile href="{{ reading_page }}">Add a profile</a>
-        <button type="button" class="btn btn-outline" data-open-groups>Organize</button>
+        <a class="btn" data-add-profile href="{{ reading_page }}">{{ 'storefront.add_a_profile' | t }}</a>
+        <button type="button" class="btn btn-outline" data-open-groups>{{ 'storefront.organize' | t }}</button>
       </div>
     </div>
     <p data-profile-limit class="home-quiet"></p>
     <div data-home-profiles class="home-stack"></div>
     <details class="home-card home-recycle" data-home-recycle hidden>
-      <summary>Recently deleted</summary>
+      <summary>{{ 'storefront.recently_deleted' | t }}</summary>
       <div data-home-trash class="home-stack"></div>
     </details>
   </section>
   <section data-home-panel="notifications" hidden class="home-pane">
-    <h2 class="t-h2">Notifications</h2>
+    <h2 class="t-h2">{{ 'storefront.notifications' | t }}</h2>
     <form data-notification-form class="home-stack">
       {% if settings.orfate_element_email_enabled %}
-        <p>Select the topics you want to receive by marketing email. You can unsubscribe in your account or through the link in each email.</p>
+        <p>{{ 'storefront.select_the_topics_you_want_to_receive_by_marketing_email_you_can_unsubscribe_in_your_account_or_through_the_link_in_each_email' | t }}</p>
       {% endif %}
       {% assign topics = 'Element changes,New pieces for you,Offers and holidays' | split: ',' %}
       {% assign topic_keys = 'element_changes,new_pieces,promotions' | split: ',' %}
@@ -49,88 +49,88 @@
         {% assign key = topic_keys[forloop.index0] %}
         <fieldset class="home-card">
           <legend>{{ topic }}</legend>
-          <label><input type="checkbox" name="{{ key }}.email"> Email</label>
-          <label><input type="checkbox" name="{{ key }}.sms"> Text message</label>
+          <label><input type="checkbox" name="{{ key }}.email"> {{ 'storefront.email' | t }}</label>
+          <label><input type="checkbox" name="{{ key }}.sms"> {{ 'storefront.text_message' | t }}</label>
         </fieldset>
       {% endfor %}
-      <p>Order and account notifications are always on.</p>
-      <div><button type="submit" class="btn">Save notification preferences</button></div>
+      <p>{{ 'storefront.order_and_account_notifications_are_always_on' | t }}</p>
+      <div><button type="submit" class="btn">{{ 'storefront.save_notification_preferences' | t }}</button></div>
     </form>
   </section>
   <section data-home-panel="display" hidden class="home-pane">
-    <h2 class="t-h2">Display</h2>
+    <h2 class="t-h2">{{ 'storefront.display' | t }}</h2>
     <form data-display-form class="home-stack">
-      <label for="HomePalette">Page colors</label>
-      <select id="HomePalette" name="palette"><option value="element">Follow my element</option><option value="original">Original colors</option></select>
-      <label for="HomeAppearance">Appearance</label>
-      <select id="HomeAppearance" name="appearance"><option value="system">Follow device</option><option value="light">Light</option><option value="dark">Dark</option></select>
-      <label for="HomeView">Product listing view</label>
-      <select id="HomeView" name="view"><option value="grid">Grid</option><option value="list">List</option></select>
-      <div><button type="submit" class="btn">Save display preferences</button></div>
+      <label for="HomePalette">{{ 'storefront.page_colors' | t }}</label>
+      <select id="HomePalette" name="palette"><option value="element">{{ 'storefront.follow_my_element' | t }}</option><option value="original">{{ 'storefront.original_colors' | t }}</option></select>
+      <label for="HomeAppearance">{{ 'storefront.appearance' | t }}</label>
+      <select id="HomeAppearance" name="appearance"><option value="system">{{ 'storefront.follow_device' | t }}</option><option value="light">{{ 'storefront.light' | t }}</option><option value="dark">{{ 'storefront.dark' | t }}</option></select>
+      <label for="HomeView">{{ 'storefront.product_listing_view' | t }}</label>
+      <select id="HomeView" name="view"><option value="grid">{{ 'storefront.grid' | t }}</option><option value="list">{{ 'storefront.list' | t }}</option></select>
+      <div><button type="submit" class="btn">{{ 'storefront.save_display_preferences' | t }}</button></div>
     </form>
   </section>
 
   <dialog class="account-dialog home-dialog" data-profile-editor aria-labelledby="ProfileEditTitle">
-    <h2 class="t-h2" id="ProfileEditTitle">Edit profile</h2>
+    <h2 class="t-h2" id="ProfileEditTitle">{{ 'storefront.edit_profile' | t }}</h2>
     <form class="home-stack" data-edit-profile>
-      <label for="HomeRemark">My name for them</label>
+      <label for="HomeRemark">{{ 'storefront.my_name_for_them' | t }}</label>
       <input id="HomeRemark" name="remark" maxlength="64">
-      <label for="HomeRelation">Relationship</label>
+      <label for="HomeRelation">{{ 'storefront.relationship' | t }}</label>
       <input id="HomeRelation" name="relation_tag" maxlength="12">
-      <label for="HomeGroup">Group</label>
+      <label for="HomeGroup">{{ 'storefront.group' | t }}</label>
       <select id="HomeGroup" name="group_id"></select>
       <div class="home-actions">
-        <button type="submit" class="btn">Save profile</button>
-        <button type="button" class="btn btn-outline" data-close-home-dialog>Cancel</button>
+        <button type="submit" class="btn">{{ 'storefront.save_profile' | t }}</button>
+        <button type="button" class="btn btn-outline" data-close-home-dialog>{{ 'storefront.cancel' | t }}</button>
       </div>
       <p data-dialog-status role="status"></p>
     </form>
   </dialog>
   <dialog class="account-dialog home-dialog" data-groups-editor aria-labelledby="GroupsTitle">
     <div class="home-heading">
-      <h2 class="t-h2" id="GroupsTitle">Organize groups</h2>
-      <button type="button" class="icon-button" data-close-home-dialog aria-label="Close groups">{% render 'icon', name: 'close' %}</button>
+      <h2 class="t-h2" id="GroupsTitle">{{ 'storefront.organize_groups' | t }}</h2>
+      <button type="button" class="icon-button" data-close-home-dialog aria-label="{{ 'storefront.close_groups' | t }}">{% render 'icon', name: 'close' %}</button>
     </div>
-    <label><input type="checkbox" data-grouped> Group profiles on this page</label>
+    <label><input type="checkbox" data-grouped> {{ 'storefront.group_profiles_on_this_page' | t }}</label>
     <div class="home-stack" data-group-list></div>
     <form class="home-stack" data-new-group>
-      <label for="NewGroupName">New group name</label>
+      <label for="NewGroupName">{{ 'storefront.new_group_name' | t }}</label>
       <input id="NewGroupName" name="name" maxlength="64" required>
-      <div><button type="submit" class="btn">Add group</button></div>
+      <div><button type="submit" class="btn">{{ 'storefront.add_group' | t }}</button></div>
     </form>
     <p data-dialog-status role="status"></p>
   </dialog>
   <dialog class="account-dialog home-dialog" data-address-editor aria-labelledby="AddressesTitle">
     <div class="home-heading">
-      <h2 class="t-h2" id="AddressesTitle">Shipping addresses</h2>
-      <button type="button" class="icon-button" data-close-home-dialog aria-label="Close addresses">{% render 'icon', name: 'close' %}</button>
+      <h2 class="t-h2" id="AddressesTitle">{{ 'storefront.shipping_addresses' | t }}</h2>
+      <button type="button" class="icon-button" data-close-home-dialog aria-label="{{ 'storefront.close_addresses' | t }}">{% render 'icon', name: 'close' %}</button>
     </div>
     <p data-address-limit class="home-quiet"></p>
     <div class="home-stack" data-address-list></div>
-    <button type="button" class="btn btn-outline" data-add-address hidden>Add an address</button>
+    <button type="button" class="btn btn-outline" data-add-address hidden>{{ 'storefront.add_an_address' | t }}</button>
     <form class="home-stack" data-address-form hidden>
-      <label for="ShippingLabel">Label</label><input id="ShippingLabel" name="label" maxlength="64" required>
-      <label for="ShippingRecipient">Recipient</label><input id="ShippingRecipient" name="recipient" autocomplete="shipping name" maxlength="100" required>
-      <label for="ShippingLine1">Street address</label><input id="ShippingLine1" name="line1" autocomplete="shipping address-line1" maxlength="120" required>
-      <label for="ShippingLine2">Apartment, suite or unit</label><input id="ShippingLine2" name="line2" autocomplete="shipping address-line2" maxlength="120">
-      <label for="ShippingCity">City</label><input id="ShippingCity" name="city" autocomplete="shipping address-level2" maxlength="100" required>
-      <label for="ShippingState">State or province</label><input id="ShippingState" name="state" autocomplete="shipping address-level1" maxlength="100">
-      <label for="ShippingZip">ZIP or postal code</label><input id="ShippingZip" name="postal_code" autocomplete="shipping postal-code" maxlength="20" required>
-      <label for="ShippingCountry">Country code</label><input id="ShippingCountry" name="country" autocomplete="shipping country" autocapitalize="characters" pattern="[A-Za-z]{2}" maxlength="2" placeholder="US" required>
-      <label for="ShippingPhone">Phone</label><input id="ShippingPhone" type="tel" name="phone" autocomplete="shipping tel" maxlength="30">
+      <label for="ShippingLabel">{{ 'storefront.label' | t }}</label><input id="ShippingLabel" name="label" maxlength="64" required>
+      <label for="ShippingRecipient">{{ 'storefront.recipient' | t }}</label><input id="ShippingRecipient" name="recipient" autocomplete="shipping name" maxlength="100" required>
+      <label for="ShippingLine1">{{ 'storefront.street_address' | t }}</label><input id="ShippingLine1" name="line1" autocomplete="shipping address-line1" maxlength="120" required>
+      <label for="ShippingLine2">{{ 'storefront.apartment_suite_or_unit' | t }}</label><input id="ShippingLine2" name="line2" autocomplete="shipping address-line2" maxlength="120">
+      <label for="ShippingCity">{{ 'storefront.city' | t }}</label><input id="ShippingCity" name="city" autocomplete="shipping address-level2" maxlength="100" required>
+      <label for="ShippingState">{{ 'storefront.state_or_province' | t }}</label><input id="ShippingState" name="state" autocomplete="shipping address-level1" maxlength="100">
+      <label for="ShippingZip">{{ 'storefront.zip_or_postal_code' | t }}</label><input id="ShippingZip" name="postal_code" autocomplete="shipping postal-code" maxlength="20" required>
+      <label for="ShippingCountry">{{ 'storefront.country_code' | t }}</label><input id="ShippingCountry" name="country" autocomplete="shipping country" autocapitalize="characters" pattern="[A-Za-z]{2}" maxlength="2" placeholder="US" required>
+      <label for="ShippingPhone">{{ 'storefront.phone' | t }}</label><input id="ShippingPhone" type="tel" name="phone" autocomplete="shipping tel" maxlength="30">
       <div class="home-actions">
-        <button type="submit" class="btn">Save address</button>
-        <button type="button" class="btn btn-outline" data-cancel-address>Cancel</button>
+        <button type="submit" class="btn">{{ 'storefront.save_address' | t }}</button>
+        <button type="button" class="btn btn-outline" data-cancel-address>{{ 'storefront.cancel' | t }}</button>
       </div>
     </form>
     <p data-dialog-status role="status"></p>
   </dialog>
   <dialog class="account-dialog home-dialog" data-home-confirm aria-labelledby="HomeConfirmTitle">
-    <h2 class="t-h2" id="HomeConfirmTitle">Confirm removal</h2>
+    <h2 class="t-h2" id="HomeConfirmTitle">{{ 'storefront.confirm_removal' | t }}</h2>
     <p data-confirm-message></p>
     <form class="home-actions" method="dialog">
-      <button type="submit" value="cancel" class="btn btn-outline">Cancel</button>
-      <button type="submit" value="confirm" class="btn">Remove</button>
+      <button type="submit" value="cancel" class="btn btn-outline">{{ 'storefront.cancel' | t }}</button>
+      <button type="submit" value="confirm" class="btn">{{ 'storefront.remove' | t }}</button>
     </form>
   </dialog>
 </section>

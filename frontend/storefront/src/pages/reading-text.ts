@@ -1,3 +1,4 @@
+import {t} from "../language";
 import { request } from "../api";
 
 type TextChunk = {
@@ -8,7 +9,7 @@ type TextChunk = {
   reset: boolean;
 };
 
-const offlineCopy = "Draft copy · Take time to notice the patterns in your reading and which elements you want to explore further.";
+const offlineCopy = t("Draft copy · Take time to notice the patterns in your reading and which elements you want to explore further.");
 
 function delay(ms: number, signal: AbortSignal) {
   return new Promise<void>(resolve => {

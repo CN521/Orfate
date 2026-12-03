@@ -1,3 +1,4 @@
+import {t} from "../language";
 import {request} from "../api";
 
 export const modes = ["self", "other", "all_attributed", "all_attributeless"] as const;
@@ -21,7 +22,7 @@ export type Listing = {
 };
 
 const key = "orfate.shopping.v1";
-export const label = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+export const label = (value: string) => t(value.charAt(0).toUpperCase() + value.slice(1));
 export const matched = (mode: Mode) => mode === "self" || mode === "other";
 
 export function context(): Context | null {
@@ -55,9 +56,9 @@ export const people = (signal?: AbortSignal) => request<{people: Person[]}>("/li
 
 export function markerLabel(periods: Period[]) {
   const labels = [];
-  if (periods.includes("current")) labels.push("Current");
-  if (periods.includes("lifetime")) labels.push("Lifetime");
-  return labels.length ? `In your reading · ${labels.join(" and ")}` : "";
+  if (periods.includes("current")) labels.push(t("Current"));
+  if (periods.includes("lifetime")) labels.push(t("Lifetime"));
+  return labels.length ? t("In your reading · {0}", labels.join(` ${t("and")} `)) : "";
 }
 
 export function elementLabel(container: HTMLElement, attributes: string[]) {
@@ -80,14 +81,14 @@ export function preparePeople(dialog: HTMLDialogElement, entries: Person[], sele
     const button = document.createElement("button");
     button.type = "button";
     button.className = "btn btn-outline";
-    button.textContent = "No recipient";
+    button.textContent = t("No recipient");
     button.onclick = () => {dialog.close(); clear();};
     list.append(button);
   }
   let previousGroup: string | null = null;
   const grouped = available.some(person => person.group);
   for (const person of available) {
-    const group = person.self || !grouped ? null : person.group || "Ungrouped";
+    const group = person.self || !grouped ? null : person.group || t("Ungrouped");
     if (group && group !== previousGroup) {
       const heading = document.createElement("p");
       heading.className = "people-group-name";
@@ -98,7 +99,7 @@ export function preparePeople(dialog: HTMLDialogElement, entries: Person[], sele
     const button = document.createElement("button");
     button.type = "button";
     button.className = "btn btn-outline";
-    button.textContent = person.self ? `${person.name} (me)` : person.name;
+    button.textContent = person.self ? `${person.name} ${t("(me)")}` : person.name;
     if (person.element && elements.some(element => person.element === element)) {
       button.classList.add("attribute-chip");
       button.dataset.element = person.element;

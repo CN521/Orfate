@@ -16,7 +16,7 @@
       <h1 class="t-h1">{{ page.title | escape }}</h1>
       {% if page.content != blank %}<div class="prose" data-editorial>{{ page.content }}</div>{% endif %}
       {% if template.suffix == 'policy' and section.settings.effective_date != blank %}
-        <p class="effective-date">Effective {{ section.settings.effective_date | escape }}</p>
+        <p class="effective-date">{{ 'storefront.effective' | t }} {{ section.settings.effective_date | escape }}</p>
       {% endif %}
     </div>
   </article>

@@ -1,3 +1,4 @@
+import {storePath, t} from "../language";
 import {request} from "../api";
 import {setDisplayPreferences, setThemeElement} from "../appearance";
 import type {DisplayPreferences} from "../appearance";
@@ -19,7 +20,7 @@ const topics = ["element_changes","new_pieces","promotions"] as const;
 const channels = ["email","sms"] as const;
 type Preferences = DisplayPreferences & {grouped:boolean; notifications:Record<typeof topics[number], Record<typeof channels[number],boolean>>};
 const tierNames: Record<string,string> = {
-  yong:"Main support", xi:"Helpful", xian:"Neutral", ji:"Use sparingly", chou:"Least supportive", uncertain:"Uncertain",
+  yong:t("Main support"), xi:t("Helpful"), xian:t("Neutral"), ji:t("Use sparingly"), chou:t("Least supportive"), uncertain:t("Uncertain"),
 };
 
 function profileUrl(profile: Profile) {return `/profiles/${encodeURIComponent(profile.id)}`;}
@@ -66,8 +67,8 @@ export async function initHome() {
   const notificationForm = node<HTMLFormElement>("[data-notification-form]");
   const groupList = node<HTMLElement>("[data-group-list]");
   const grouped = node<HTMLInputElement>("[data-grouped]");
-  const readingPath = root.dataset.reading || "/pages/reading";
-  const catalogPath = root.dataset.catalogUrl || "/collections/all";
+  const readingPath = root.dataset.reading || storePath("/pages/reading");
+  const catalogPath = root.dataset.catalogUrl || storePath("/collections/all");
   const mutate = mutations();
   const confirm = confirmation(node<HTMLDialogElement>("[data-home-confirm]"));
   const openAddresses = addresses(node<HTMLDialogElement>("[data-address-editor]"), mutate, confirm);
@@ -80,7 +81,7 @@ export async function initHome() {
 
   function renderRecords(card:HTMLElement, self:boolean, id?:string) {
     const section = add(card,"section","","home-records");
-    add(section,"h4",self ? "Pieces I own" : "Pieces bought for them");
+    add(section,"h4",self ? t("Pieces I own") : t("Pieces bought for them"));
     const items = self ? records?.items ?? [] : records?.gifts.filter(item => item.profile_id === id) ?? [];
     if (items.length) {
       const list = add(section,"ul",undefined,"holding-preview");
@@ -89,11 +90,11 @@ export async function initHome() {
         if ("source" in item) holdingPhoto(row,item);
         add(row,"span",item.title);
       }
-    } else add(section,"p",holdingsPath && !records ? "Piece records are temporarily unavailable." : "No pieces to show yet.","home-quiet");
+    } else add(section,"p",holdingsPath && !records ? t("Piece records are temporarily unavailable.") : t("No pieces to show yet."),"home-quiet");
     if (self && records?.items.some(item => item.claim_notice)) {
-      add(section,"p","Someone requested to claim one of your pieces.");
+      add(section,"p",t("Someone requested to claim one of your pieces."));
     }
-    if (holdingsPath) link(section,"View all",holdingsPath + (self ? "" : "?view=gifts"));
+    if (holdingsPath) link(section,t("View all"),holdingsPath + (self ? "" : "?view=gifts"));
   }
 
   function switchTab(tab: string) {
@@ -114,7 +115,7 @@ export async function initHome() {
     const group = editForm.elements.namedItem("group_id") as HTMLSelectElement;
     remark.value = profile.remark ?? "";
     relation.value = profile.relation_tag ?? "";
-    group.replaceChildren(new Option("Ungrouped",""), ...directory.groups.map(item => new Option(item.name,item.id)));
+    group.replaceChildren(new Option(t("Ungrouped"),""), ...directory.groups.map(item => new Option(item.name,item.id)));
     group.value = profile.group_id ?? "";
     editDialog.showModal();
   }
@@ -131,47 +132,47 @@ export async function initHome() {
     if (profile.birthday) {
       const month = profile.birthday.slice(0,2);
       const day = profile.birthday.slice(2);
-      add(card,"p",`Birth date · ••••–${month}–${day}`,"home-quiet");
+      add(card,"p",t("Birth date · ••••–{0}–{1}", month, day),"home-quiet");
     }
     const chart = profile.chart?.pillar_alternatives?.map(values => values.join(" / ")) ?? profile.chart?.pillars;
     if (profile.self && chart?.length) {
-      add(card,"h4","Four pillars");
+      add(card,"h4",t("Four pillars"));
       const pillars = add(card,"ul","","home-pillars");
       for (const pillar of chart) add(pillars,"li",pillar);
     }
     if (profile.self) {
-      elementSummary(card,"Lifetime support",profile.lifetime);
-      elementSummary(card,"Current support",profile.current);
+      elementSummary(card,t("Lifetime support"),profile.lifetime);
+      elementSummary(card,t("Current support"),profile.current);
     }
     if (Object.keys(profile.tiers).length) {
       const tiers = add(card,"ul","","home-tier-list");
-      for (const [element,tier] of Object.entries(profile.tiers)) add(tiers,"li",`${label(element)} · ${tierNames[tier] ?? "Uncertain"}`);
+      for (const [element,tier] of Object.entries(profile.tiers)) add(tiers,"li",`${label(element)} · ${tierNames[tier] ?? t("Uncertain")}`);
     }
-    if (profile.current_until) add(card,"p",`Current through ${localDate(profile.current_until)}`,"home-quiet");
-    add(card,"p",`Recalculations left this month: ${profile.recalc_remaining}`,"home-quiet");
+    if (profile.current_until) add(card,"p",t("Current through {0}", localDate(profile.current_until)),"home-quiet");
+    add(card,"p",t("Recalculations left this month: {0}", profile.recalc_remaining),"home-quiet");
     const actions = add(card,"div","","home-actions");
     if (profile.reading_id) {
-      link(actions,"View reading",questionUrl(readingPath,"reading",profile.reading_id));
-      link(actions,profile.self ? "Pieces for me" : "Shop for them",catalogPath).onclick = () => remember({
+      link(actions,t("View reading"),questionUrl(readingPath,"reading",profile.reading_id));
+      link(actions,profile.self ? t("Pieces for me") : t("Shop for them"),catalogPath).onclick = () => remember({
         mode:profile.self ? "self" : "other", profile:profile.id, period:profile.current_until ? "current" : "lifetime",
       });
-      if (profile.recalc_remaining) link(actions,"Recalculate",questionUrl(readingPath,"profile",profile.id));
+      if (profile.recalc_remaining) link(actions,t("Recalculate"),questionUrl(readingPath,"profile",profile.id));
     }
-    button(actions,"Shipping addresses",() => openAddresses(profile.id));
+    button(actions,t("Shipping addresses"),() => openAddresses(profile.id));
     if (!profile.self) {
-      button(actions,"Edit profile",() => edit(profile));
-      const remove = button(actions,"Delete profile",() => void busy(remove,status,async () => {
-        if (!await confirm(`Move “${profile.name}” to Recently deleted for 30 days?`)) return;
+      button(actions,t("Edit profile"),() => edit(profile));
+      const remove = button(actions,t("Delete profile"),() => void busy(remove,status,async () => {
+        if (!await confirm(t("Move “{0}” to Recently deleted for 30 days?", profile.name))) return;
         await mutate("DELETE",profileUrl(profile));
         await loadDirectory();
         recycle.open = true;
         recycle.querySelector("summary")?.focus();
-        status.textContent = "Profile moved to Recently deleted.";
+        status.textContent = t("Profile moved to Recently deleted.");
       }));
       const reminders = add(card,"fieldset","","home-reminders");
-      add(reminders,"legend","Reminders");
+      add(reminders,"legend",t("Reminders"));
       for (const [key,text] of [
-        ["reminder_birthday","Birthday reminder"],["reminder_change","Element change reminder"],
+        ["reminder_birthday",t("Birthday reminder")],["reminder_change",t("Element change reminder")],
       ] as const) {
         const wrapper = add(reminders,"label");
         const checkbox = add(wrapper,"input");
@@ -182,7 +183,7 @@ export async function initHome() {
           try {
             const updated = await mutate<Profile>("PATCH",profileUrl(profile),{[key]:checkbox.checked});
             profile[key] = updated[key];
-            status.textContent = "Reminder preference saved.";
+            status.textContent = t("Reminder preference saved.");
           } catch (error) {
             checkbox.checked = profile[key];
             throw error;
@@ -204,15 +205,15 @@ export async function initHome() {
     if (own) renderProfile(area,own);
     else {
       const intro = add(area,"section","","home-card");
-      add(intro,"h3","My profile","t-h3");
-      add(intro,"p","Create your reading to see your five-element profile here.");
-      link(intro,"Discover my elements",readingPath,"btn");
+      add(intro,"h3",t("My profile"),"t-h3");
+      add(intro,"p",t("Create your reading to see your five-element profile here."));
+      link(intro,t("Discover my elements"),readingPath,"btn");
       if (holdingsPath) renderRecords(intro,true);
     }
     const dominant = Object.entries(own?.tiers ?? {}).find(([,tier]) => tier === "yong")?.[0];
     setThemeElement(dominant);
-    add(area,"h3","Family and friends","t-h3");
-    if (!peers.length && !groups.length) add(area,"p","Saved profiles for family and friends will appear here.");
+    add(area,"h3",t("Family and friends"),"t-h3");
+    if (!peers.length && !groups.length) add(area,"p",t("Saved profiles for family and friends will appear here."));
     if (preferences.grouped && groups.length) {
       for (const group of groups) {
         const members = peers.filter(profile => profile.group_id === group.id);
@@ -226,7 +227,7 @@ export async function initHome() {
     }
     const ungrouped = preferences.grouped ? peers.filter(profile => !profile.group_id) : peers;
     if (ungrouped.length) {
-      if (preferences.grouped && groups.length) add(area,"h4","Ungrouped");
+      if (preferences.grouped && groups.length) add(area,"h4",t("Ungrouped"));
       const list = add(area,"div","","home-profile-grid");
       for (const profile of ungrouped) renderProfile(list,profile);
     }
@@ -235,14 +236,14 @@ export async function initHome() {
       const row = add(trash,"div","","home-heading");
       const details = add(row,"div");
       add(details,"strong",profile.name);
-      add(details,"p",`Restore by ${localDate(profile.restore_until)}`,"home-quiet");
-      const restore = button(row,"Restore profile",() => void busy(restore,status,async () => {
+      add(details,"p",t("Restore by {0}", localDate(profile.restore_until)),"home-quiet");
+      const restore = button(row,t("Restore profile"),() => void busy(restore,status,async () => {
         await mutate("POST",`/profiles/${profile.id}/restore`);
         await loadDirectory();
         root.querySelector<HTMLElement>(`[data-profile-heading="${CSS.escape(profile.id)}"]`)?.focus();
-        status.textContent = "Profile restored.";
+        status.textContent = t("Profile restored.");
       }));
-      restore.setAttribute("aria-label",`Restore ${profile.name}`);
+      restore.setAttribute("aria-label",t("Restore {0}", profile.name));
     }
   }
 
@@ -257,13 +258,13 @@ export async function initHome() {
     groupList.replaceChildren();
     for (const group of directory.groups) {
       const form = add(groupList,"form","","home-card home-stack");
-      const nameLabel = add(form,"label","Group name");
+      const nameLabel = add(form,"label",t("Group name"));
       const name = add(nameLabel,"input");
       name.name = "name";
       name.required = true;
       name.maxLength = 64;
       name.value = group.name;
-      const positionLabel = add(form,"label","Position in the list");
+      const positionLabel = add(form,"label",t("Position in the list"));
       const position = add(positionLabel,"input");
       position.type = "number";
       position.min = "1";
@@ -272,7 +273,7 @@ export async function initHome() {
       position.required = true;
       position.value = String(group.sort_order + 1);
       const actions = add(form,"div","","home-actions");
-      const save = add(actions,"button","Save group","btn");
+      const save = add(actions,"button",t("Save group"),"btn");
       save.type = "submit";
       const path = `/profiles/groups/${group.id}`;
       form.onsubmit = event => {
@@ -280,14 +281,14 @@ export async function initHome() {
         void busy(save,groupStatus,async () => {
           await mutate("PATCH",path,{name:name.value.trim(),sort_order:Number(position.value) - 1});
           await loadDirectory();
-          groupStatus.textContent = "Group saved.";
+          groupStatus.textContent = t("Group saved.");
         });
       };
-      const remove = button(actions,"Remove group",() => void busy(remove,groupStatus,async () => {
-        if (!await confirm(`Remove “${group.name}”? Its profiles will move to Ungrouped.`)) return;
+      const remove = button(actions,t("Remove group"),() => void busy(remove,groupStatus,async () => {
+        if (!await confirm(t("Remove “{0}”? Its profiles will move to Ungrouped.", group.name))) return;
         await mutate("DELETE",path);
         await loadDirectory();
-        groupStatus.textContent = "Group removed.";
+        groupStatus.textContent = t("Group removed.");
       }));
     }
   }
@@ -306,14 +307,14 @@ export async function initHome() {
       await mutate("POST","/profiles/groups",{name});
       newGroup.reset();
       await loadDirectory();
-      groupStatus.textContent = "Group added.";
+      groupStatus.textContent = t("Group added.");
     });
   };
   grouped.onchange = () => void busy(grouped,groupStatus,async () => {
     try {
       preferences = await mutate<Preferences>("PATCH","/preferences",{grouped:grouped.checked});
       renderDirectory();
-      groupStatus.textContent = "Grouping preference saved.";
+      groupStatus.textContent = t("Grouping preference saved.");
     } catch (error) {
       grouped.checked = preferences.grouped;
       throw error;
@@ -335,7 +336,7 @@ export async function initHome() {
       await loadDirectory();
       editDialog.close();
       root.querySelector<HTMLElement>(`[data-profile-heading="${CSS.escape(profile.id)}"]`)?.focus();
-      status.textContent = "Profile saved.";
+      status.textContent = t("Profile saved.");
     });
   };
 
@@ -357,7 +358,7 @@ export async function initHome() {
       void busy(submit,status,async () => {
         preferences = await mutate<Preferences>("PATCH","/preferences",patch());
         renderPreferences();
-        status.textContent = "Preferences saved.";
+        status.textContent = t("Preferences saved.");
       });
     };
   }
@@ -371,11 +372,11 @@ export async function initHome() {
 
   async function load() {
     retry.hidden = true;
-    status.textContent = "Loading your account…";
+    status.textContent = t("Loading your account…");
     try {
       const me = await request<{complete:boolean}>("/me");
       if (!me.complete) {
-        const target = new URL(root.dataset.account || "/pages/account-details",location.origin);
+        const target = new URL(root.dataset.account || storePath("/pages/account-details"),location.origin);
         if (target.origin !== location.origin) throw new Error("Invalid account details page");
         target.searchParams.set("return_to",location.pathname);
         location.assign(target.href);

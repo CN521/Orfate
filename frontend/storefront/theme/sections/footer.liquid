@@ -3,18 +3,24 @@
     <div class="footer-grid">
       {% for block in section.blocks %}
         <div {{ block.shopify_attributes }}>
-          <h2>{{ block.settings.heading | escape }}</h2>
+          <h2>{% case block.settings.heading %}
+            {% when 'Brand' %}{{ 'storefront.brand' | t }}
+            {% when 'Shop' %}{{ 'storefront.shop' | t }}
+            {% when 'Learn' %}{{ 'storefront.learn' | t }}
+            {% when 'Service' %}{{ 'storefront.service' | t }}
+            {% else %}{{ block.settings.heading | escape }}
+          {% endcase %}</h2>
           {% if block.settings.menu.links.size > 0 %}{% render 'menu-links', links: block.settings.menu.links %}
           {% elsif block.settings.heading == 'Brand' %}<a href="{{ routes.root_url }}">{{ shop.name | escape }}</a>
-          {% elsif block.settings.heading == 'Shop' %}<a href="{{ routes.all_products_collection_url }}">All pieces</a>
-          {% elsif block.settings.heading == 'Learn' and pages['how-it-works'] != blank %}<a href="{{ pages['how-it-works'].url }}">How it works</a>
-          {% elsif block.settings.heading == 'Service' and pages.faq != blank %}<a href="{{ pages.faq.url }}">Frequently asked questions</a>{% endif %}
+          {% elsif block.settings.heading == 'Shop' %}<a href="{{ routes.all_products_collection_url }}">{{ 'storefront.all_pieces' | t }}</a>
+          {% elsif block.settings.heading == 'Learn' and pages['how-it-works'] != blank %}<a href="{{ pages['how-it-works'].url }}">{{ 'storefront.how_it_works' | t }}</a>
+          {% elsif block.settings.heading == 'Service' and pages.faq != blank %}<a href="{{ pages.faq.url }}">{{ 'storefront.frequently_asked_questions' | t }}</a>{% endif %}
           {% if block.settings.heading == 'Service' and block.settings.menu.links.size == 0 and pages.verify != blank %}
-            <a href="{{ pages.verify.url }}">Verify a piece</a>
+            <a href="{{ pages.verify.url }}">{{ 'storefront.verify_a_piece' | t }}</a>
           {% endif %}
           {% if block.settings.heading == 'Service' and settings.orfate_orders_enabled and pages['order-lookup'] != blank %}
             {% unless block.settings.menu.links.size > 0 %}
-              <a href="{{ pages['order-lookup'].url | escape }}">Find an order</a>
+              <a href="{{ pages['order-lookup'].url | escape }}">{{ 'storefront.find_an_order' | t }}</a>
             {% endunless %}
           {% endif %}
         </div>
@@ -22,7 +28,7 @@
     </div>
     <div class="footer-bottom">
       <p>© {{ 'now' | date: '%Y' }} {{ shop.name | escape }}</p>
-      {% if shop.policies != empty %}<nav aria-label="Store policies"><ul>
+      {% if shop.policies != empty %}<nav aria-label="{{ 'storefront.store_policies' | t }}"><ul>
         {% for policy in shop.policies %}{% if policy != blank %}<li><a href="{{ policy.url }}">{{ policy.title | escape }}</a></li>{% endif %}{% endfor %}
       </ul></nav>{% endif %}
     </div>

@@ -1,3 +1,4 @@
+import {pageLocale, t} from "../language";
 import {newRequestKey, request, StorefrontError} from "../api";
 
 export function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, text?: string, className?: string) {
@@ -21,9 +22,9 @@ export function link(parent: HTMLElement, text: string, url: string, className =
   return anchor;
 }
 
-export const message = (error: unknown) => error instanceof StorefrontError ? error.message : "Something went wrong. Try again.";
+export const message = (error: unknown) => error instanceof StorefrontError ? error.message : t("Something went wrong. Try again.");
 export const formValues = (form: HTMLFormElement) => Object.fromEntries(new FormData(form).entries());
-export const localDate = (date: string) => new Intl.DateTimeFormat("en", {dateStyle:"medium"}).format(new Date(date));
+export const localDate = (date: string) => new Intl.DateTimeFormat(pageLocale(), {dateStyle:"medium"}).format(new Date(date));
 
 export type Mutate = <T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown) => Promise<T>;
 export type Confirm = (text: string) => Promise<boolean>;

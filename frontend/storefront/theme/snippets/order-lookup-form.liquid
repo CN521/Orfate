@@ -1,19 +1,19 @@
 <section class="container-page section-space">
   <div class="container-text checkout-page">
-    <h1 class="t-h1">Find an order</h1>
+    <h1 class="t-h1">{{ 'storefront.find_an_order' | t }}</h1>
     {% if enabled %}
       <form class="checkout-form" data-order-lookup method="post">
-        <label for="OrderLookupNumber">Order number</label>
+        <label for="OrderLookupNumber">{{ 'storefront.order_number' | t }}</label>
         <input id="OrderLookupNumber" name="order_no" autocomplete="off" autocapitalize="characters" maxlength="35" pattern="[Oo][Ff]-[A-Fa-f0-9]{32}" required>
-        <label for="OrderLookupEmail">Email used at checkout</label>
+        <label for="OrderLookupEmail">{{ 'storefront.email_used_at_checkout' | t }}</label>
         <input id="OrderLookupEmail" name="email" type="email" autocomplete="email" maxlength="254" required>
-        <div><button class="btn" type="submit">Find order</button></div>
+        <div><button class="btn" type="submit">{{ 'storefront.find_order' | t }}</button></div>
       </form>
       <p data-order-status role="status"></p>
       <div data-order-content class="home-stack"></div>
-      <noscript><p>Enable JavaScript to look up your order.</p></noscript>
+      <noscript><p>{{ 'storefront.enable_javascript_to_look_up_your_order' | t }}</p></noscript>
     {% else %}
-      <p>Order lookup is currently unavailable.</p>
+      <p>{{ 'storefront.order_lookup_is_currently_unavailable' | t }}</p>
     {% endif %}
   </div>
 </section>

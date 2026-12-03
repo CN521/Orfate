@@ -1,3 +1,4 @@
+import {pageLocale, t} from "../language";
 import {request, StorefrontError} from "../api";
 import {setThemeElement} from "../appearance";
 import {mutateBag, openBag, orfateBagEnabled} from "./bag-client";
@@ -11,11 +12,11 @@ type ProductDetails = ProductContext & {
 };
 
 const notices: Record<string, string> = {
-  wood:"Wood represents growth, movement and renewal in the five-element tradition.",
-  fire:"Fire represents warmth, activity and expression in the five-element tradition.",
-  earth:"Earth represents steadiness, nourishment and change in the five-element tradition.",
-  metal:"Metal represents clarity, structure and refinement in the five-element tradition.",
-  water:"Water represents depth, flexibility and stillness in the five-element tradition.",
+  wood:t("Wood represents growth, movement and renewal in the five-element tradition."),
+  fire:t("Fire represents warmth, activity and expression in the five-element tradition."),
+  earth:t("Earth represents steadiness, nourishment and change in the five-element tradition."),
+  metal:t("Metal represents clarity, structure and refinement in the five-element tradition."),
+  water:t("Water represents depth, flexibility and stillness in the five-element tradition."),
 };
 
 export async function initProduct() {
@@ -77,12 +78,12 @@ export async function initProduct() {
     const soldOut = choice.dataset.available !== "true";
     if (add) {
       add.disabled = soldOut || adding || !buyReady;
-      add.textContent = soldOut ? "Sold out" : adding ? "Adding to bag…" : "Add to bag";
+      add.textContent = soldOut ? t("Sold out") : adding ? t("Adding to bag…") : t("Add to bag");
     }
     waitlist.hidden = !soldOut || !detail;
     const registered = !!detail?.waitlisted_variants.includes(choice.value);
     waitlist.disabled = registered;
-    waitlist.textContent = registered ? "On the restock list" : "Notify me when available";
+    waitlist.textContent = registered ? t("On the restock list") : t("Notify me when available");
   }
   form?.addEventListener("change", showVariant);
   showVariant();
@@ -106,14 +107,14 @@ export async function initProduct() {
     const attrs = host!.querySelector<HTMLElement>("[data-piece-attributes]")!;
     elementLabel(attrs, result.attributes);
     if (result.attributeless) {
-      attrs.textContent = "Without an element";
+      attrs.textContent = t("Without an element");
       attrs.hidden = false;
     }
     const marker = host!.querySelector<HTMLElement>("[data-piece-marker]")!;
     marker.textContent = markerLabel(result.recommendation);
     marker.hidden = !marker.textContent;
     const owned = host!.querySelector<HTMLElement>("[data-piece-owned]")!;
-    owned.textContent = result.held ? "In your collection" : result.gifted ? "Previously bought for this person" : "";
+    owned.textContent = result.held ? t("In your collection") : result.gifted ? t("Previously bought for this person") : "";
     owned.hidden = !owned.textContent;
     const offers = host!.querySelector<HTMLElement>("[data-piece-promotions]")!;
     offers.replaceChildren();
@@ -121,7 +122,7 @@ export async function initProduct() {
       const item = document.createElement("li");
       const end = promotion.ends_at ? new Date(promotion.ends_at) : null;
       const expiry = end && Number.isFinite(end.getTime())
-        ? `Through ${new Intl.DateTimeFormat("en", {dateStyle:"medium"}).format(end)}` : "";
+        ? t("Through {0}", new Intl.DateTimeFormat(pageLocale(), {dateStyle:"medium"}).format(end)) : "";
       item.textContent = [promotion.title, promotion.condition, expiry].filter(Boolean).join(" · ");
       offers.append(item);
     }
@@ -130,11 +131,11 @@ export async function initProduct() {
     const element = result.element;
     about.hidden = !element || result.attributeless;
     if (element) {
-      about.querySelector("h2")!.textContent = `About ${label(element)}`;
+      about.querySelector("h2")!.textContent = t("About {0}", label(element));
       about.querySelector("p")!.textContent = notices[element] ?? "";
     }
     save.hidden = false;
-    save.textContent = result.saved ? "Remove from favorites" : "Save to favorites";
+    save.textContent = result.saved ? t("Remove from favorites") : t("Save to favorites");
     save.setAttribute("aria-pressed", String(result.saved));
     showVariant();
   }
@@ -146,7 +147,7 @@ export async function initProduct() {
     const query = personQuery(current);
     if (fromUnmatched) query.set("from_unmatched", "true");
     subjectLabel.textContent = selected?.self || (!selected && !commerce)
-      ? "Shopping for me" : selected ? `Shopping for ${selected.name}` : "Shopping without a recipient";
+      ? t("Shopping for me") : selected ? t("Shopping for {0}", selected.name) : t("Shopping without a recipient");
     detail = null;
     save.hidden = true;
     waitlist.hidden = true;
@@ -203,7 +204,7 @@ export async function initProduct() {
         target.saved = answer.saved;
         showDetail(target);
       }
-    } catch (error) {feedback.textContent = error instanceof StorefrontError ? error.message : "Unable to update favorites.";}
+    } catch (error) {feedback.textContent = error instanceof StorefrontError ? error.message : t("Unable to update favorites.");}
     finally {save.disabled = false;}
   };
   waitlist.onclick = async () => {
@@ -214,8 +215,8 @@ export async function initProduct() {
     try {
       await request(`/products/${encodeURIComponent(code)}/waitlist`, {method:"PUT", body:{variant:choice.value}});
       target.waitlisted_variants.push(choice.value);
-      feedback.textContent = "You’re on the restock list.";
-    } catch (error) {feedback.textContent = error instanceof StorefrontError ? error.message : "Unable to join the restock list.";}
+      feedback.textContent = t("You’re on the restock list.");
+    } catch (error) {feedback.textContent = error instanceof StorefrontError ? error.message : t("Unable to join the restock list.");}
     finally {showVariant();}
   };
   form?.addEventListener("submit", async event => {
@@ -233,10 +234,10 @@ export async function initProduct() {
     showVariant();
     try {
       await mutateBag("POST", {product_code:code,variant_id:choice.value,quantity:1,profile_id:selected?.id ?? null});
-      feedback.textContent = "Added to your bag.";
+      feedback.textContent = t("Added to your bag.");
       openBag(add ?? undefined);
     } catch (error) {
-      feedback.textContent = error instanceof StorefrontError ? error.message : "Unable to add this piece to your bag.";
+      feedback.textContent = error instanceof StorefrontError ? error.message : t("Unable to add this piece to your bag.");
     } finally {
       adding = false;
       showVariant();

@@ -43,7 +43,7 @@
     </div></div>
   {% endif %}
   {% assign related = article.metafields.orfate.related_products.value | default: section.settings.products %}
-  {% if related != blank %}<section class="container-page section-space"><h2 class="t-h2">Related pieces</h2>{% render 'product-row', products: related %}</section>{% endif %}
+  {% if related != blank %}<section class="container-page section-space"><h2 class="t-h2">{{ 'storefront.related_pieces' | t }}</h2>{% render 'product-row', products: related %}</section>{% endif %}
 </article>
 {% schema %}
 {"name":"Article","settings":[

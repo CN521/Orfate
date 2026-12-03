@@ -1,9 +1,9 @@
 <section class="container-page section-space" data-page-search>
-  <div class="container-text"><h1 class="t-h1">Search</h1>{% render 'search-form', input_id: 'ResultsSearch', search_url: routes.search_url, suggest_url: routes.predictive_search_url, terms: search.terms %}</div>
+  <div class="container-text"><h1 class="t-h1">{{ 'storefront.search' | t }}</h1>{% render 'search-form', input_id: 'ResultsSearch', search_url: routes.search_url, suggest_url: routes.predictive_search_url, terms: search.terms %}</div>
   {% if search.performed %}
-    {% if search.results_count == 0 %}<p class="container-text search-note">No results. Try a different search.</p>
+    {% if search.results_count == 0 %}<p class="container-text search-note">{{ 'storefront.no_results_try_a_different_search' | t }}</p>
     {% else %}
-      <p class="container-text search-note">{{ search.results_count }} results for “{{ search.terms | escape }}”</p>
+      <p class="container-text search-note">{{ search.results_count }} {{ 'storefront.results_for' | t }}{{ search.terms | escape }}”</p>
       {% paginate search.results by 24 %}
         <div class="product-grid search-grid">
           {% for item in search.results %}

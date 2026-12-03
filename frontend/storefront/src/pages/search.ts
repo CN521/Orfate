@@ -1,5 +1,6 @@
+import {t} from "../language";
 const known = new WeakSet<HTMLFormElement>();
-const groups = [["products", "Pieces"], ["articles", "Journal"], ["pages", "Pages"]] as const;
+const groups = [["products", t("Pieces")], ["articles", t("Journal")], ["pages", t("Pages")]] as const;
 
 function setup(form: HTMLFormElement, initial?: EventTarget | null) {
   const input = form.querySelector<HTMLInputElement>("input[type=search]");
@@ -26,7 +27,7 @@ function setup(form: HTMLFormElement, initial?: EventTarget | null) {
       endpoint.searchParams.set("resources[type]", "product,article,page");
       endpoint.searchParams.set("resources[limit]", "6");
       const reply = await fetch(endpoint, {signal: active.signal, headers: {Accept: "application/json"}});
-      if (!reply.ok) throw new Error("Search unavailable");
+      if (!reply.ok) throw new Error(t("Search unavailable"));
       const result = (await reply.json()).resources?.results;
       if (active.signal.aborted || (document.activeElement !== input && !form.contains(document.activeElement))) return;
       host.replaceChildren();
@@ -51,9 +52,9 @@ function setup(form: HTMLFormElement, initial?: EventTarget | null) {
         if (list.childElementCount) host.append(labelNode, list);
       }
       host.hidden = count === 0;
-      status.textContent = count === 0 ? "No suggestions. Submit to see search results." : `${count} suggestions available.`;
+      status.textContent = count === 0 ? t("No suggestions. Submit to see search results.") : `${count} suggestions available.`;
     } catch {
-      if (!active.signal.aborted) { host.hidden = true; status.textContent = "Suggestions are unavailable. You can still submit your search."; }
+      if (!active.signal.aborted) { host.hidden = true; status.textContent = t("Suggestions are unavailable. You can still submit your search."); }
     }
   };
 

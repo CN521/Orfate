@@ -142,7 +142,35 @@ Shopify 发货与库存对账已使用模拟响应验证。测试覆盖仓位变
 
 Edge 在开发店创建默认模板的 Orders 页面，并用已登录测试顾客验证草稿主题。列表先显示空状态。补充一件测试库存后，加购、配送报价和草稿订单创建成功，订单列表和详情显示 Awaiting payment 及 USD 56.00，详情可接续 Shopify 付款。使用 Test Payment Gateway 模拟成功付款后，列表和详情均显示 Paid，付款入口清除。签名付款回传返回 200，匹配该订单的回传已由 Worker 处理。持久化库中的订单与顾客关联，可售库存为零。
 
-下次验收从草稿主题的「我的主页」进入「我的订单」，确认入口可见并能打开现有已付款测试订单。
+开发店已创建默认模板的 My Home 页面（`/pages/my-home`）。Edge 访问草稿主题时，资料未完成的测试顾客被引导到 Account details。保存虚构称呼和自定义 ID 后返回主页，点击 Orders 进入列表并打开已有的 USD 56.00 已付款测试订单。资料保存、主页档案与偏好读取、订单列表和详情均返回 200。详情显示 Orfate Test Piece 和 Paid。本地 Playwright 首次填写资料及返回主页用例通过。
+
+在同一持久化联调环境，用已登录的开发店测试顾客提交一次虚构测算。Edge 显示 Metal 结果和 Saved to your account。返回 My Home 后显示一份五行档案，经 View reading 重新打开同一结果。城市查询、测算提交、档案列表和测算回读均返回 200。
+
+从已保存的 Metal 结果点击 See pieces in this reading，Edge 可进入开发店商品列表并打开 Orfate Test Piece，详情显示 USD 48.00 和 Sold out。持久化联调入口的 `/proxy/v1/listing` 返回 404，页面使用 Shopify 普通商品列表。个性化推荐仍待接通推荐接口并准备带五行属性的测试商品。现有目录 Playwright 回归通过，覆盖分区与移动端筛选。
+
+本地联调启动器新增 `-Catalog`，按需开放推荐列表、档案选择、商品卡片和商品详情语境。隔离环境用 Orfate Test Piece 的虚构金属成分验证，本命与当期均进入推荐区，商品卡片和详情读取成功。缺签名返回 403，其他顾客读取该档案的推荐返回 404。结账和付款回传的本地复测通过。
+
+开发店持久化服务已重启加载 `-Catalog`，原有一份测算和一笔已付款测试订单保留。Edge 从 My Home 回读 Metal 测算结果，再点击 See pieces in this reading。推荐商品列表与详情均显示 In your reading · Current and Lifetime，详情显示 Metal、USD 48.00 和 Sold out。档案选择、推荐列表、商品卡片和商品详情语境均返回 200。草稿主题继续用于开发店验收。
+
+Edge 在同一开发店草稿的推荐列表中，从 Current 切换到 Lifetime，再切回 Current。两种周期均显示测试商品。应用 In stock 后，售罄商品从列表消失并显示筛选空状态。清除筛选后商品恢复，仍标记 Sold out。测试期间未变更库存。
+
+使用独立 PostgreSQL、Redis 和签名预览账号，Playwright 从 My Home 打开已保存的 Metal 测算，选择天然石手串样品 Mist Stone Bracelet。回归用例在打开商品前覆盖浏览器的购物模式，验证点击推荐卡仍带入本人档案、详情显示 Shopping for me，且加购请求使用同一档案。报价返回 200，核对页显示商品 USD 108.00、运费 USD 8.00、合计 USD 116.00。确认配送后创建一笔本地待付款订单。用原幂等键重发提交后返回同一订单号，顾客订单列表只有一笔记录。通过 View your orders 打开详情核对 Awaiting payment，再由本地模拟器投递签名付款事件。Worker 处理后，详情显示 Paid 并隐藏付款入口，数据库只有一笔已付款订单和一条已处理的付款回传，样品可售库存由 5 降至 4。复现需要启用本地订单与 Worker，并将 `ORFATE_PREVIEW_PAYMENT_PYTHON` 指向项目 Python。 [已登录的推荐结账回归](../frontend/storefront/tests/preview-recommended-checkout.spec.ts)
+
+推荐卡片带入收件人的修复已同步到开发店未发布的 Orfate v2.7.5，仅上传主题入口脚本和目录模块。Edge 重新加载草稿主题后，从本人推荐列表打开 Orfate Test Piece，详情自动显示 Shopping for me 和 Current and Lifetime 推荐标签，无需手动更改收件人。测试商品仍为售罄。
+
+2026-12-03 将生成的天然石手串样图上传到 Orfate Dev 的 Orfate Test Piece，并将 Shopify 图片地址同步到持久化测试目录。Edge 在未发布的 Orfate v2.7.5 中实际核对本人推荐卡片和商品详情主图，两处均显示同一张手串图。详情仍显示 USD 48.00、Sold out 和当期／本命推荐标记。
+
+本地 Edge 以 390 px 和 320 px 触控视口验证天然石手串详情：主图加载成功，页面无横向溢出。可点开图库、放大并滚动，再恢复适应视口。触控关闭和键盘 Esc 均返回详情，焦点回到原图片按钮。
+
+本地目录补齐 Stone Study（棕灰色）和 Ember Study（红棕色）的天然石手串样图，连同 Mist Stone Bracelet 共三款。Edge 连接隔离 PostgreSQL 的签名预览，核对 Natural Stone 筛选只显示三款且图片正常加载，价格升序为 USD 88.00、96.00、108.00，切换降序后顺序反转。另用虚构 Metal 测算验证当期、本命均推荐 Mist Stone Bracelet，Ember Study 留在其他商品区。样图使用生成素材。
+
+2026-12-03 将棕灰和红棕两款生成样图上传到 Orfate Dev，分别保存为 Stone Study · Dev Sample 和 Ember Study · Dev Sample，并将 Shopify 商品、规格及图片同步到本地持久化测试目录。Edge 在未发布的 Orfate v2.7.5 中选择 All five-element pieces，目视核对三款手串图片。价格升序为 USD 48.00、88.00、96.00。两款新样品的详情均显示对应主图、价格和售罄状态。
+
+### 顾客前台中英文切换
+
+2026-12-03 本地主题验证 English 和简体中文切换。关闭 JavaScript 时也能切换并保留搜索词，目录到商品详情和刷新后保留语言。Chrome 验证中文目录卡片、材质筛选、详情图片和订单查询错误提示。签名本地预览已走通首页、我的账户、订单列表、刷新、切回英文，使用已有的已送达测试订单。320、390、768、1024 和 1280 px 下语言按钮与品牌标识无重叠。
+
+开发店待启用简体中文并验证 Shopify 登录与支付。商品及品牌内容译文由 Shopify 管理，测算解读正文由服务端内容配置提供。 [双语浏览器回归](../frontend/storefront/tests/language.spec.ts)
 
 ## 本次运行与重现
 

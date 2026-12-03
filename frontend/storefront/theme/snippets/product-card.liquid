@@ -17,12 +17,12 @@
       {%- endif -%}
     {%- endfor -%}
   </p>
-  <p class="product-price">{% if card_product.price_varies %}From {% endif %}{{ card_product.price | money }}</p>
+  <p class="product-price">{% if card_product.price_varies %}{{ 'storefront.from' | t }} {% endif %}{{ card_product.price | money }}</p>
   <p class="product-promotion">{% if card_product.compare_at_price > card_product.price %}<s>{{ card_product.compare_at_price | money }}</s>{% endif %}</p>
   <p class="product-stock">
-    {% unless card_product.available %}Sold out{% else %}
+    {% unless card_product.available %}{{ 'storefront.sold_out' | t }}{% else %}
       {% assign unavailable = card_product.variants | where: 'available', false %}
-      {% if unavailable.size > 0 %}Some options are sold out{% endif %}
+      {% if unavailable.size > 0 %}{{ 'storefront.some_options_are_sold_out' | t }}{% endif %}
     {% endunless %}
   </p>
   <p class="piece-marker" data-piece-marker hidden></p>

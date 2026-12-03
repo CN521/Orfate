@@ -1,76 +1,76 @@
 <section class="container-page section-space" data-checkout-page data-bag-url="{{ cart_url | escape }}">
   <div class="container-text checkout-page">
-    <h1 class="t-h1">Checkout</h1>
+    <h1 class="t-h1">{{ 'storefront.checkout' | t }}</h1>
     {% if enabled %}
-      <ol class="checkout-progress" aria-label="Checkout progress">
-        <li data-checkout-progress="contact" aria-current="step">Contact</li>
-        <li data-checkout-progress="delivery">Delivery</li>
-        <li data-checkout-progress="review">Review</li>
+      <ol class="checkout-progress" aria-label="{{ 'storefront.checkout_progress' | t }}">
+        <li data-checkout-progress="contact" aria-current="step">{{ 'storefront.contact' | t }}</li>
+        <li data-checkout-progress="delivery">{{ 'storefront.delivery' | t }}</li>
+        <li data-checkout-progress="review">{{ 'storefront.review' | t }}</li>
       </ol>
-      <div data-checkout-status role="status">Loading your bag…</div>
+      <div data-checkout-status role="status">{{ 'storefront.loading_your_bag' | t }}</div>
       <form class="checkout-form" data-checkout-contact method="post" hidden>
-        <h2 class="t-h2" tabindex="-1">Contact</h2>
-        <label for="CheckoutEmail">Email address</label>
+        <h2 class="t-h2" tabindex="-1">{{ 'storefront.contact' | t }}</h2>
+        <label for="CheckoutEmail">{{ 'storefront.email_address' | t }}</label>
         <input id="CheckoutEmail" name="email" type="email" autocomplete="email" maxlength="254" required>
-        <div><button class="btn" type="submit">Continue to delivery</button></div>
+        <div><button class="btn" type="submit">{{ 'storefront.continue_to_delivery' | t }}</button></div>
       </form>
       <form class="checkout-form" data-checkout-delivery method="post" hidden>
-        <h2 class="t-h2" tabindex="-1">Delivery</h2>
+        <h2 class="t-h2" tabindex="-1">{{ 'storefront.delivery' | t }}</h2>
         <div data-saved-address-control hidden>
-          <label for="CheckoutSavedAddress">Saved address</label>
+          <label for="CheckoutSavedAddress">{{ 'storefront.saved_address' | t }}</label>
           <select id="CheckoutSavedAddress" name="address_id"></select>
           <p data-saved-address-preview hidden></p>
         </div>
         <fieldset class="checkout-form" data-checkout-address-fields>
-          <legend>Shipping address</legend>
-          <label for="CheckoutRecipient">Recipient</label>
+          <legend>{{ 'storefront.shipping_address' | t }}</legend>
+          <label for="CheckoutRecipient">{{ 'storefront.recipient' | t }}</label>
           <input id="CheckoutRecipient" name="recipient" autocomplete="shipping name" maxlength="100" required>
-          <label for="CheckoutLine1">Street address</label>
+          <label for="CheckoutLine1">{{ 'storefront.street_address' | t }}</label>
           <input id="CheckoutLine1" name="line1" autocomplete="shipping address-line1" maxlength="120" required>
-          <label for="CheckoutLine2">Apartment, suite or unit</label>
+          <label for="CheckoutLine2">{{ 'storefront.apartment_suite_or_unit' | t }}</label>
           <input id="CheckoutLine2" name="line2" autocomplete="shipping address-line2" maxlength="120">
-          <label for="CheckoutCity">City</label>
+          <label for="CheckoutCity">{{ 'storefront.city' | t }}</label>
           <input id="CheckoutCity" name="city" autocomplete="shipping address-level2" maxlength="100" required>
-          <label for="CheckoutState">State or province</label>
+          <label for="CheckoutState">{{ 'storefront.state_or_province' | t }}</label>
           <input id="CheckoutState" name="state" autocomplete="shipping address-level1" maxlength="100">
-          <label for="CheckoutZip">ZIP or postal code</label>
+          <label for="CheckoutZip">{{ 'storefront.zip_or_postal_code' | t }}</label>
           <input id="CheckoutZip" name="postal_code" autocomplete="shipping postal-code" maxlength="20" required>
-          <label for="CheckoutCountry">Country code</label>
+          <label for="CheckoutCountry">{{ 'storefront.country_code' | t }}</label>
           <input id="CheckoutCountry" name="country" autocomplete="shipping country" value="US" maxlength="2" pattern="[A-Za-z]{2}" autocapitalize="characters" required>
-          <label for="CheckoutPhone">Phone</label>
+          <label for="CheckoutPhone">{{ 'storefront.phone' | t }}</label>
           <input id="CheckoutPhone" name="phone" type="tel" autocomplete="shipping tel" maxlength="30">
         </fieldset>
         <div class="checkout-actions">
-          <button type="button" class="btn btn-outline" data-checkout-back="contact">Back</button>
-          <button type="submit" class="btn">Review order</button>
+          <button type="button" class="btn btn-outline" data-checkout-back="contact">{{ 'storefront.back' | t }}</button>
+          <button type="submit" class="btn">{{ 'storefront.review_order' | t }}</button>
         </div>
       </form>
       <form class="checkout-form" data-checkout-review method="post" hidden>
-        <h2 class="t-h2" tabindex="-1">Review order</h2>
+        <h2 class="t-h2" tabindex="-1">{{ 'storefront.review_order' | t }}</h2>
         <section class="checkout-review">
-          <h3>Shipping to</h3>
+          <h3>{{ 'storefront.shipping_to' | t }}</h3>
           <p data-checkout-destination></p>
           <p data-checkout-email></p>
         </section>
         <section class="checkout-review">
-          <h3>Pieces</h3>
+          <h3>{{ 'storefront.pieces' | t }}</h3>
           <ul class="checkout-lines" data-checkout-items></ul>
-          <p data-checkout-gift hidden>This package will ship without a price slip.</p>
+          <p data-checkout-gift hidden>{{ 'storefront.this_package_will_ship_without_a_price_slip' | t }}</p>
         </section>
         <dl class="checkout-totals" data-checkout-totals></dl>
         <label class="checkout-confirm">
           <input type="checkbox" required name="recipients_confirmed">
-          I confirm that the recipient and shipping address are correct.
+          {{ 'storefront.i_confirm_that_the_recipient_and_shipping_address_are_correct' | t }}
         </label>
         <div class="checkout-actions">
-          <button type="button" class="btn btn-outline" data-checkout-back="delivery">Back</button>
-          <button type="submit" class="btn">Continue to payment</button>
+          <button type="button" class="btn btn-outline" data-checkout-back="delivery">{{ 'storefront.back' | t }}</button>
+          <button type="submit" class="btn">{{ 'storefront.continue_to_payment' | t }}</button>
         </div>
       </form>
-      <noscript><p>Enable JavaScript to continue to checkout.</p></noscript>
+      <noscript><p>{{ 'storefront.enable_javascript_to_continue_to_checkout' | t }}</p></noscript>
     {% else %}
-      <p>Checkout is currently unavailable.</p>
+      <p>{{ 'storefront.checkout_is_currently_unavailable' | t }}</p>
     {% endif %}
-    <a class="text-link checkout-return" href="{{ cart_url | escape }}">Back to shopping bag</a>
+    <a class="text-link checkout-return" href="{{ cart_url | escape }}">{{ 'storefront.back_to_shopping_bag' | t }}</a>
   </div>
 </section>

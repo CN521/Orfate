@@ -1,3 +1,4 @@
+import {pageLocale, storePath, t} from "../language";
 import { loginReturnUrl, newRequestKey, request, StorefrontError } from "../api";
 import { renderReading, type ReadingResult } from "./reading-result";
 import { pollInterpretation } from "./reading-text";
@@ -21,7 +22,7 @@ function destination(value: string, fallback: string) {
 }
 
 function message(error: unknown) {
-  return error instanceof StorefrontError ? error.message : "Something went wrong. Please try again.";
+  return error instanceof StorefrontError ? error.message : t("Something went wrong. Please try again.");
 }
 
 function selectOptions(select: HTMLSelectElement, first: string, items: Place[]) {
@@ -31,7 +32,7 @@ function selectOptions(select: HTMLSelectElement, first: string, items: Place[])
 function localizedBirthDate(birth: Birth) {
   const iso = [birth.year, birth.month, birth.day]
     .map((part, i) => String(part).padStart(i ? 2 : 4, "0")).join("-");
-  return new Intl.DateTimeFormat("en", {dateStyle:"long", timeZone:"UTC"}).format(new Date(iso));
+  return new Intl.DateTimeFormat(pageLocale(), {dateStyle:"long", timeZone:"UTC"}).format(new Date(iso));
 }
 
 export function initReading() {
@@ -89,8 +90,8 @@ export function initReading() {
     searchRequest?.abort();
     districtRequest?.abort();
     latestPlaces = [];
-    selectOptions(city, "Choose a city", []);
-    selectOptions(district, "Use the city", []);
+    selectOptions(city, t("Choose a city"), []);
+    selectOptions(district, t("Use the city"), []);
     node("district-row").hidden = true;
     if (!country.value) return;
     const controller = new AbortController();
@@ -100,7 +101,7 @@ export function initReading() {
       const response = await request<{places:Place[]}>(`/places?${params}`, {signal:controller.signal});
       if (controller.signal.aborted) return;
       latestPlaces = response.places;
-      selectOptions(city, latestPlaces.length ? "Choose a city" : "No matching cities", latestPlaces);
+      selectOptions(city, latestPlaces.length ? t("Choose a city") : t("No matching cities"), latestPlaces);
     } catch (error) {
       if (!controller.signal.aborted) feedback.textContent = message(error);
     }
@@ -108,7 +109,7 @@ export function initReading() {
 
   async function districts() {
     districtRequest?.abort();
-    selectOptions(district, "Use the city", []);
+    selectOptions(district, t("Use the city"), []);
     node("district-row").hidden = true;
     if (!latestPlaces.find(item => item.id === city.value)?.district_available) return;
     const controller = new AbortController();
@@ -116,7 +117,7 @@ export function initReading() {
     try {
       const {places} = await request<{places:Place[]}>(`/places?${new URLSearchParams({parent:city.value})}`, {signal:controller.signal});
       if (controller.signal.aborted) return;
-      selectOptions(district, "Use the city", places);
+      selectOptions(district, t("Use the city"), places);
       node("district-row").hidden = places.length === 0;
     } catch (error) {
       if (!controller.signal.aborted) feedback.textContent = message(error);
@@ -195,7 +196,7 @@ export function initReading() {
     history.replaceState(null, "", url);
     showPage("result");
     const summary = birth ? localizedBirthDate(birth) : undefined;
-    const textHost = renderReading(resultHost, value, root!.dataset.catalog || "/collections/all",
+    const textHost = renderReading(resultHost, value, root!.dataset.catalog || storePath("/collections/all"),
       id => void enterRecalc(id), code => { showLookup(value.reading_id, code); void claim(code, false); }, summary);
     interpretation = new AbortController();
     void pollInterpretation(textHost, value.reading_id, value.guest_code, interpretation.signal);
@@ -205,7 +206,7 @@ export function initReading() {
     target.textContent = message(error);
     if (error instanceof StorefrontError && error.code === "profile_incomplete") {
       const link = document.createElement("a");
-      link.href = "/pages/account-details";
+      link.href = storePath("/pages/account-details");
       link.textContent = " Complete your profile.";
       target.append(link);
     }
@@ -214,7 +215,7 @@ export function initReading() {
   async function enterRecalc(id: string) {
     if (!safeId.test(id) || busy) return;
     showLookup();
-    lookupFeedback.textContent = "Loading saved birth details…";
+    lookupFeedback.textContent = t("Loading saved birth details…");
     try {
       const {birth, recalc_remaining} = await request<{birth:Birth; recalc_remaining:number}>(`/profiles/${id}/recalc`);
       recalcId = id;
@@ -232,7 +233,7 @@ export function initReading() {
         .sort((a,b) => b.id.length - a.id.length)[0]?.id ?? "";
       await districts();
       district.value = district.options.namedItem(birth.place_id)?.value ?? (city.value === birth.place_id ? "" : birth.place_id);
-      progress.textContent = `Recalculate · ${recalcRemaining(recalc_remaining)}`;
+      progress.textContent = t("Recalculate · {0}", recalcRemaining(recalc_remaining));
       step(true);
     } catch (error) {
       errorText(error, lookupFeedback);
@@ -251,7 +252,7 @@ export function initReading() {
   }
 
   async function claim(code: string, confirmed: boolean) {
-    if (!code) { lookupFeedback.textContent = "Enter a guest reading code to continue."; return; }
+    if (!code) { lookupFeedback.textContent = t("Enter a guest reading code to continue."); return; }
     const body = {guest_code:code, confirm_replace:confirmed};
     const fingerprint = JSON.stringify(body);
     if (lookupKey?.fingerprint !== fingerprint) lookupKey = {fingerprint, key:newRequestKey()};
@@ -260,11 +261,11 @@ export function initReading() {
       lookupKey = undefined;
     } catch (error) {
       if (error instanceof StorefrontError && error.code === "profile_replace_confirmation_required") {
-        choose("Replace your saved reading?", "Replacing it uses one of this month’s recalculations.", [
-          {label:"Replace reading", action:() => void claim(code, true)},
+        choose(t("Replace your saved reading?"), t("Replacing it uses one of this month’s recalculations."), [
+          {label:t("Replace reading"), action:() => void claim(code, true)},
         ]);
       } else if (error instanceof StorefrontError && error.code === "login_required" && claimLogin) {
-        lookupFeedback.textContent = "Keep your guest code, then ";
+        lookupFeedback.textContent = t("Keep your guest code, then") + " ";
         const link = document.createElement("a");
         link.href = claimLogin;
         link.textContent = "sign in to claim this reading";
@@ -283,7 +284,7 @@ export function initReading() {
   }
 
   async function openReading(id: string, code: string) {
-    if (!id) { lookupFeedback.textContent = "Enter a saved reading link or its ID."; return; }
+    if (!id) { lookupFeedback.textContent = t("Enter a saved reading link or its ID."); return; }
     try {
       const value = await request<ReadingResult>(`/readings/${id}`, {guestCode:code || undefined, redirectOnLogin:false});
       showResult(code && value.guest_expires_at ? {...value, guest_code:code} : value);
@@ -302,7 +303,7 @@ export function initReading() {
     busy = true;
     syncTime();
     form.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select").forEach(field => { field.disabled = true; });
-    feedback.textContent = "Calculating your reading…";
+    feedback.textContent = t("Calculating your reading…");
     try {
       showResult(await request<ReadingResult>(path, {method:"POST", body, idempotencyKey:lastSubmission.key}),
         payload.duplicate_action === "view" ? undefined : payload.birth);
@@ -315,12 +316,12 @@ export function initReading() {
         const options: Choice[] = ids.flatMap((id, index) => {
           const suffix = ids.length > 1 ? ` ${index + 1}` : "";
           return [
-            {label:`View existing profile${suffix}`, action:() => void save({...payload, duplicate_action:"view", profile_id:id})},
-            {label:`Update existing profile${suffix}`, action:() => void save({...payload, duplicate_action:"update", profile_id:id})},
+            {label:t("View existing profile{0}", suffix), action:() => void save({...payload, duplicate_action:"view", profile_id:id})},
+            {label:t("Update existing profile{0}", suffix), action:() => void save({...payload, duplicate_action:"update", profile_id:id})},
           ];
         });
-        if (error.details.can_create === true) options.push({label:"Create a separate profile", action:() => void save({...payload, duplicate_action:"create"})});
-        choose("A matching profile exists", "Choose what to do with this reading.", options);
+        if (error.details.can_create === true) options.push({label:t("Create a separate profile"), action:() => void save({...payload, duplicate_action:"create"})});
+        choose(t("A matching profile exists"), t("Choose what to do with this reading."), options);
       } else {
         errorText(error, feedback);
       }
@@ -358,8 +359,8 @@ export function initReading() {
     }
     if (recalcId && originalBirth) {
       const date = localizedBirthDate(originalBirth);
-      choose("Recalculate this reading?", `Saved birth date: ${date}. ${recalcRemaining(recalcLeft)}.`, [
-        {label:"Confirm recalculation", action:() => void save(payload)},
+      choose(t("Recalculate this reading?"), t("Saved birth date: {0}. {1}.", date, recalcRemaining(recalcLeft)), [
+        {label:t("Confirm recalculation"), action:() => void save(payload)},
       ]);
     } else {
       void save(payload);

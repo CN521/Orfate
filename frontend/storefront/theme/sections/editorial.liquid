@@ -42,16 +42,16 @@
             <h2 class="t-h2" id="ShelfTitle-{{ section.id }}-{{ block.id }}">{{ block.settings.heading | escape }}</h2>
             <div class="piece-shelf-actions">
               {% if shelf_products.size > 2 %}
-                <button class="icon-button" type="button" data-shelf-scroll="-1" aria-label="Previous pieces" hidden>←</button>
-                <button class="icon-button" type="button" data-shelf-scroll="1" aria-label="Next pieces" hidden>→</button>
+                <button class="icon-button" type="button" data-shelf-scroll="-1" aria-label="{{ 'storefront.previous_pieces' | t }}" hidden>←</button>
+                <button class="icon-button" type="button" data-shelf-scroll="1" aria-label="{{ 'storefront.next_pieces' | t }}" hidden>→</button>
               {% endif %}
-              <a class="text-link" href="{{ browse_url }}">View all pieces</a>
+              <a class="text-link" href="{{ browse_url }}">{{ 'storefront.view_all_pieces' | t }}</a>
             </div>
           </div>
           {% if shelf_products != blank %}
             <div class="piece-shelf-track" data-shelf-track role="region" aria-labelledby="ShelfTitle-{{ section.id }}-{{ block.id }}" tabindex="0">
               {% for item in shelf_products limit: 10 %}{% render 'product-card', card_product: item %}{% endfor %}
-              <a class="piece-shelf-all" href="{{ browse_url }}">View all pieces <span aria-hidden="true">→</span></a>
+              <a class="piece-shelf-all" href="{{ browse_url }}">{{ 'storefront.view_all_pieces' | t }} <span aria-hidden="true">→</span></a>
             </div>
           {% endif %}
         </div>

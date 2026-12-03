@@ -1,9 +1,10 @@
+import {t} from "../language";
 let viewer: HTMLDialogElement | undefined;
 
 function createViewer() {
   const dialog = document.createElement("dialog");
   dialog.className = "photo-viewer";
-  dialog.setAttribute("aria-label", "Photo viewer");
+  dialog.setAttribute("aria-label", t("Photo viewer"));
 
   const controls = document.createElement("div");
   controls.className = "photo-viewer-controls";
@@ -15,15 +16,15 @@ function createViewer() {
     controls.append(element);
     return element;
   };
-  const zoom = button("Zoom in");
+  const zoom = button(t("Zoom in"));
   zoom.setAttribute("aria-pressed", "false");
-  const close = button("Close photo");
+  const close = button(t("Close photo"));
   close.autofocus = true;
   const stage = document.createElement("div");
   stage.className = "photo-viewer-stage";
   stage.tabIndex = 0;
   stage.setAttribute("role", "region");
-  stage.setAttribute("aria-label", "View and scroll photo");
+  stage.setAttribute("aria-label", t("View and scroll photo"));
   const image = document.createElement("img");
   image.referrerPolicy = "no-referrer";
   stage.append(image);
@@ -33,7 +34,7 @@ function createViewer() {
   function resize(zoomed: boolean) {
     if (!image.naturalWidth) return;
     zoom.setAttribute("aria-pressed", String(zoomed));
-    zoom.textContent = zoomed ? "Fit photo" : "Zoom in";
+    zoom.textContent = zoomed ? t("Fit photo") : t("Zoom in");
     const fit = Math.min(stage.clientWidth, stage.clientHeight * image.naturalWidth / image.naturalHeight);
     image.style.width = `${Math.floor(fit * (zoomed ? 2 : 1))}px`;
     if (!zoomed) stage.scrollTo(0,0);
@@ -61,7 +62,7 @@ export function openPhoto(source: HTMLImageElement) {
   if (!url) return;
   const dialog = viewer ??= createViewer();
   const image = dialog.querySelector("img")!;
-  image.alt = source.alt || "Enlarged photo";
+  image.alt = source.alt || t("Enlarged photo");
   image.src = url;
   dialog.showModal();
 }

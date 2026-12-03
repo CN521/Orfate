@@ -151,6 +151,7 @@ npm run package --prefix frontend/storefront
 
 - 本地预览监听 `127.0.0.1:4178`，使用真实主题模板和本地示例内容。浏览器测试使用 Chrome。主题包生成于 `frontend/storefront/dist/orfate-theme.zip`，示例内容和预览图留在本机。
 - 主题编辑器可配置公告、导航、页脚、首页轮播及品牌内容。为对应网页分配 `about`、`our-world`、`how-it-works`、`faq` 或 `policy` 模板。正式照片、菜单及政策内容在 Shopify 后台配置。搜索使用 Shopify 的预测搜索和常规搜索。[JSON 模板](https://shopify.dev/docs/storefronts/themes/architecture/templates/json-templates) · [预测搜索](https://shopify.dev/docs/api/ajax/reference/predictive-search)
+- 顾客可在页头切换 English／简体中文。本地预览使用 `/zh-cn/` 路径，主题使用 Shopify 的语言选择表单，并按当前语言生成站内链接。部署草稿后，在 Shopify 为测试市场启用简体中文，维护商品、菜单、品牌文案及政策的译文，并核对 Shopify 托管的登录和支付页面。测算解读正文由服务端内容配置提供。 [Shopify 语言选择](https://shopify.dev/docs/storefronts/themes/markets/multiple-currencies-languages) · [主题与结账译文](https://shopify.dev/docs/storefronts/themes/architecture/locales/storefront-locale-files)
 - Journal 有标准、图集和访谈三种文章模板。可按需定义文章元字段 `orfate.subtitle`（单行文本）、`orfate.elements`（单行文本列表，值为 Wood、Fire、Earth、Metal 或 Water）和 `orfate.related_products`（商品引用列表）。
 - 前端设计以项目目录中的 `Orfate_店铺预览_v2.7.5.html` 为参考。首页沿用轮播、品牌引言、横向作品、测算入口和品牌故事的顺序。商品卡片留出材质、促销和库存信息的位置。解读的构成条可展开五行释义，查验页使用三段卡码输入。
 - 配色支持设备设置、浅色和深色。商品及合集应用服务器返回的五行配色。浏览器保存外观偏好，登录后偏好同步随 D6 接入。

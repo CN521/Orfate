@@ -49,6 +49,17 @@ def seed(dsn):
                     ),
                 ),
             )
+            if image := item.get("image"):
+                db.execute(
+                    """
+                    INSERT INTO shopify_mirror_images(shopify_id,payload,fetched_at)
+                    VALUES (%s,%s,now()) ON CONFLICT (shopify_id) DO NOTHING
+                    """,
+                    (
+                        f"gid://shopify/MediaImage/{base}",
+                        Jsonb({"product_id": gid, "source_url": f"/preview/{image}"}),
+                    ),
+                )
             row = db.execute(
                 """
                 INSERT INTO products(product_code,shopify_product_id,category_id,attributeless,published)

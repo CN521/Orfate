@@ -1,3 +1,4 @@
+import {t} from "../language";
 import {request, StorefrontError} from "../api";
 import {openPhoto} from "./photo-viewer";
 import {formatCard, normalizeCard, normalizedPiece, validCard} from "./verify-code";
@@ -70,7 +71,7 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
     const button = document.createElement("button");
     button.type = "button";
     button.className = "product-photo-open";
-    button.setAttribute("aria-label", `Enlarge ${alt.toLowerCase()}`);
+    button.setAttribute("aria-label", t("Enlarge {0}", alt.toLowerCase()));
     button.onclick = () => openPhoto(image);
     button.append(image);
     figure.prepend(button);
@@ -79,10 +80,10 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
 
   function show(response: Result) {
     title.textContent = response.title;
-    ownership.textContent = response.status === "already_held" ? "This piece has a registered owner." : "This piece is eligible to claim.";
-    if (claim) claim.textContent = response.status === "already_held" ? "Request to claim" : "Claim this piece";
-    showImage(images[0]!,response.product_image,`Product photo of ${response.title}`,false);
-    showImage(images[1]!,response.piece_photo,`Photograph of this individual ${response.title}`,true);
+    ownership.textContent = response.status === "already_held" ? t("This piece has a registered owner.") : t("This piece is eligible to claim.");
+    if (claim) claim.textContent = response.status === "already_held" ? t("Request to claim") : t("Claim this piece");
+    showImage(images[0]!,response.product_image,t("Product photo of {0}", response.title),false);
+    showImage(images[1]!,response.piece_photo,t("Photograph of this individual {0}", response.title),true);
     result.hidden = false;
     title.focus();
   }
@@ -114,7 +115,7 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
       const start = code.length === 12 ? 0 : index;
       if (code.length > (segments.length - start) * 4) {
         segment.value = "";
-        status.textContent = "Check the 12-character code on the card.";
+        status.textContent = t("Check the 12-character code on the card.");
         return;
       }
       segments[fillSegments(code, start)]?.focus();
@@ -147,8 +148,8 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
 
   if (qrCode) {
     if (validCard(qrCode)) fillSegments(qrCode);
-    if (validCard(codeValue())) status.textContent = "Card code added. Enter the number engraved on the piece.";
-    else status.textContent = "Check the card code or scan the QR code again.";
+    if (validCard(codeValue())) status.textContent = t("Card code added. Enter the number engraved on the piece.");
+    else status.textContent = t("Check the card code or scan the QR code again.");
   }
 
   form.addEventListener("submit",async event => {
@@ -158,7 +159,7 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
     const number = normalizedPiece(piece.value);
     if (!piecePattern.test(number)) {
       piece.setAttribute("aria-invalid","true");
-      status.textContent = "Check the number engraved on the piece.";
+      status.textContent = t("Check the number engraved on the piece.");
       piece.focus();
       return;
     }
@@ -166,7 +167,7 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
     if (!validCard(code)) {
       const firstInvalid = segments.find(segment => segment.value.length !== 4) ?? segments[0]!;
       firstInvalid.setAttribute("aria-invalid","true");
-      status.textContent = "Check the 12-character code on the card.";
+      status.textContent = t("Check the 12-character code on the card.");
       firstInvalid.focus();
       return;
     }
@@ -175,7 +176,7 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
     active = controller;
     checking = true;
     submit.disabled = true;
-    status.textContent = "Checking the piece…";
+    status.textContent = t("Checking the piece…");
     const submitted = {piece_no:number,random_code:code};
     try {
       const verified = await request<Result>("/verify", {
@@ -183,13 +184,13 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
         signal:controller.signal,redirectOnLogin:false,
       });
       if (controller.signal.aborted) return;
-      status.textContent = "Piece verified.";
+      status.textContent = t("Piece verified.");
       if (claim) verifiedCodes = submitted;
       fillSegments("");
       show(verified);
     } catch (error) {
       if (!controller.signal.aborted) {
-        status.textContent = error instanceof StorefrontError ? error.message : "Verification is temporarily unavailable.";
+        status.textContent = error instanceof StorefrontError ? error.message : t("Verification is temporarily unavailable.");
       }
     } finally {
       if (active === controller) {
@@ -206,13 +207,13 @@ export function initVerification(root: HTMLElement, qrCode: string | undefined) 
       await request("/holdings/claim",{method:"POST",body:current});
       if (verifiedCodes !== current) return;
       verifiedCodes = undefined;
-      ownership.textContent = "This piece is in My pieces.";
+      ownership.textContent = t("This piece is in My pieces.");
       claim.hidden = true;
       if (holdings) holdings.hidden = false;
-      status.textContent = "Piece claimed.";
+      status.textContent = t("Piece claimed.");
       holdings?.focus();
     } catch (error) {
-      if (verifiedCodes === current) status.textContent = error instanceof StorefrontError ? error.message : "Claiming is temporarily unavailable.";
+      if (verifiedCodes === current) status.textContent = error instanceof StorefrontError ? error.message : t("Claiming is temporarily unavailable.");
     } finally {claim.disabled = false;}
   };
   submit.disabled = false;

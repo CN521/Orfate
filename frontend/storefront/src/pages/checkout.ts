@@ -1,3 +1,4 @@
+import {pageLocale, storePath, t} from "../language";
 import {newRequestKey, request, StorefrontError} from "../api";
 import {bagToken, readBag} from "./bag-client";
 import type {Bag} from "./bag-client";
@@ -21,7 +22,7 @@ type Quote = {
   quote_id:string;expires_at:string;address:Address;totals:Totals;no_price_slip:boolean;
   items:{id:string;title:string;variant_title:string | null;quantity:number;price_minor:number;recipient:string | null;is_gift:boolean}[];
 };
-const titles = ["Subtotal","Shipping","Discount","Tax","Total"];
+const titles = [t("Subtotal"),t("Shipping"),t("Discount"),t("Tax"),t("Total")];
 const amounts = ["subtotal_minor","shipping_minor","discount_minor","tax_minor","total_minor"] as const;
 const fields = ["recipient","line1","line2","city","state","postal_code","country","phone"] as const;
 type Phase = "contact" | "delivery" | "review";
@@ -58,7 +59,7 @@ function previewPayment(root: HTMLElement) {
   if (!status) return;
   const order = new URL(location.href).searchParams.get("order") ?? "";
   if (!/^OF-[A-F0-9]{32}$/.test(order)) {
-    status.textContent = "We couldn’t find this order.";
+    status.textContent = t("We couldn’t find this order.");
     return;
   }
   void request<Order>(`/checkout/preview?order=${encodeURIComponent(order)}`,{
@@ -66,7 +67,7 @@ function previewPayment(root: HTMLElement) {
   }).then(result => {
     root.querySelector<HTMLElement>("[data-payment-order]")!.textContent = result.order_no;
     root.querySelector<HTMLElement>("[data-payment-deadline]")!.textContent =
-      new Intl.DateTimeFormat("en",{dateStyle:"medium",timeStyle:"short"}).format(new Date(result.payment_due_at));
+      new Intl.DateTimeFormat(pageLocale(),{dateStyle:"medium",timeStyle:"short"}).format(new Date(result.payment_due_at));
     root.querySelector<HTMLElement>("[data-payment-total]")!.textContent = money(result.totals.total_minor,result.totals.currency);
     root.querySelector<HTMLElement>("[data-payment-gift]")!.hidden = !result.no_price_slip;
     root.querySelector<HTMLElement>("[data-payment-summary]")!.hidden = false;
@@ -109,13 +110,13 @@ export async function initCheckout() {
   async function showPayment(quoteId:string, initial?:Order) {
     for (const form of Object.values(steps)) form.hidden = true;
     progress.hidden = true;
-    status.textContent = "Checking payment status…";
+    status.textContent = t("Checking payment status…");
     const states = {
-      preparing:"Preparing your payment link…",
-      closing:"We’re confirming the closure of this order.",
-      review:"This order needs review before payment can continue.",
-      closed:"This order has been closed.",
-      paid:"Payment received.",
+      preparing:t("Preparing your payment link…"),
+      closing:t("We’re confirming the closure of this order."),
+      review:t("This order needs review before payment can continue."),
+      closed:t("This order has been closed."),
+      paid:t("Payment received."),
     };
     for (let attempt = 0; attempt < 6; attempt++) {
       let result: Order;
@@ -134,7 +135,7 @@ export async function initCheckout() {
       if (!result.payment_state || result.payment_state === "ready") {
         const target = paymentLink(result);
         if (!target) {
-          status.textContent = "The payment link is unavailable.";
+          status.textContent = t("The payment link is unavailable.");
           break;
         }
         if (!result.payment_state) {
@@ -142,8 +143,8 @@ export async function initCheckout() {
           location.assign(target.href);
           return;
         }
-        status.textContent = "Your payment link is ready. ";
-        link(status,"Continue to Shopify payment",target.href);
+        status.textContent = t("Your payment link is ready.") + " ";
+        link(status,t("Continue to Shopify payment"),target.href);
         return;
       }
       status.textContent = states[result.payment_state];
@@ -154,7 +155,7 @@ export async function initCheckout() {
       if (result.payment_state === "review" || attempt === 5) break;
       await new Promise(resolve => setTimeout(resolve,2000));
     }
-    const check = add(status,"button","Check payment status","btn btn-outline");
+    const check = add(status,"button",t("Check payment status"),"btn btn-outline");
     check.type = "button";
     check.onclick = async () => {
       await showPayment(quoteId);
@@ -197,7 +198,7 @@ export async function initCheckout() {
       });
     }
     if (ids.length || error.code === "cart_empty" || error.code === "quote_changed") {
-      link(status,"Review your shopping bag",root.dataset.bagUrl || "/cart");
+      link(status,t("Review your shopping bag"),root.dataset.bagUrl || storePath("/cart"));
     }
   }
 
@@ -210,7 +211,7 @@ export async function initCheckout() {
   }
 
   function buildAddresses() {
-    saved.replaceChildren(new Option("Enter a new address",""));
+    saved.replaceChildren(new Option(t("Enter a new address"),""));
     find<HTMLElement>("[data-saved-address-control]").hidden = !addresses.length;
     for (const address of addresses) {
       saved.add(new Option(`${address.profile_name} · ${address.label}`,address.id));
@@ -234,7 +235,7 @@ export async function initCheckout() {
       const entry = add(list,"li");
       entry.dataset.checkoutLine = item.id;
       add(entry,"strong",item.title);
-      add(entry,"p",[`Qty ${item.quantity}`,item.variant_title,item.recipient ? `For ${item.recipient}` : null].filter(Boolean).join(" · "));
+      add(entry,"p",[t("Qty {0}", item.quantity),item.variant_title,item.recipient ? t("For {0}", item.recipient) : null].filter(Boolean).join(" · "));
       add(entry,"p",money(item.quantity * item.price_minor,data.totals.currency));
     }
     find<HTMLElement>("[data-checkout-destination]").textContent = addressText(data.address);
@@ -260,7 +261,7 @@ export async function initCheckout() {
     const controller = new AbortController();
     pendingQuote = controller;
     quoteButton.disabled = true;
-    status.textContent = "Checking prices and stock…";
+    status.textContent = t("Checking prices and stock…");
     const typed = new FormData(delivery);
     const address = Object.fromEntries(fields.map(key => {
       const value = String(typed.get(key) ?? "").trim();
@@ -268,7 +269,7 @@ export async function initCheckout() {
     }));
     const payload = saved.value
       ? {email:email.value.trim(),address_id:saved.value}
-      : {email:email.value.trim(),address:{label:"Checkout",...address}};
+      : {email:email.value.trim(),address:{label:t("Checkout"),...address}};
     try {
       const result = await request<Quote>("/checkout/quote",{
         method:"POST",cartToken:bagToken(),body:payload,redirectOnLogin:false,signal:controller.signal,
@@ -286,7 +287,7 @@ export async function initCheckout() {
     placing = true;
     place.disabled = true;
     orderBack.disabled = true;
-    status.textContent = "Preparing your payment link…";
+    status.textContent = t("Preparing your payment link…");
     const quoteId = quote.quote_id;
     rememberPayment(quoteId);
     try {
@@ -308,11 +309,11 @@ export async function initCheckout() {
   };
 
   async function loadCheckout() {
-    status.textContent = "Loading your bag…";
+    status.textContent = t("Loading your bag…");
     try {
       bag = await readBag();
       if (!bag.count) {
-        status.textContent = "Your shopping bag is empty.";
+        status.textContent = t("Your shopping bag is empty.");
         return;
       }
       if (bag.authenticated) {

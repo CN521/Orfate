@@ -1,3 +1,4 @@
+import {t} from "../language";
 import {loginReturnUrl, request, StorefrontError} from "../api";
 import {money, remember} from "./catalog-context";
 import {add, busy, button, link, message, mutations} from "./home-controls";
@@ -12,8 +13,8 @@ function groupedItems<T extends SavedItem>(items: T[], recipients: Recipient[]) 
     const key = item.recipient_unavailable ? "unavailable" : item.profile_id ?? "";
     const recipient = recipients.find(person => person.id === item.profile_id);
     if (!groups.has(key)) {
-      const heading = item.recipient_unavailable ? "Recipient needs updating"
-        : recipient?.self ? "For me" : recipient ? `For ${recipient.name}` : "No recipient";
+      const heading = item.recipient_unavailable ? t("Recipient needs updating")
+        : recipient?.self ? t("For me") : recipient ? t("For {0}", recipient.name) : t("No recipient");
       groups.set(key,{heading,items:[]});
     }
     groups.get(key)!.items.push(item);
@@ -23,10 +24,10 @@ function groupedItems<T extends SavedItem>(items: T[], recipients: Recipient[]) 
 
 function recipientSelect(recipients: Recipient[], current: string | null) {
   const select = document.createElement("select");
-  select.append(new Option("No recipient",""));
+  select.append(new Option(t("No recipient"),""));
   const groups = new Map<string,HTMLOptGroupElement>();
   for (const person of recipients) {
-    const option = new Option(person.self ? "For me" : person.name,person.id);
+    const option = new Option(person.self ? t("For me") : person.name,person.id);
     const name = person.group;
     if (name && !person.self) {
       let group = groups.get(name);
@@ -72,14 +73,14 @@ function showItem(parent: HTMLElement, root: HTMLElement, item: SavedItem, known
 function recipientEditor(row: HTMLElement, item: SavedItem, people: Recipient[], status: HTMLElement, change: (profile: string | null, units?: number) => Promise<void>, quantity = 1) {
   if (!people.length && !item.recipient_unavailable) return;
   const editor = add(row,"details","","bag-recipient-edit");
-  add(editor,"summary","Change recipient");
+  add(editor,"summary",t("Change recipient"));
   const form = add(editor,"form","","bag-edit-form");
-  const label = add(form,"label","Recipient");
+  const label = add(form,"label",t("Recipient"));
   const select = recipientSelect(people,item.profile_id);
   label.append(select);
   let units: HTMLInputElement | undefined;
   if (quantity > 1) {
-    const amount = add(form,"label","Quantity to move");
+    const amount = add(form,"label",t("Quantity to move"));
     units = add(amount,"input");
     units.type = "number";
     units.min = "1";
@@ -88,7 +89,7 @@ function recipientEditor(row: HTMLElement, item: SavedItem, people: Recipient[],
     units.value = String(quantity);
     units.required = true;
   }
-  const save = add(form,"button","Save recipient","btn btn-outline");
+  const save = add(form,"button",t("Save recipient"),"btn btn-outline");
   save.type = "submit";
   form.onsubmit = event => {
     event.preventDefault();
@@ -102,7 +103,7 @@ function drawBag(root: HTMLElement, bag: Bag) {
   const summary = root.querySelector<HTMLElement>("[data-bag-summary]")!;
   items.replaceChildren();
   summary.replaceChildren();
-  status.textContent = bag.count ? "" : "Your bag is empty.";
+  status.textContent = bag.count ? "" : t("Your bag is empty.");
   for (const group of groupedItems(bag.items,bag.recipients)) {
     const section = add(items,"section","","bag-group");
     add(section,root.hasAttribute("data-bag-drawer") ? "h3" : "h2",group.heading,"t-h3");
@@ -112,7 +113,7 @@ function drawBag(root: HTMLElement, bag: Bag) {
     const formatted = money(total.amount_minor,total.currency);
     if (formatted) {
       const line = add(summary,"p");
-      add(line,"span","Subtotal");
+      add(line,"span",t("Subtotal"));
       add(line,"strong",formatted);
     }
   }
@@ -126,9 +127,9 @@ function drawBagItem(section: HTMLElement, root: HTMLElement, item: BagItem, sta
   if (item.variant_title && item.variant_title !== "Default Title") add(caption,"p",item.variant_title);
   const price = money(item.quantity * item.price_minor,item.currency);
   if (price) add(caption,"p",price);
-  if (!item.available) add(caption,"p","Currently unavailable.");
+  if (!item.available) add(caption,"p",t("Currently unavailable."));
   const form = add(row,"form","","bag-edit-form bag-quantity");
-  const label = add(form,"label","Quantity");
+  const label = add(form,"label",t("Quantity"));
   const amount = add(label,"input");
   amount.type = "number";
   amount.min = "1";
@@ -136,7 +137,7 @@ function drawBagItem(section: HTMLElement, root: HTMLElement, item: BagItem, sta
   amount.step = "1";
   amount.value = String(item.quantity);
   amount.required = true;
-  const update = add(form,"button","Update quantity","btn btn-outline");
+  const update = add(form,"button",t("Update quantity"),"btn btn-outline");
   update.type = "submit";
   form.onsubmit = event => {
     event.preventDefault();
@@ -146,12 +147,12 @@ function drawBagItem(section: HTMLElement, root: HTMLElement, item: BagItem, sta
   };
   recipientEditor(row,item,bag.recipients,status,async (profile,units) => {
     await mutateBag("PATCH",{id:item.id,profile_id:profile,...(units ? {move_quantity:units} : {})});
-    status.textContent = "Recipient updated.";
+    status.textContent = t("Recipient updated.");
   },item.quantity);
-  const remove = button(row,"Remove",() => void busy(remove,status,async () => {
+  const remove = button(row,t("Remove"),() => void busy(remove,status,async () => {
     await mutateBag("DELETE",{id:item.id});
   }));
-  remove.setAttribute("aria-label",`Remove ${item.title} from bag`);
+  remove.setAttribute("aria-label",t("Remove {0} from bag", item.title));
 }
 
 function initFavorites(root: HTMLElement) {
@@ -161,34 +162,34 @@ function initFavorites(root: HTMLElement) {
 
   function draw(data: Favorites) {
     items.replaceChildren();
-    status.textContent = data.items.length ? "" : "You haven’t saved any pieces yet.";
+    status.textContent = data.items.length ? "" : t("You haven’t saved any pieces yet.");
     for (const group of groupedItems(data.items,data.recipients)) {
       const section = add(items,"section","","bag-group");
       add(section,"h2",group.heading,"t-h3");
       for (const item of group.items) {
         const {row,caption} = showItem(section,root,item,data.recipients);
-        if (!item.handle) add(caption,"p","Currently unavailable.");
+        if (!item.handle) add(caption,"p",t("Currently unavailable."));
         recipientEditor(row,item,data.recipients,status,async profile => {
           draw(await mutate<Favorites>("PATCH","/wishlist",{id:item.id,profile_id:profile}));
-          status.textContent = "Recipient updated.";
+          status.textContent = t("Recipient updated.");
         });
-        const remove = button(row,"Remove",() => void busy(remove,status,async () => {
+        const remove = button(row,t("Remove"),() => void busy(remove,status,async () => {
           draw(await mutate<Favorites>("DELETE","/wishlist",{id:item.id}));
         }));
-        remove.setAttribute("aria-label",`Remove ${item.title} from favorites`);
+        remove.setAttribute("aria-label",t("Remove {0} from favorites", item.title));
       }
     }
   }
 
   function load() {
     items.replaceChildren();
-    status.textContent = "Loading your favorites…";
+    status.textContent = t("Loading your favorites…");
     void request<Favorites>("/wishlist",{redirectOnLogin:false}).then(draw).catch(error => {
       status.textContent = message(error);
       if (error instanceof StorefrontError && error.code === "login_required") {
         const login = loginReturnUrl(document.body.dataset.loginUrl ?? "",new URL(location.href));
-        if (login) link(items,"Sign in",login,"btn");
-      } else button(items,"Try again",load);
+        if (login) link(items,t("Sign in"),login,"btn");
+      } else button(items,t("Try again"),load);
     });
   }
   load();
@@ -210,7 +211,7 @@ export function initShoppingBag() {
         badge.hidden = !bag.count;
         badge.textContent = String(bag.count);
       }
-      trigger.setAttribute("aria-label",`Shopping bag, ${bag.count} ${bag.count === 1 ? "item" : "items"}`);
+      trigger.setAttribute("aria-label",t("Shopping bag, {0} {1}", bag.count, bag.count === 1 ? "item" : "items"));
     }
     for (const root of surfaces) drawBag(root,bag);
   }
@@ -225,7 +226,7 @@ export function initShoppingBag() {
       for (const root of surfaces) {
         const status = root.querySelector<HTMLElement>("[data-bag-status]")!;
         status.textContent = message(error) + " ";
-        button(status,"Try again",() => void load());
+        button(status,t("Try again"),() => void load());
       }
     }
   }

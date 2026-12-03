@@ -1,8 +1,8 @@
 [
-  {"code": "DEMO-STONE", "handle": "stone-study", "title": "Stone Study", "base": 100, "composition": [15,5,70,5,5], "price": 8800, "material": "Stone"},
-  {"code": "DEMO-EMBER", "handle": "ember-study", "title": "Ember Study", "base": 200, "composition": [0,100,0,0,0], "price": 9600, "material": "Stone"},
+  {"code": "DEMO-STONE", "handle": "stone-study", "title": "Stone Study", "base": 100, "composition": [15,5,70,5,5], "price": 8800, "material": "Natural Stone", "image": "earth-stone-bracelet.webp"},
+  {"code": "DEMO-EMBER", "handle": "ember-study", "title": "Ember Study", "base": 200, "composition": [0,100,0,0,0], "price": 9600, "material": "Natural Stone", "image": "ember-stone-bracelet.webp"},
   {"code": "DEMO-RIBBON", "handle": "ribbon-wrap", "title": "Ribbon Wrap", "base": 300, "composition": null, "price": 2400, "material": "Fabric"},
   {"code": "DEMO-GROVE", "handle": "grove-pendant", "title": "Grove Pendant", "base": 400, "composition": [72,4,10,8,6], "price": 8400, "material": "Wood"},
-  {"code": "DEMO-SILVER", "handle": "silver-arc", "title": "Silver Arc", "base": 500, "composition": [5,8,6,75,6], "price": 10800, "material": "Silver"},
+  {"code": "DEMO-SILVER", "handle": "silver-arc", "title": "Mist Stone Bracelet", "base": 500, "composition": [5,8,6,75,6], "price": 10800, "material": "Natural Stone", "image": "stone-bracelet.webp"},
   {"code": "DEMO-TIDE", "handle": "tide-ring", "title": "Tide Ring", "base": 600, "composition": [6,4,10,8,72], "price": 9200, "material": "Glass"}
 ]

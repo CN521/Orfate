@@ -1,3 +1,4 @@
+import {t} from "../language";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const mounted = new WeakSet<HTMLElement>();
 
@@ -18,12 +19,12 @@ function mountCarousel(carousel: HTMLElement) {
       slide.toggleAttribute("data-visible", position === index);
     });
     dots.forEach((dot, position) => dot.setAttribute("aria-pressed", String(position === index)));
-    if (announce && status) status.textContent = `Slide ${index + 1} of ${slides.length}`;
+    if (announce && status) status.textContent = t("Slide {0} of {1}", index + 1, slides.length);
   }
   function reconcile() {
     window.clearInterval(timer);
     if (!carousel.isConnected) return;
-    if (pause) { pause.hidden = reducedMotion.matches; pause.textContent = stopped ? "Play" : "Pause"; }
+    if (pause) { pause.hidden = reducedMotion.matches; pause.textContent = stopped ? t("Play") : t("Pause"); }
     if (stopped || hovering || reducedMotion.matches || document.hidden) return;
     timer = window.setInterval(() => {
       if (carousel.isConnected) show(index + 1);

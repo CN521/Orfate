@@ -1,12 +1,12 @@
 <section class="container-page section-space" data-wishlist-page data-root="{{ routes.root_url | escape }}">
-  <h1 class="t-h1">Favorites</h1>
+  <h1 class="t-h1">{{ 'storefront.favorites' | t }}</h1>
   {% if settings.orfate_bag_enabled %}
-    <p class="bag-status" data-bag-status role="status">Loading your favorites…</p>
+    <p class="bag-status" data-bag-status role="status">{{ 'storefront.loading_your_favorites' | t }}</p>
     <div class="bag-groups" data-bag-items></div>
   {% else %}
-    <p>Favorites are currently unavailable.</p>
+    <p>{{ 'storefront.favorites_are_currently_unavailable' | t }}</p>
   {% endif %}
-  <a class="btn" href="{{ routes.all_products_collection_url }}">Continue exploring</a>
+  <a class="btn" href="{{ routes.all_products_collection_url }}">{{ 'storefront.continue_exploring' | t }}</a>
 </section>
 {% schema %}
 {"name":"Favorites"}

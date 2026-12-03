@@ -1,26 +1,26 @@
 <section class="container-page section-space" data-payment-preview>
   <div class="container-text checkout-page">
-    <h1 class="t-h1">Payment preview</h1>
+    <h1 class="t-h1">{{ 'storefront.payment_preview' | t }}</h1>
     {% if settings.orfate_checkout_enabled %}
-      <p>This local preview shows your pending order. It does not collect payment.</p>
-      <p data-payment-status role="status">Loading your order…</p>
+      <p>{{ 'storefront.this_local_preview_shows_your_pending_order_it_does_not_collect_payment' | t }}</p>
+      <p data-payment-status role="status">{{ 'storefront.loading_your_order' | t }}</p>
       <div data-payment-summary hidden>
         <dl class="checkout-totals">
-          <dt>Order number</dt><dd data-payment-order></dd>
-          <dt>Pay by</dt><dd data-payment-deadline></dd>
-          <dt>Total</dt><dd data-payment-total></dd>
+          <dt>{{ 'storefront.order_number' | t }}</dt><dd data-payment-order></dd>
+          <dt>{{ 'storefront.pay_by' | t }}</dt><dd data-payment-deadline></dd>
+          <dt>{{ 'storefront.total' | t }}</dt><dd data-payment-total></dd>
         </dl>
-        <p data-payment-gift hidden>This package will ship without a price slip.</p>
+        <p data-payment-gift hidden>{{ 'storefront.this_package_will_ship_without_a_price_slip' | t }}</p>
       </div>
     {% endif %}
     {% if settings.orfate_orders_enabled %}
       {% if customer and pages.orders != blank %}
-        <a class="text-link checkout-return" href="{{ pages.orders.url | escape }}">View your orders</a>
+        <a class="text-link checkout-return" href="{{ pages.orders.url | escape }}">{{ 'storefront.view_your_orders' | t }}</a>
       {% elsif pages['order-lookup'] != blank %}
-        <a class="text-link checkout-return" href="{{ pages['order-lookup'].url | escape }}">Find an order</a>
+        <a class="text-link checkout-return" href="{{ pages['order-lookup'].url | escape }}">{{ 'storefront.find_an_order' | t }}</a>
       {% endif %}
     {% endif %}
-    <a class="text-link checkout-return" href="{{ routes.cart_url }}">Back to shopping bag</a>
+    <a class="text-link checkout-return" href="{{ routes.cart_url }}">{{ 'storefront.back_to_shopping_bag' | t }}</a>
   </div>
 </section>
 {% schema %}

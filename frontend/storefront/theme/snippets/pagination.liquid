@@ -1,7 +1,7 @@
 {% if paginate.pages > 1 %}
-  <nav class="pager" aria-label="Pagination">
-    {% if paginate.previous %}<a href="{{ paginate.previous.url }}">Previous</a>{% endif %}
-    <span aria-current="page">Page {{ paginate.current_page }} of {{ paginate.pages }}</span>
-    {% if paginate.next %}<a href="{{ paginate.next.url }}">Next</a>{% endif %}
+  <nav class="pager" aria-label="{{ 'storefront.pagination' | t }}">
+    {% if paginate.previous %}<a href="{{ paginate.previous.url }}">{{ 'storefront.previous' | t }}</a>{% endif %}
+    <span aria-current="page">{{ 'storefront.page' | t }} {{ paginate.current_page }} {{ 'storefront.of' | t }} {{ paginate.pages }}</span>
+    {% if paginate.next %}<a href="{{ paginate.next.url }}">{{ 'storefront.next' | t }}</a>{% endif %}
   </nav>
 {% endif %}

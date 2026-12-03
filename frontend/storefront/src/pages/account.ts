@@ -1,3 +1,4 @@
+import {storePath, t} from "../language";
 import { newRequestKey, request, StorefrontError } from "../api";
 
 type Field = "display_name" | "handle";
@@ -30,7 +31,7 @@ export function initAccount() {
   };
   const keys = ["display_name", "handle"] as const;
   const returnTo = new URLSearchParams(location.search).get("return_to");
-  const accountHome = new URL(root.dataset.accountHome || "/pages/my-home", location.origin);
+  const accountHome = new URL(root.dataset.accountHome || storePath("/pages/my-home"), location.origin);
   let current: Profile;
   let pending: {payload: string; key: string} | undefined;
 
@@ -39,7 +40,7 @@ export function initAccount() {
     for (const field of keys) {
       fields[field].value = profile[field] ?? "";
       counts[field].hidden = !profile.complete;
-      counts[field].textContent = `Changes left this year: ${profile.remaining_changes[field]}`;
+      counts[field].textContent = t("Changes left this year: {0}", profile.remaining_changes[field]);
     }
     status.hidden = true;
     form.hidden = false;
@@ -58,11 +59,11 @@ export function initAccount() {
   async function load() {
     retry.hidden = true;
     status.hidden = false;
-    status.textContent = "Loading account details…";
+    status.textContent = t("Loading account details…");
     try {
       show(await request<Profile>("/me"));
     } catch (error) {
-      status.textContent = error instanceof StorefrontError ? error.message : "Account details could not be loaded.";
+      status.textContent = error instanceof StorefrontError ? error.message : t("Account details could not be loaded.");
       retry.hidden = false;
     }
   }
@@ -86,7 +87,7 @@ export function initAccount() {
       if (!current.complete || value !== current[field]) body[field] = value;
     }
     if (!Object.keys(body).length) {
-      feedback.textContent = "No changes to save.";
+      feedback.textContent = t("No changes to save.");
       return;
     }
     const payload = JSON.stringify(body);
@@ -100,7 +101,7 @@ export function initAccount() {
         location.assign(accountHome.pathname);
       }
       pending = undefined;
-      saved.textContent = "Account details saved.";
+      saved.textContent = t("Account details saved.");
     } catch (error) {
       if (error instanceof StorefrontError) {
         feedback.textContent = error.message;
@@ -111,7 +112,7 @@ export function initAccount() {
           fields[field].focus();
         }
       } else {
-        feedback.textContent = "Account details could not be saved.";
+        feedback.textContent = t("Account details could not be saved.");
       }
     } finally {
       submit.disabled = false;

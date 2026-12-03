@@ -1,3 +1,4 @@
+import {t} from "../language";
 import {request} from "../api";
 import {message} from "./home-controls";
 
@@ -13,7 +14,7 @@ export async function initEmailPreferences() {
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   if (!token || !/^[A-Za-z0-9_-]{80,512}$/.test(token)) {
-    status.textContent = "This email preference link is invalid or has expired.";
+    status.textContent = t("This email preference link is invalid or has expired.");
     return;
   }
   const fields = form.querySelector<HTMLFieldSetElement>("fieldset")!;
@@ -23,7 +24,7 @@ export async function initEmailPreferences() {
     for (const topic of topics) check(topic).checked = value.emails[topic];
     fields.disabled = !value.subscribed;
     form.hidden = false;
-    if (!value.subscribed) status.textContent = "Marketing emails are off. Sign in to subscribe again.";
+    if (!value.subscribed) status.textContent = t("Marketing emails are off. Sign in to subscribe again.");
   };
   try {
     const value = await request<Settings>(path, {method:"POST", body:{token}, redirectOnLogin:false});
@@ -37,12 +38,12 @@ export async function initEmailPreferences() {
     if (fields.disabled) return;
     const emails = Object.fromEntries(topics.map(topic => [topic, !disable && check(topic).checked]));
     fields.disabled = true;
-    status!.textContent = "Saving your preferences…";
+    status!.textContent = t("Saving your preferences…");
     try {
       const value = await request<Settings>(path, {
         method:"PATCH", body:{token, emails}, redirectOnLogin:false,
       });
-      status!.textContent = "Email preferences saved.";
+      status!.textContent = t("Email preferences saved.");
       show(value);
     } catch (error) {
       status!.textContent = message(error);

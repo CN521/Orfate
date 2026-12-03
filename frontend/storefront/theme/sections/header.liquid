@@ -4,62 +4,80 @@
   {% assign discover_url = section.settings.discover_url | default: pages.reading.url %}
   {% if settings.orfate_bag_enabled %}{% assign wishlist_url = wishlist_url | default: pages.wishlist.url %}{% endif %}
   <div class="nav-row">
-    <nav class="nav-left" aria-label="Primary navigation">
-      <button class="icon-button" type="button" data-open-dialog="nav-drawer" aria-label="Open menu" aria-haspopup="dialog">{% render 'icon', name: 'menu' %}</button>
+    <nav class="nav-left" aria-label="{{ 'storefront.primary_navigation' | t }}">
+      <button class="icon-button" type="button" data-open-dialog="nav-drawer" aria-label="{{ 'storefront.open_menu' | t }}" aria-haspopup="dialog">{% render 'icon', name: 'menu' %}</button>
       {% if section.settings.shop_menu.links.size > 0 %}
-        <details class="nav-dropdown" data-hover-menu><summary>Shop</summary>{% render 'menu-links', links: section.settings.shop_menu.links %}</details>
-      {% else %}<a href="{{ routes.all_products_collection_url }}">Shop</a>{% endif %}
-      {% if discover_url != blank %}<a class="desktop-only" href="{{ discover_url }}">Discover my elements</a>{% endif %}
+        <details class="nav-dropdown" data-hover-menu><summary>{{ 'storefront.shop' | t }}</summary>{% render 'menu-links', links: section.settings.shop_menu.links %}</details>
+      {% else %}<a href="{{ routes.all_products_collection_url }}">{{ 'storefront.shop' | t }}</a>{% endif %}
+      {% if discover_url != blank %}<a class="desktop-only" href="{{ discover_url }}">{{ 'storefront.discover_my_elements' | t }}</a>{% endif %}
       {% if section.settings.about_menu.links.size > 0 %}
-        <details class="nav-dropdown desktop-only" data-hover-menu><summary>About</summary>{% render 'menu-links', links: section.settings.about_menu.links %}</details>
+        <details class="nav-dropdown desktop-only" data-hover-menu><summary>{{ 'storefront.about' | t }}</summary>{% render 'menu-links', links: section.settings.about_menu.links %}</details>
       {% endif %}
     </nav>
-    <a class="wordmark" href="{{ routes.root_url }}" aria-label="{{ shop.name | escape }}, home">
+    <a class="wordmark" href="{{ routes.root_url }}" aria-label="{{ 'storefront.home_label' | t: shop: shop.name | escape }}">
       {% if section.settings.logo != blank %}{{ section.settings.logo | image_url: width: 280 | image_tag: width: 140, widths: '100,140,200,280', alt: shop.name }}
       {% else %}{{ shop.name | escape }}{% endif %}
     </a>
-    <nav class="nav-actions" aria-label="Store tools">
+    <nav class="nav-actions" aria-label="{{ 'storefront.store_tools' | t }}">
+      {% if localization.available_languages.size > 1 %}
+        {% assign active_language = localization.language.iso_code | downcase %}
+        {% assign active_family = active_language | split: '-' | first %}
+        {% assign target_language = 'zh-cn' %}
+        {% if active_family == 'zh' %}{% assign target_language = 'en' %}{% endif %}
+        {% for language in localization.available_languages %}
+          {% assign language_code = language.iso_code | downcase %}
+          {% assign language_family = language_code | split: '-' | first %}
+          {% if language_code == target_language or target_language == 'en' and language_family == 'en' %}
+            {% form 'localization', class: 'language-switch' %}
+              <button type="submit" name="language_code" value="{{ language.iso_code | escape }}" aria-label="{{ 'storefront.change_language' | t }}: {{ language.endonym_name | escape }}">
+                <span lang="{{ language.iso_code | escape }}">{% if language_family == 'en' %}EN{% else %}中文{% endif %}</span>
+              </button>
+            {% endform %}
+            {% break %}
+          {% endif %}
+        {% endfor %}
+      {% endif %}
       <div class="desktop-search">{% render 'search-form', input_id: 'DesktopSearch', search_url: routes.search_url, suggest_url: routes.predictive_search_url, terms: search.terms %}</div>
-      {% if wishlist_url != blank %}<a href="{{ wishlist_url }}" class="icon-button" aria-label="Favorites">{% render 'icon', name: 'heart' %}</a>{% endif %}
-      <button class="icon-button mobile-search" type="button" data-open-dialog="search-drawer" aria-haspopup="dialog" aria-label="Open search">{% render 'icon', name: 'search' %}</button>
-      <a class="icon-button bag-link" href="{{ routes.cart_url }}" {% if settings.orfate_bag_enabled %}data-open-bag aria-haspopup="dialog" aria-label="Shopping bag"{% else %}aria-label="Shopping bag, {{ cart.item_count }} items"{% endif %}>
+      {% if wishlist_url != blank %}<a href="{{ wishlist_url }}" class="icon-button" aria-label="{{ 'storefront.favorites' | t }}">{% render 'icon', name: 'heart' %}</a>{% endif %}
+      <button class="icon-button mobile-search" type="button" data-open-dialog="search-drawer" aria-haspopup="dialog" aria-label="{{ 'storefront.open_search' | t }}">{% render 'icon', name: 'search' %}</button>
+      <a class="icon-button bag-link" href="{{ routes.cart_url }}" {% if settings.orfate_bag_enabled %}data-open-bag aria-haspopup="dialog" aria-label="{{ 'storefront.shopping_bag' | t }}"{% else %}aria-label="{{ 'storefront.shopping_bag_count' | t: count: cart.item_count }}"{% endif %}>
         {% render 'icon', name: 'bag' %}
         {% if settings.orfate_bag_enabled %}<span data-bag-count aria-hidden="true" hidden></span>
         {% elsif cart.item_count > 0 %}<span aria-hidden="true">{{ cart.item_count }}</span>{% endif %}
       </a>
-      {% if shop.customer_accounts_enabled %}<a class="icon-button desktop-account" href="{{ account_url }}" aria-label="My account">{% render 'icon', name: 'account' %}</a>{% endif %}
+      {% if shop.customer_accounts_enabled %}<a class="icon-button desktop-account" href="{{ account_url }}" aria-label="{{ 'storefront.my_account' | t }}">{% render 'icon', name: 'account' %}</a>{% endif %}
     </nav>
   </div>
   <dialog id="nav-drawer" class="drawer" aria-labelledby="menu-title">
-    <div class="drawer-bar"><h2 id="menu-title" class="t-h2">Menu</h2><form method="dialog"><button class="icon-button" aria-label="Close menu">{% render 'icon', name: 'close' %}</button></form></div>
+    <div class="drawer-bar"><h2 id="menu-title" class="t-h2">{{ 'storefront.menu' | t }}</h2><form method="dialog"><button class="icon-button" aria-label="{{ 'storefront.close_menu' | t }}">{% render 'icon', name: 'close' %}</button></form></div>
     <div class="drawer-content">
-      <nav aria-label="Store menu">
-        {% if discover_url != blank %}<a class="drawer-entry" href="{{ discover_url }}">Discover my elements</a>{% endif %}
-        <details open><summary>Shop</summary>
+      <nav aria-label="{{ 'storefront.store_menu' | t }}">
+        {% if discover_url != blank %}<a class="drawer-entry" href="{{ discover_url }}">{{ 'storefront.discover_my_elements' | t }}</a>{% endif %}
+        <details open><summary>{{ 'storefront.shop' | t }}</summary>
           {% if section.settings.shop_menu.links.size > 0 %}{% render 'menu-links', links: section.settings.shop_menu.links %}
-          {% else %}<a href="{{ routes.all_products_collection_url }}">All pieces</a>{% endif %}
+          {% else %}<a href="{{ routes.all_products_collection_url }}">{{ 'storefront.all_pieces' | t }}</a>{% endif %}
         </details>
-        {% if section.settings.about_menu.links.size > 0 %}<details><summary>About</summary>{% render 'menu-links', links: section.settings.about_menu.links %}</details>{% endif %}
-        {% if section.settings.help_menu.links.size > 0 %}<details><summary>Help</summary>{% render 'menu-links', links: section.settings.help_menu.links %}</details>{% endif %}
-        {% if shop.customer_accounts_enabled %}<a class="drawer-entry account-drawer" href="{{ account_url }}">My account</a>{% endif %}
+        {% if section.settings.about_menu.links.size > 0 %}<details><summary>{{ 'storefront.about' | t }}</summary>{% render 'menu-links', links: section.settings.about_menu.links %}</details>{% endif %}
+        {% if section.settings.help_menu.links.size > 0 %}<details><summary>{{ 'storefront.help' | t }}</summary>{% render 'menu-links', links: section.settings.help_menu.links %}</details>{% endif %}
+        {% if shop.customer_accounts_enabled %}<a class="drawer-entry account-drawer" href="{{ account_url }}">{{ 'storefront.my_account' | t }}</a>{% endif %}
       </nav>
       <div class="appearance">
-        <label for="Appearance">Appearance</label>
-        <select id="Appearance" data-appearance><option value="system">Use device setting</option><option value="light">Light</option><option value="dark">Dark</option></select>
-        <label class="appearance-choice"><input type="checkbox" data-original-colors> Keep original colors</label>
+        <label for="Appearance">{{ 'storefront.appearance' | t }}</label>
+        <select id="Appearance" data-appearance><option value="system">{{ 'storefront.use_device_setting' | t }}</option><option value="light">{{ 'storefront.light' | t }}</option><option value="dark">{{ 'storefront.dark' | t }}</option></select>
+        <label class="appearance-choice"><input type="checkbox" data-original-colors> {{ 'storefront.keep_original_colors' | t }}</label>
       </div>
     </div>
   </dialog>
   <dialog id="search-drawer" class="drawer search-drawer" aria-labelledby="search-title">
-    <div class="drawer-bar"><h2 id="search-title" class="t-h2">Search</h2><form method="dialog"><button class="icon-button" aria-label="Close search">{% render 'icon', name: 'close' %}</button></form></div>
+    <div class="drawer-bar"><h2 id="search-title" class="t-h2">{{ 'storefront.search' | t }}</h2><form method="dialog"><button class="icon-button" aria-label="{{ 'storefront.close_search' | t }}">{% render 'icon', name: 'close' %}</button></form></div>
     <div class="drawer-content">{% render 'search-form', input_id: 'MobileSearch', search_url: routes.search_url, suggest_url: routes.predictive_search_url, terms: search.terms %}</div>
   </dialog>
   {% if settings.orfate_bag_enabled %}
     <dialog class="drawer bag-drawer" data-bag-drawer data-root="{{ routes.root_url | escape }}" aria-labelledby="bag-drawer-title">
-      <div class="drawer-bar"><h2 id="bag-drawer-title" class="t-h2">Shopping bag</h2><form method="dialog"><button class="icon-button" aria-label="Close bag">{% render 'icon', name: 'close' %}</button></form></div>
+      <div class="drawer-bar"><h2 id="bag-drawer-title" class="t-h2">{{ 'storefront.shopping_bag' | t }}</h2><form method="dialog"><button class="icon-button" aria-label="{{ 'storefront.close_bag' | t }}">{% render 'icon', name: 'close' %}</button></form></div>
       <div class="drawer-content">
         {% render 'bag-content', checkout_enabled: settings.orfate_checkout_enabled, checkout_url: pages.checkout.url %}
-        <a class="btn" href="{{ routes.cart_url }}">View shopping bag</a>
+        <a class="btn" href="{{ routes.cart_url }}">{{ 'storefront.view_shopping_bag' | t }}</a>
       </div>
     </dialog>
   {% endif %}

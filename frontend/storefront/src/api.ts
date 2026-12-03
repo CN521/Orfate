@@ -1,3 +1,4 @@
+import {t} from "./language.ts";
 const PROXY = "/apps/orfate/v1";
 const signedKeys = new Set(["logged_in_customer_id", "customer_id", "shop", "signature", "timestamp", "path_prefix"]);
 const messages: Record<string, string> = {
@@ -50,7 +51,7 @@ export class StorefrontError extends Error {
   readonly details: Record<string, unknown>;
 
   constructor(code: string, status: number, details: Record<string, unknown> = {}) {
-    super(messages[code] ?? messages.internal_error);
+    super(t(messages[code] ?? messages.internal_error!));
     this.code = code;
     this.status = status;
     this.details = details;

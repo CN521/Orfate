@@ -1,3 +1,4 @@
+import {pageLocale, t} from "../language";
 import {newRequestKey, request, StorefrontError} from "../api";
 import {money} from "./catalog-context";
 import {add, link, message} from "./home-controls";
@@ -22,19 +23,19 @@ type Order = Summary & {
   related_orders:{order_no:string;status:string}[];
 };
 const states:Record<string,string> = {
-  pending_payment:"Awaiting payment",design_confirmed:"Awaiting payment",paid:"Paid",shipped:"Shipped",
-  in_transit:"In transit",delivered:"Delivered",cancelled:"Cancelled",
-  in_production:"In production",finished_pending_confirm:"Waiting for confirmation",
+  pending_payment:t("Awaiting payment"),design_confirmed:t("Awaiting payment"),paid:t("Paid"),shipped:t("Shipped"),
+  in_transit:t("In transit"),delivered:t("Delivered"),cancelled:t("Cancelled"),
+  in_production:t("In production"),finished_pending_confirm:t("Waiting for confirmation"),
 };
 const orderNo = /^OF-[A-F0-9]{32}$/;
-const date = (at:string) => new Intl.DateTimeFormat("en",{dateStyle:"medium",timeStyle:"short"}).format(new Date(at));
-const state = (value:string) => states[value] ?? "Processing";
+const date = (at:string) => new Intl.DateTimeFormat(pageLocale(),{dateStyle:"medium",timeStyle:"short"}).format(new Date(at));
+const state = (value:string) => states[value] ?? t("Processing");
 const href = (reference:string) => `?order=${encodeURIComponent(reference)}`;
 
 function facts(root:HTMLElement, summary:Summary) {
   const totals = summary.totals;
   add(root,"p",state(summary.status));
-  add(root,"p",`Ordered ${date(summary.created_at)}`);
+  add(root,"p",t("Ordered {0}", date(summary.created_at)));
   const values = add(root,"dl",undefined,"checkout-totals");
   const amounts = {
     "Items":totals.subtotal_minor, "Discount":-totals.discount_minor || 0,
@@ -44,8 +45,8 @@ function facts(root:HTMLElement, summary:Summary) {
     add(values,"dt",label);
     add(values,"dd",money(minor,totals.currency));
   }
-  if (summary.refund_at) add(root,"p",`Refunded ${money(summary.refund_minor,totals.currency)} on ${date(summary.refund_at)}`);
-  if (summary.cancellation_reason === "payment_expired") add(root,"p","The payment window ended.");
+  if (summary.refund_at) add(root,"p",t("Refunded {0} on {1}", money(summary.refund_minor,totals.currency), date(summary.refund_at)));
+  if (summary.cancellation_reason === "payment_expired") add(root,"p",t("The payment window ended."));
 }
 
 function setupLookup(form:HTMLFormElement) {
@@ -58,7 +59,7 @@ function setupLookup(form:HTMLFormElement) {
     if (submit.disabled) return;
     submit.disabled = true;
     content.replaceChildren();
-    status.textContent = "Looking up your order…";
+    status.textContent = t("Looking up your order…");
     const fields = new FormData(form);
     try {
       const result = await request<Summary>("/orders/lookup",{
@@ -78,16 +79,16 @@ function setupLookup(form:HTMLFormElement) {
 function renderHolding(root:HTMLElement, order:Order, status:HTMLElement) {
   if (!order.holding) return;
   const section = add(root,"section",undefined,"home-card");
-  add(section,"h2","Add to My Pieces after delivery?","t-h3");
+  add(section,"h2",t("Add to My Pieces after delivery?"),"t-h3");
   const result = add(section,"p");
   const actions = add(section,"div",undefined,"checkout-actions");
-  const yes = add(actions,"button","Yes, add my pieces","btn btn-outline");
-  const no = add(actions,"button","No, thanks","btn btn-outline");
+  const yes = add(actions,"button",t("Yes, add my pieces"),"btn btn-outline");
+  const no = add(actions,"button",t("No, thanks"),"btn btn-outline");
   function show(answer:boolean | null) {
     yes.setAttribute("aria-pressed",String(answer === true));
     no.setAttribute("aria-pressed",String(answer === false));
     result.textContent = answer === null ? "" : answer
-      ? "Your pieces will be added after delivery." : "Your pieces will stay off your list.";
+      ? t("Your pieces will be added after delivery.") : t("Your pieces will stay off your list.");
   }
   async function update(answer:boolean) {
     yes.disabled = no.disabled = true;
@@ -97,7 +98,7 @@ function renderHolding(root:HTMLElement, order:Order, status:HTMLElement) {
         method:"PATCH",body:{include_when_delivered:answer},
       });
       show(reply.include_when_delivered);
-      status.textContent = "Preference saved.";
+      status.textContent = t("Preference saved.");
     } catch (error) {status.textContent = message(error);}
     finally {yes.disabled = no.disabled = false;}
   }
@@ -109,9 +110,9 @@ function renderHolding(root:HTMLElement, order:Order, status:HTMLElement) {
 function renderCancellation(root:HTMLElement, order:Order, status:HTMLElement, onCancelled:(next:Order)=>void) {
   if (!order.can_cancel) return;
   const controls = add(root,"details",undefined,"home-card");
-  add(controls,"summary","Cancel order");
-  const explanation = add(controls,"p","Cancel this order?");
-  const confirm = add(controls,"button","Confirm cancellation","btn btn-outline");
+  add(controls,"summary",t("Cancel order"));
+  const explanation = add(controls,"p",t("Cancel this order?"));
+  const confirm = add(controls,"button",t("Confirm cancellation"),"btn btn-outline");
   let fee:number | undefined;
   let key = newRequestKey();
   confirm.onclick = async () => {
@@ -122,15 +123,15 @@ function renderCancellation(root:HTMLElement, order:Order, status:HTMLElement, o
         method:"POST",body:{confirmed_fee_minor:fee},idempotencyKey:key,
       });
       onCancelled(result);
-      status.textContent = result.cancellation_review ? "Cancellation under review." :
-        result.cancellation_pending ? "Cancellation requested." : "Order cancelled.";
+      status.textContent = result.cancellation_review ? t("Cancellation under review.") :
+        result.cancellation_pending ? t("Cancellation requested.") : t("Order cancelled.");
     } catch (error) {
       const quoted = error instanceof StorefrontError ? error.details.fee_minor : undefined;
       if (error instanceof StorefrontError && error.code === "cancel_fee_required" && typeof quoted === "number") {
         fee = quoted;
         key = newRequestKey();
-        explanation.textContent = `This cancellation has a ${money(fee,order.totals.currency)} fee.`;
-        confirm.textContent = "Accept fee and cancel";
+        explanation.textContent = t("This cancellation has a {0} fee.", money(fee,order.totals.currency));
+        confirm.textContent = t("Accept fee and cancel");
       } else status.textContent = message(error);
     } finally {confirm.disabled = false;}
   };
@@ -141,7 +142,7 @@ function renderCard(row:HTMLElement, order:Order, piece:Order["items"][number], 
   const path = `/orders/${order.order_no}/items/${piece.item_id}`;
   const actions = add(row,"div",undefined,"checkout-actions");
   add(row,"p",piece.piece_no);
-  const show = add(actions,"button","Show card code","btn btn-outline");
+  const show = add(actions,"button",t("Show card code"),"btn btn-outline");
   show.type = "button";
   const output = add(row,"p");
   output.hidden = true;
@@ -149,7 +150,7 @@ function renderCard(row:HTMLElement, order:Order, piece:Order["items"][number], 
     if (!output.hidden) {
       output.textContent = "";
       output.hidden = true;
-      show.textContent = "Show card code";
+      show.textContent = t("Show card code");
       return;
     }
     show.disabled = true;
@@ -160,19 +161,19 @@ function renderCard(row:HTMLElement, order:Order, piece:Order["items"][number], 
       output.hidden = false;
       output.tabIndex = -1;
       output.focus();
-      show.textContent = "Hide card code";
+      show.textContent = t("Hide card code");
     } catch (error) {status.textContent = message(error);}
     finally {show.disabled = false;}
   };
   if (piece.can_add_holding) {
-    const claim = add(actions,"button","Add to My pieces","btn btn-outline");
+    const claim = add(actions,"button",t("Add to My pieces"),"btn btn-outline");
     claim.type = "button";
     claim.onclick = async () => {
       claim.disabled = true;
       try {
         await request(path + "/holding",{method:"POST",body:{}});
         claim.remove();
-        status.textContent = "Added to My pieces.";
+        status.textContent = t("Added to My pieces.");
       } catch (error) {status.textContent = message(error);}
       finally {claim.disabled = false;}
     };
@@ -183,25 +184,25 @@ function renderDetail(root:HTMLElement, order:Order, status:HTMLElement, title:H
   root.replaceChildren();
   title.textContent = order.order_no;
   title.focus();
-  link(root,"Back to orders",location.pathname);
+  link(root,t("Back to orders"),location.pathname);
   const summary = add(root,"section",undefined,"home-card");
-  add(summary,"h2","Order summary","t-h3");
+  add(summary,"h2",t("Order summary"),"t-h3");
   facts(summary,order);
-  if (order.cancellation_pending) add(summary,"p",order.cancellation_review ? "Cancellation under review." : "Cancellation requested.");
+  if (order.cancellation_pending) add(summary,"p",order.cancellation_review ? t("Cancellation under review.") : t("Cancellation requested."));
   const next = paymentLink(order);
   if (next && order.payment_due_at) {
-    add(summary,"p",`Pay by ${date(order.payment_due_at)}`);
-    link(summary,order.payment_host ? "Continue to Shopify payment" : "Open payment preview",next.href);
+    add(summary,"p",t("Pay by {0}", date(order.payment_due_at)));
+    link(summary,order.payment_host ? t("Continue to Shopify payment") : t("Open payment preview"),next.href);
   }
   if (order.items.length) {
     const pieces = add(root,"section",undefined,"home-card");
-    add(pieces,"h2","Pieces","t-h3");
+    add(pieces,"h2",t("Pieces"),"t-h3");
     const list = add(pieces,"ul",undefined,"checkout-lines");
     for (const piece of order.items) {
       const slot = add(list,"li",undefined,"order-piece-row");
       const row = add(slot,"div");
       add(row,"h3",piece.title,"t-h3");
-      const lines = [piece.variant_title,piece.recipient ? `For ${piece.recipient}` : null];
+      const lines = [piece.variant_title,piece.recipient ? t("For {0}", piece.recipient) : null];
       const amount = piece.paid_minor ?? piece.unit_price_minor;
       if (amount !== null) lines.push(money(amount,order.totals.currency));
       const description = lines.filter(Boolean).join(" · ");
@@ -209,41 +210,41 @@ function renderDetail(root:HTMLElement, order:Order, status:HTMLElement, title:H
       if (piece.photo_ids?.length) {
         const photos = add(slot,"ul",undefined,"order-photos");
         for (const [index,id] of piece.photo_ids.entries()) {
-          link(add(photos,"li"),`Piece photo ${index + 1}`,`/apps/orfate/v1/orders/${order.order_no}/photos/${id}`);
+          link(add(photos,"li"),t("Piece photo {0}", index + 1),`/apps/orfate/v1/orders/${order.order_no}/photos/${id}`);
         }
       }
       renderCard(row,order,piece,status);
       const aftersales = title.closest<HTMLElement>("[data-orders]")?.dataset.aftersalesUrl;
       if (aftersales) {
-        if (piece.aftersale_no) link(row,"View service request",aftersales + "?case=" + encodeURIComponent(piece.aftersale_no));
+        if (piece.aftersale_no) link(row,t("View service request"),aftersales + "?case=" + encodeURIComponent(piece.aftersale_no));
         else if (piece.can_request_aftersale && piece.item_id) {
-          link(row,"Request service",aftersales + href(order.order_no) + "&item=" + piece.item_id);
+          link(row,t("Request service"),aftersales + href(order.order_no) + "&item=" + piece.item_id);
         }
       }
     }
-    if (order.no_price_slip) add(pieces,"p","This package ships without a price slip.");
+    if (order.no_price_slip) add(pieces,"p",t("This package ships without a price slip."));
   }
   const timeline = Object.entries(order.status_times).sort((a,b) => Date.parse(a[1]) - Date.parse(b[1]));
   if (timeline.length) {
     const section = add(root,"section",undefined,"home-card");
-    add(section,"h2","Order history","t-h3");
+    add(section,"h2",t("Order history"),"t-h3");
     const list = add(section,"ol",undefined,"checkout-lines");
     for (const [value,at] of timeline) add(list,"li",`${state(value)} · ${date(at)}`);
   }
   if (order.shipments.length) {
     const section = add(root,"section",undefined,"home-card");
-    add(section,"h2","Shipments","t-h3");
+    add(section,"h2",t("Shipments"),"t-h3");
     for (const shipment of order.shipments) {
       add(section,"p",[shipment.carrier,shipment.tracking_no,date(shipment.shipped_at)].filter(Boolean).join(" · "));
       if (shipment.delivered_at) {
-        const label = shipment.delivery_confirmation_method === "fallback" ? "Assumed delivered" : "Delivered";
+        const label = shipment.delivery_confirmation_method === "fallback" ? t("Assumed delivered") : t("Delivered");
         add(section,"p",`${label} ${date(shipment.delivered_at)}`);
       }
     }
   }
   if (order.related_orders.length) {
     const section = add(root,"section",undefined,"home-card");
-    add(section,"h2","Related orders","t-h3");
+    add(section,"h2",t("Related orders"),"t-h3");
     for (const related of order.related_orders) link(section,related.order_no,href(related.order_no));
   }
   renderHolding(root,order,status);
@@ -264,7 +265,7 @@ async function loadOrders(root:HTMLElement) {
     } else {
       const current = Math.max(1,Number.parseInt(query.get("page") ?? "",10) || 1);
       const result = await request<{orders:Summary[];next_page:number | null}>(`/orders?page=${current}`);
-      if (!result.orders.length) add(content,"p","You don’t have any orders yet.");
+      if (!result.orders.length) add(content,"p",t("You don’t have any orders yet."));
       const list = result.orders.length ? add(content,"div",undefined,"order-list") : content;
       for (const order of result.orders) {
         const item = add(list,"article",undefined,"order-list-item");
@@ -274,9 +275,9 @@ async function loadOrders(root:HTMLElement) {
         add(item,"p",money(order.totals.total_minor,order.totals.currency),"order-total");
       }
       const pages = add(content,"nav",undefined,"checkout-actions");
-      pages.setAttribute("aria-label","Order pages");
-      if (current > 1) link(pages,"Previous page",`?page=${current - 1}`);
-      if (result.next_page) link(pages,"Next page",`?page=${result.next_page}`);
+      pages.setAttribute("aria-label",t("Order pages"));
+      if (current > 1) link(pages,t("Previous page"),`?page=${current - 1}`);
+      if (result.next_page) link(pages,t("Next page"),`?page=${result.next_page}`);
       if (!pages.childElementCount) pages.remove();
     }
     status.textContent = "";

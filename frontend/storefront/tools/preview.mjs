@@ -14,6 +14,44 @@ const liquid = new Liquid({
   jsTruthy: true,
 });
 const escape = value => String(value).replace(/[&"'<>]/g, match => ({"&":"&amp;",'"':"&quot;","'":"&#39;","<":"&lt;",">":"&gt;"}[match]));
+const languages = [
+  {iso_code:"en", endonym_name:"English"},
+  {iso_code:"zh-CN", endonym_name:"简体中文"},
+];
+const chineseRoot = "/zh-cn";
+const isChinesePath = path => path === chineseRoot || path.startsWith(chineseRoot + "/");
+const withoutLanguage = path => isChinesePath(path) ? path.slice(chineseRoot.length) || "/" : path;
+const inLanguage = (value, language) => language === "zh-CN" && /^\/(?!\/)/.test(value) && !value.includes("\\")
+  ? chineseRoot + value : value;
+const languageCopy = {
+  en:data("locales/en.default.json"),
+  "zh-CN":data("locales/zh-CN.json"),
+};
+const previewChinese = JSON.parse(readFileSync(new URL("../preview/content.zh-CN.json", import.meta.url), "utf8"));
+const previewCopyFields = new Set(["title","heading","label","primary_label","secondary_label","eyebrow","text",
+  "quote","content","message","description","excerpt_or_content","question","answer","caption","person","bio",
+  "page_title","page_description"]);
+liquid.registerFilter("t", function (key, ...args) {
+  const lang = this.context.get(["request","locale","iso_code"]);
+  const from = copy => key.split(".").reduce((value, part) => value?.[part], copy);
+  const options = Object.fromEntries(args.filter(Array.isArray));
+  return (from(languageCopy[lang]) ?? from(languageCopy.en) ?? key)
+    .replace(/\{\{\s*(\w+)\s*\}\}/g, (match, name) => name in options ? options[name] : match);
+});
+
+function localizePreview(value, language) {
+  if (language !== "zh-CN") return value;
+  if (Array.isArray(value)) return value.map(entry => localizePreview(entry, language));
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => {
+    if (typeof item !== "string") return [key, localizePreview(item, language)];
+    if (key === "url" || key === "link" || key.endsWith("_url")) {
+      return [key, /^\/(assets|preview)\//.test(item) ? item : inLanguage(item, language)];
+    }
+    if (previewCopyFields.has(key) && Object.hasOwn(previewChinese,item)) return [key, previewChinese[item]];
+    return [key,item];
+  }));
+}
 liquid.registerFilter("asset_url", name => `/assets/${name}`);
 liquid.registerFilter("stylesheet_tag", url => `<link rel="stylesheet" href="${escape(url)}">`);
 liquid.registerFilter("preload_tag", (url, ...attrs) => {
@@ -41,15 +79,17 @@ const routes = {
 const picture = {url:"/preview/hero.webp"};
 const hasPicture = existsSync(new URL("../preview/hero.webp", import.meta.url));
 const catalog = JSON.parse(readFileSync(new URL("../preview/catalog.json", import.meta.url), "utf8"));
-const pieces = catalog.map(({title,handle,code,base,price}) => {
+const previewPhotos = new Set(["hero.webp", ...catalog.flatMap(item => item.image ? [item.image] : [])]);
+const pieces = catalog.map(({title,handle,code,base,price,image}) => {
   const variants = [
     {id:base + 1, title:"Small", price, sku:`${code}-1`, available:true},
     {id:base + 2, title:"Large", price:price + 400, sku:`${code}-2`, available:false},
   ];
+  const productImage = image ? {url:`/preview/${image}`} : hasPicture ? picture : null;
   return {title,handle,url:`/products/${handle}`,price,available:true,
     metafields:{orfate:{product_code:{value:code}}}, variants, selected_or_first_available_variant:variants[0],
     description:"<p>A sample listing for the theme preview.</p>",object_type:"product",
-    ...(hasPicture ? {featured_image:picture,images:[picture]} : {})};
+    ...(productImage ? {featured_image:productImage,images:[productImage]} : {})};
 });
 const story = {title:"Notes on stone",url:"/blogs/journal/notes-on-stone",published_at:"2026-01-10",
   excerpt_or_content:"A closer look at the surfaces, shapes and colors of natural stone.",object_type:"article",
@@ -129,22 +169,29 @@ async function renderSections(config, context, templateName) {
       .replace(/\{%\s*schema\s*%\}[\s\S]*?\{%\s*endschema\s*%\}/g, "")
       .replace(/\{%\s*form\s+'product'[^%]+%\}([\s\S]*?)\{%\s*endform\s*%\}/g,
         '<form action="{{ routes.cart_add_url }}" method="post" class="shopify-product-form">$1</form>')
+      .replace(/\{%\s*form\s+'localization'[^%]+%\}([\s\S]*?)\{%\s*endform\s*%\}/g,
+        '<form method="post" action="/localization" class="language-switch"><input type="hidden" name="return_to" value="{{ preview_return_to | escape }}">$1</form>')
       .replace(/\{%\s*(?:paginate\s+[^%]+|endpaginate)\s*%\}/g, "");
-    result.push(await liquid.parseAndRender(text, {...context,
-      section:{id,index:position + 1,settings:settingsFor(schema.type,schema.settings ?? {},templateName),blocks}}));
+    const section = localizePreview({
+      id,index:position + 1,settings:settingsFor(schema.type,schema.settings ?? {},templateName),blocks,
+    }, context.request.locale.iso_code);
+    result.push(await liquid.parseAndRender(text, {...context, section}, {globals:context}));
   }
   return result.join("\n");
 }
 
-const suggestions = q => [...pieces,story,faq].filter(item => item.title.toLowerCase().includes(q.toLowerCase()));
+const suggestions = (q, language) => [...pieces,story,faq].filter(item =>
+  [item.title,localizePreview(item, language).title].some(title => title.toLowerCase().includes(q.toLowerCase())));
 export async function renderPage(url) {
-  const name = previewTemplates[url.pathname] ?? "404";
+  const path = withoutLanguage(url.pathname);
+  const language = languages[isChinesePath(url.pathname) ? 1 : 0];
+  const name = previewTemplates[path] ?? "404";
   const q = url.searchParams.get("q") ?? "";
-  const matches = suggestions(q);
-  const page = allPages[url.pathname] ?? {};
+  const matches = suggestions(q, language.iso_code);
+  const page = allPages[path] ?? {};
   const collection = {handle:"all",title:"All pieces",url:routes.all_products_collection_url,products:pieces};
-  const context = {
-    routes, page, product:pieces.find(item => item.url === url.pathname), collection, collections:{all:collection},
+  const context = localizePreview({
+    routes, page, product:pieces.find(item => item.url === path), collection, collections:{all:collection},
     customer:process.env.ORFATE_PREVIEW_API_PORT && process.env.ORFATE_PREVIEW_SIGNING_SECRET && process.env.ORFATE_PREVIEW_GUEST !== "true" ? {id:10001} : null,
     article:story, blog:{title:"Journal",articles:[story]},
     shop:{name:"Orfate",customer_accounts_enabled:true,policies:[{url:"/pages/policy",title:"Store policy"}]},
@@ -152,23 +199,25 @@ export async function renderPage(url) {
       "my-home":allPages["/pages/my-home"],"account-details":allPages["/pages/account-details"],
       verify:allPages["/pages/verify"],wishlist:allPages["/pages/wishlist"],
       checkout:allPages["/pages/checkout"],orders:allPages["/pages/orders"],"order-lookup":allPages["/pages/order-lookup"],
-      "my-pieces":allPages["/pages/my-pieces"]},
+      "my-pieces":allPages["/pages/my-pieces"],aftersales:allPages["/pages/aftersales"]},
     settings:{orfate_bag_enabled:process.env.ORFATE_PREVIEW_BAG_ENABLED === "true",
       orfate_checkout_enabled:process.env.ORFATE_PREVIEW_CHECKOUT_ENABLED === "true",
       orfate_orders_enabled:process.env.ORFATE_PREVIEW_ORDERS_ENABLED === "true",
       orfate_aftersales_enabled:process.env.ORFATE_PREVIEW_AFTERSALES_ENABLED === "true",
       orfate_element_email_enabled:process.env.ORFATE_PREVIEW_ELEMENT_EMAIL_ENABLED === "true",
       orfate_holdings_enabled:process.env.ORFATE_PREVIEW_HOLDINGS_ENABLED === "true"},
-    request:{locale:{iso_code:"en"},page_type:typeByTemplate[name] ?? name.split(".")[0]},
+    request:{locale:language,page_type:typeByTemplate[name] ?? name.split(".")[0]},
+    localization:{language,available_languages:languages},
+    preview_return_to:url.pathname + (path === "/pages/verify" ? "" : url.search),
     template:{suffix:name.split(".")[1]}, search:{performed:url.searchParams.has("q"),terms:q,results:matches,results_count:matches.length},
     cart:{item_count:0,items:[]}, canonical_url:name === "page.verify" ? url.origin + url.pathname : url.href,
     page_title:page.title ?? (name === "index" ? "Orfate" : name.split(".")[0]),
     page_description:"Local storefront theme preview", content_for_header:"",
-  };
+  }, language.iso_code);
   context.content_for_layout = await renderSections(data(`templates/${name}.json`), context, name);
   const layout = read("layout/theme.liquid").replace(/\{% sections '([a-z-]+)' %\}/g, (_, group) => `{{ ${group.replaceAll("-","_")} }}`);
   for (const group of ["header-group","footer-group"]) context[group.replaceAll("-","_")] = await renderSections(data(`sections/${group}.json`), context, name);
-  return {status:name === "404" ? 404 : 200,html:await liquid.parseAndRender(layout, context)};
+  return {status:name === "404" ? 404 : 200,html:await liquid.parseAndRender(layout, context, {globals:context})};
 }
 
 async function previewProxy(req, res, url) {
@@ -236,6 +285,25 @@ export function startPreview(port = Number(process.env.PORT ?? 4178)) {
   return createServer(async (req,res) => {
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
     try {
+      if (req.method === "POST" && url.pathname === "/localization") {
+        let body = "";
+        for await (const chunk of req) {
+          body += chunk;
+          if (body.length > 8192) {res.writeHead(413).end();return;}
+        }
+        const form = new URLSearchParams(body);
+        const language = languages.find(entry => entry.iso_code === form.get("language_code"));
+        const destination = form.get("return_to") ?? "/";
+        const target = new URL(destination, url.origin);
+        if (!language || !destination.startsWith("/") || target.origin !== url.origin ||
+            target.username || target.password || target.pathname.startsWith("//")) {
+          res.writeHead(400).end();return;
+        }
+        const path = withoutLanguage(target.pathname);
+        if (path.startsWith("//")) {res.writeHead(400).end();return;}
+        res.writeHead(303,{Location:inLanguage(path, language.iso_code) + target.search + target.hash}).end();
+        return;
+      }
       const localProxy = /^\/apps\/orfate\/v1\/(?:me|places|reading-relationships|readings(?:\/[A-Za-z0-9-]+(?:\/text)?)?|listing(?:\/people)?|products\/(?:cards|context|[A-Za-z0-9_-]+\/(?:context|favorite|waitlist)))$/;
       const profileProxy = /^\/apps\/orfate\/v1\/(?:preferences(?:\/email-link)?|profiles(?:\/[A-Za-z0-9_-]+(?:\/(?:[A-Za-z0-9_-]+|addresses\/[a-z0-9-]+(?:\/default)?))?)?)$/;
       const verificationProxy = /^\/apps\/orfate\/v1\/verify(?:\/photo)?$/;
@@ -247,8 +315,9 @@ export function startPreview(port = Number(process.env.PORT ?? 4178)) {
         await previewProxy(req, res, url);
         return;
       }
-      if (url.pathname === "/search/suggest.json") {
-        const entries = suggestions(url.searchParams.get("q") ?? "");
+      if (withoutLanguage(url.pathname) === "/search/suggest.json") {
+        const language = isChinesePath(url.pathname) ? "zh-CN" : "en";
+        const entries = localizePreview(suggestions(url.searchParams.get("q") ?? "", language), language);
         res.setHeader("content-type","application/json; charset=utf-8");
         res.end(JSON.stringify({resources:{results:{
           products:entries.filter(item => item.object_type === "product"),
@@ -263,9 +332,9 @@ export function startPreview(port = Number(process.env.PORT ?? 4178)) {
         return;
       }
       const asset = /^\/assets\/([a-zA-Z0-9_.-]+\.(?:js|css|woff2))$/.exec(url.pathname)?.[1];
-      const isPhoto = url.pathname === "/preview/hero.webp";
-      if (asset || isPhoto) {
-        const location = asset ? new URL(`assets/${asset}`,root) : new URL("../preview/hero.webp",import.meta.url);
+      const photo = /^\/preview\/([a-z0-9-]+\.webp)$/.exec(url.pathname)?.[1];
+      if (asset || photo && previewPhotos.has(photo)) {
+        const location = asset ? new URL(`assets/${asset}`,root) : new URL(`../preview/${photo}`,import.meta.url);
         if (!existsSync(location)) {res.statusCode = 404;res.end();return;}
         const types = {css:"text/css",js:"text/javascript",woff2:"font/woff2",webp:"image/webp"};
         res.setHeader("content-type",types[url.pathname.split(".").at(-1)]);

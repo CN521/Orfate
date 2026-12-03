@@ -1,3 +1,4 @@
+import {storePath, t} from "../language";
 import {request} from "../api";
 import {money} from "./catalog-context";
 import {add, button, link, localDate, message} from "./home-controls";
@@ -17,7 +18,7 @@ export function holdingPhoto(root:HTMLElement, item:Held) {
   if (item.photo_id === null) return;
   const img = add(root,"img");
   img.className = "holding-photo";
-  img.alt = `Photograph of ${item.title}`;
+  img.alt = t("Photograph of {0}", item.title);
   img.loading = "lazy";
   img.src = `/apps/orfate/v1/holdings/${item.id}/photos/${item.photo_id}`;
 }
@@ -39,9 +40,9 @@ function mutation(
 
 function giver(root:HTMLElement, item:Held, shared:Shared[], status:HTMLElement) {
   const details = add(root,"details");
-  add(details,"summary","Edit giver note");
+  add(details,"summary",t("Edit giver note"));
   const form = add(details,"form",undefined,"checkout-form");
-  const noteLabel = add(form,"label","Giver note");
+  const noteLabel = add(form,"label",t("Giver note"));
   const input = add(noteLabel,"input");
   input.name = "giver_note";
   input.maxLength = 120;
@@ -49,13 +50,13 @@ function giver(root:HTMLElement, item:Held, shared:Shared[], status:HTMLElement)
   const caption = add(root,"p",item.giver_note ?? "");
   let select:HTMLSelectElement | undefined;
   if (shared.length) {
-    const label = add(form,"label","Shared profile");
+    const label = add(form,"label",t("Shared profile"));
     select = add(label,"select");
-    select.add(new Option("None",""));
+    select.add(new Option(t("None"),""));
     for (const profile of shared) select.add(new Option(profile.name,profile.id));
     select.value = item.giver_profile ?? "";
   }
-  const save = add(form,"button","Save note","btn btn-outline");
+  const save = add(form,"button",t("Save note"),"btn btn-outline");
   save.type = "submit";
   form.onsubmit = async event => {
     event.preventDefault();
@@ -66,7 +67,7 @@ function giver(root:HTMLElement, item:Held, shared:Shared[], status:HTMLElement)
         method:"PATCH",body:{giver_note:note || null,giver_profile:select ? select.value || null : item.giver_profile},
       });
       caption.textContent = note;
-      status.textContent = "Note saved.";
+      status.textContent = t("Note saved.");
       details.open = false;
       details.querySelector("summary")?.focus();
     } catch (error) {status.textContent = message(error);}
@@ -84,44 +85,44 @@ export async function initHoldings() {
   const page = Math.max(1,Number.parseInt(search.get("page") ?? "",10) || 1);
   const api = gifts ? "/holdings/gifts" : "/holdings";
   const target = (number:number) => gifts ? `?view=gifts&page=${number}` : `?page=${number}`;
-  root.querySelector<HTMLElement>("[data-holdings-title]")!.textContent = gifts ? "Bought for others" : "My pieces";
+  root.querySelector<HTMLElement>("[data-holdings-title]")!.textContent = gifts ? t("Bought for others") : t("My pieces");
 
   async function load() {
     try {
       const result = await request<{items:(Held|Gift)[];next_page:number | null;givers?:Shared[]}>(`${api}?page=${page}`);
       list.replaceChildren();
-      if (!result.items.length) add(list,"p",gifts ? "No delivered gifts to show yet." : "You don’t have any registered pieces yet.");
+      if (!result.items.length) add(list,"p",gifts ? t("No delivered gifts to show yet.") : t("You don’t have any registered pieces yet."));
       for (const item of result.items) {
         const card = add(list,"article",undefined,"home-card");
         add(card,"h2",item.title,"t-h3");
         if ("source" in item) {
           holdingPhoto(card,item);
           add(card,"p",item.piece_no);
-          add(card,"p",item.source === "gift" ? "Gift" : item.source === "purchase" ? "Purchase" : "Claimed with a card");
-          if (item.claim_notice) add(card,"p","Someone else requested to claim this piece. You can release it here.");
-          mutation(card,"Release piece","Anyone with this piece and its card can claim it after release.",status,async () => {
+          add(card,"p",item.source === "gift" ? t("Gift") : item.source === "purchase" ? t("Purchase") : t("Claimed with a card"));
+          if (item.claim_notice) add(card,"p",t("Someone else requested to claim this piece. You can release it here."));
+          mutation(card,t("Release piece"),t("Anyone with this piece and its card can claim it after release."),status,async () => {
             await request(`/holdings/${item.id}`,{method:"DELETE"});
             await load();
-            status.textContent = "Piece released.";
+            status.textContent = t("Piece released.");
           });
           if (item.source !== "purchase") giver(card,item,result.givers ?? [],status);
         } else {
           const amount = item.paid_minor ?? item.unit_price_minor;
-          if (item.recipient) add(card,"p",`For ${item.recipient}`);
-          if (item.delivered_at) add(card,"p",`Delivered ${localDate(item.delivered_at)}`);
+          if (item.recipient) add(card,"p",t("For {0}", item.recipient));
+          if (item.delivered_at) add(card,"p",t("Delivered {0}", localDate(item.delivered_at)));
           if (amount !== null) add(card,"p",money(amount,item.currency));
-          link(card,"View order",`/pages/orders?order=${encodeURIComponent(item.order_no)}`);
-          mutation(card,"Hide record","This removes the gift from your list.",status,async () => {
+          link(card,t("View order"),storePath(`/pages/orders?order=${encodeURIComponent(item.order_no)}`));
+          mutation(card,t("Hide record"),t("This removes the gift from your list."),status,async () => {
             await request(`/holdings/gifts/${item.id}`,{method:"DELETE"});
             await load();
-            status.textContent = "Gift record hidden.";
+            status.textContent = t("Gift record hidden.");
           });
         }
       }
       const pages = add(list,"nav",undefined,"home-actions");
-      pages.setAttribute("aria-label","Piece pages");
-      if (page > 1) link(pages,"Previous page",target(page - 1));
-      if (result.next_page) link(pages,"Next page",target(result.next_page));
+      pages.setAttribute("aria-label",t("Piece pages"));
+      if (page > 1) link(pages,t("Previous page"),target(page - 1));
+      if (result.next_page) link(pages,t("Next page"),target(result.next_page));
       if (!pages.childElementCount) pages.remove();
       status.textContent = "";
     } catch (error) {status.textContent = message(error);}

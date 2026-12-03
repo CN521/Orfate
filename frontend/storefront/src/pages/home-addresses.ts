@@ -1,3 +1,4 @@
+import {t} from "../language";
 import {request} from "../api";
 import {add, busy, button, formValues, message} from "./home-controls";
 import type {Confirm, Mutate} from "./home-controls";
@@ -55,20 +56,20 @@ export function addresses(dialog: HTMLDialogElement, mutate: Mutate, confirm: Co
       add(card, "p", [address.line1,address.line2,address.city,address.state,address.postal_code,address.country].filter(Boolean).join(", "));
       if (address.phone) add(card, "p", address.phone);
       const actions = add(card, "div", "", "home-actions");
-      button(actions, "Edit address", () => edit(address));
+      button(actions, t("Edit address"), () => edit(address));
       if (!address.is_default) {
-        const makeDefault = button(actions, "Make default", () => void busy(makeDefault,status,async () => {
+        const makeDefault = button(actions, t("Make default"), () => void busy(makeDefault,status,async () => {
           await mutate("PUT", `${base}/${address.id}/default`);
           await load();
         }));
       }
-      const remove = button(actions, "Remove address", () => void busy(remove,status,async () => {
-        if (!await confirm(`Remove the address “${address.label}”?`)) return;
+      const remove = button(actions, t("Remove address"), () => void busy(remove,status,async () => {
+        if (!await confirm(t("Remove the address “{0}”?", address.label))) return;
         await mutate("DELETE", `${base}/${address.id}`);
         await load();
       }));
     }
-    if (!items.length) add(list, "p", "No saved addresses.");
+    if (!items.length) add(list, "p", t("No saved addresses."));
   }
 
   form.addEventListener("submit", event => {
@@ -79,7 +80,7 @@ export function addresses(dialog: HTMLDialogElement, mutate: Mutate, confirm: Co
     void busy(submit,status,async () => {
       await mutate(selected ? "PATCH" : "POST", selected ? `${base}/${selected}` : base, data);
       await load();
-      status.textContent = "Address saved.";
+      status.textContent = t("Address saved.");
     });
   });
   create.onclick = () => edit();
@@ -94,7 +95,7 @@ export function addresses(dialog: HTMLDialogElement, mutate: Mutate, confirm: Co
   return (profileId: string) => {
     base = `/profiles/${encodeURIComponent(profileId)}/addresses`;
     count.textContent = "";
-    status.textContent = "Loading addresses…";
+    status.textContent = t("Loading addresses…");
     dialog.showModal();
     void load().then(() => {status.textContent = "";}).catch(error => {
       if (dialog.open) status.textContent = message(error);

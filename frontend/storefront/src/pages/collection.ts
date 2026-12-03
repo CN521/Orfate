@@ -1,3 +1,4 @@
+import {t} from "../language";
 import {request, StorefrontError} from "../api";
 import {listingView, setThemeElement} from "../appearance";
 import {
@@ -10,7 +11,7 @@ import type {Block} from "./catalog-pages";
 
 type Order = "system" | "price_asc" | "price_desc" | "sales_desc";
 const orderLabels: Record<Order, string> = {
-  system:"Price", price_asc:"Price ↑", price_desc:"Price ↓", sales_desc:"Price",
+  system:t("Price"), price_asc:t("Price ↑"), price_desc:t("Price ↓"), sales_desc:t("Price"),
 };
 const priceOrder: Record<Order, Order> = {
   system:"price_asc", price_asc:"price_desc", price_desc:"system", sales_desc:"price_asc",
@@ -26,7 +27,7 @@ function choice(group: HTMLElement, name: string, value: string) {
   group.append(wrapper);
 }
 
-function productCard(item: CatalogItem, details: Card, unmatched: boolean, listingRoot: string) {
+function productCard(item: CatalogItem, details: Card, unmatched: boolean, listingRoot: string, recipient: Context) {
   const article = document.createElement("article");
   article.className = "product-card";
   article.dataset.productCode = item.code;
@@ -34,6 +35,7 @@ function productCard(item: CatalogItem, details: Card, unmatched: boolean, listi
   link.href = `${listingRoot}products/${encodeURIComponent(details.handle)}`;
   link.className = "product-card-link";
   attachEntry(link, item.code, unmatched);
+  link.addEventListener("click", () => remember(recipient));
   const frame = document.createElement("div");
   frame.className = "product-image catalog-card-image";
   for (const source of details.images) {
@@ -55,10 +57,10 @@ function productCard(item: CatalogItem, details: Card, unmatched: boolean, listi
     return line;
   };
   const price = slot("product-price", money(details.price_minor, details.currency));
-  const material = slot("product-material", details.materials?.join(" · ") ?? "");
+  const material = slot("product-material", details.materials?.map(label).join(" · ") ?? "");
   const offer = details.promotion;
   const promotion = slot("product-promotion", offer ? [offer.title, offer.condition].filter(Boolean).join(" · ") : "");
-  const stock = slot("product-stock", !details.in_stock ? "Sold out" : details.has_unavailable_variant ? "Some options are sold out" : "");
+  const stock = slot("product-stock", !details.in_stock ? t("Sold out") : details.has_unavailable_variant ? t("Some options are sold out") : "");
   const attrs = document.createElement("div");
   attrs.className = "piece-attributes";
   elementLabel(attrs, item.attributes);
@@ -77,7 +79,7 @@ const blocksFor = (result: Listing, expanded: boolean): Block[] => {
   if (result.sections.pieces) return [{key:"pieces", items:result.sections.pieces}];
   const blocks: Block[] = [
     {key:"recommended", items:result.sections.recommended ?? []},
-    {key:"attributeless", title:"Pieces without an element", items:result.sections.attributeless ?? []},
+    {key:"attributeless", title:t("Pieces without an element"), items:result.sections.attributeless ?? []},
   ];
   if (result.sections.unmatched?.length) {
     blocks.push({key:"unmatched", disclosure:true, items:expanded ? result.sections.unmatched : []});
@@ -115,6 +117,7 @@ export async function initCollection() {
     : saved && (saved.mode === "all_attributed" || saved.mode === "all_attributeless")
       ? saved : {mode:self ? "self" : "all_attributed", period:self?.current_available ? "current" : "lifetime"};
   let result: Listing | null = null;
+  let resultContext = current;
   let page = 0;
   let expanded = false;
   let list = listingView() === "list";
@@ -132,6 +135,7 @@ export async function initCollection() {
 
   async function render(focus = false, enterUnmatched = false) {
     if (!result) return;
+    const recipient = resultContext;
     cardRequest?.abort();
     const controller = new AbortController();
     cardRequest = controller;
@@ -145,7 +149,7 @@ export async function initCollection() {
       if (controller.signal.aborted) return;
       for (const entry of result) for (const [code, card] of Object.entries(entry.cards)) cardCache.set(code, card);
     } catch {
-      if (!controller.signal.aborted) status.textContent = "Some pieces are temporarily unavailable.";
+      if (!controller.signal.aborted) status.textContent = t("Some pieces are temporarily unavailable.");
       return;
     }
     const content = document.createDocumentFragment();
@@ -161,7 +165,7 @@ export async function initCollection() {
         button.type = "button";
         button.className = "catalog-divider text-link";
         button.setAttribute("aria-expanded", String(expanded));
-        button.textContent = expanded ? "Hide other pieces" : "Browse other pieces";
+        button.textContent = expanded ? t("Hide other pieces") : t("Browse other pieces");
         button.onclick = async () => {
           if (button.hasAttribute("aria-busy")) return;
           button.setAttribute("aria-busy", "true");
@@ -187,7 +191,7 @@ export async function initCollection() {
       }
       for (const item of part.items) {
         const detail = cardCache.get(item.code);
-        if (detail) grid.append(productCard(item, detail, part.key === "unmatched", root));
+        if (detail) grid.append(productCard(item, detail, part.key === "unmatched", root, recipient));
       }
       content.append(grid);
     }
@@ -203,11 +207,11 @@ export async function initCollection() {
         button.onclick = () => {page += offset; void render(true);};
         pageNav.append(button);
       };
-      move("Previous", -1, page === 0);
+      move(t("Previous"), -1, page === 0);
       const count = document.createElement("span");
-      count.textContent = `Page ${page + 1} of ${pages.length}`;
+      count.textContent = t("Page {0} of {1}", page + 1, pages.length);
       pageNav.append(count);
-      move("Next", 1, page === pages.length - 1);
+      move(t("Next"), 1, page === pages.length - 1);
     }
     if (focus) goToTop();
   }
@@ -237,12 +241,12 @@ export async function initCollection() {
       chip.className = "btn btn-outline";
       chip.type = "button";
       const descriptions: Record<string, string> = {
-        price_min:`From ${Number(value) / 100}`, price_max:`Up to ${Number(value) / 100}`,
-        in_stock:"In stock", on_sale:"On offer",
+        price_min:t("From {0}", Number(value) / 100), price_max:t("Up to {0}", Number(value) / 100),
+        in_stock:t("In stock"), on_sale:t("On offer"),
       };
       const title = descriptions[key] ?? label(value);
       chip.textContent = `${title} ×`;
-      chip.setAttribute("aria-label", `Remove ${title} filter`);
+      chip.setAttribute("aria-label", t("Remove {0} filter", title));
       chip.onclick = () => {activeFilters.delete(key, value); void refresh();};
       chips.append(chip);
     }
@@ -250,7 +254,7 @@ export async function initCollection() {
       const clear = document.createElement("button");
       clear.type = "button";
       clear.className = "text-link";
-      clear.textContent = "Clear all";
+      clear.textContent = t("Clear all");
       clear.onclick = () => {activeFilters = new URLSearchParams(); void refresh();};
       chips.append(clear);
     }
@@ -262,7 +266,7 @@ export async function initCollection() {
     const controller = new AbortController();
     listingRequest = controller;
     page = 0;
-    status.textContent = "Loading pieces…";
+    status.textContent = t("Loading pieces…");
     const query = personQuery(current);
     query.set("sort", sort);
     if (host.dataset.category) query.set("category", host.dataset.category);
@@ -272,15 +276,16 @@ export async function initCollection() {
       if (controller.signal.aborted) return;
       result = reply;
       current.period = reply.period;
+      resultContext = {...current};
       remember(current);
       controls.hidden = false;
       fallback.hidden = true;
       output.hidden = false;
       status.textContent = reply.no_recommendation
-        ? "This birth-time range is too broad for reliable recommendations. You can still explore pieces without an element."
+        ? t("This birth-time range is too broad for reliable recommendations. You can still explore pieces without an element.")
         : matched(current.mode) && !reply.reading_available
-          ? "Create a reading to see pieces for you."
-          : Object.values(reply.sections).some(items => items.length) ? "" : "No pieces match these filters.";
+          ? t("Create a reading to see pieces for you.")
+          : Object.values(reply.sections).some(items => items.length) ? "" : t("No pieces match these filters.");
       const readingLink = controls.querySelector<HTMLElement>("[data-catalog-reading]");
       if (readingLink) readingLink.hidden = !matched(current.mode) || reply.reading_available;
       for (const button of modeButtons) button.setAttribute("aria-pressed", String(button.dataset.mode === current.mode));
@@ -299,7 +304,7 @@ export async function initCollection() {
     } catch (error) {
       if (controller.signal.aborted) return;
       status.textContent = result
-        ? error instanceof StorefrontError ? error.message : "Pieces are temporarily unavailable."
+        ? error instanceof StorefrontError ? error.message : t("Pieces are temporarily unavailable.")
         : "";
     }
   }
@@ -352,7 +357,7 @@ export async function initCollection() {
     const values = new FormData(form);
     const min = form.elements.namedItem("price_min") as HTMLInputElement;
     const max = form.elements.namedItem("price_max") as HTMLInputElement;
-    max.setCustomValidity(min.value && max.value && Number(min.value) > Number(max.value) ? "Enter a maximum at least as large as the minimum." : "");
+    max.setCustomValidity(min.value && max.value && Number(min.value) > Number(max.value) ? t("Enter a maximum at least as large as the minimum.") : "");
     if (!form.reportValidity()) return;
     const updated = new URLSearchParams();
     for (const [key, raw] of values) {

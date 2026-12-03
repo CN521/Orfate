@@ -78,6 +78,8 @@ h1,h2,h3,p,figure,blockquote{margin:0}
 .nav-left,.nav-actions{display:flex;min-width:0;align-items:center;gap:var(--space-sm);height:100%}
 .nav-left>a,.nav-dropdown>summary{min-height:44px;display:flex;align-items:center;padding-inline:8px;white-space:nowrap;text-decoration:none}
 .nav-actions{justify-content:flex-end}
+.language-switch{flex:none;margin:0}
+.language-switch button{min-inline-size:32px;min-block-size:36px;padding:0 3px;border:0;background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:.75rem;white-space:nowrap}
 .wordmark{font-family:var(--font-serif);font-size:1.625rem;font-weight:500;letter-spacing:.21em;text-transform:uppercase;text-decoration:none;line-height:1;white-space:nowrap}
 .wordmark img{max-width:min(140px,22vw)}
 .mobile-search{display:none}
@@ -250,7 +252,7 @@ body[data-theme-ready],body[data-theme-ready] :is(.site-chrome,.store-header,.dr
 }
 @media(max-width:899px){.product-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){
-  .container-page{padding-inline:20px}.nav-row{gap:4px;padding-inline:8px}
+  .container-page{padding-inline:20px}.nav-row{grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);gap:4px;padding-inline:8px}
   .nav-actions,.nav-left{gap:0}.nav-left>a,.nav-dropdown>summary{padding-inline:2px}
   .nav-row .icon-button{min-width:36px}.desktop-search,.desktop-account{display:none}
   .mobile-search{display:inline-grid}.account-drawer{display:block}
@@ -263,7 +265,7 @@ body[data-theme-ready],body[data-theme-ready] :is(.site-chrome,.store-header,.dr
   .product-grid,.footer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .article-grid{grid-template-columns:1fr}.element-dot{width:6px;height:6px}
 }
-@media(max-width:359px){.wordmark{font-size:1rem}.nav-row .icon-button{min-width:32px}.nav-left>a,.nav-dropdown>summary{font-size:.75rem}}
+@media(max-width:359px){.wordmark{font-size:1rem}.nav-row .icon-button{min-width:32px}.nav-left>a,.nav-left>.nav-dropdown{display:none}}
 
 .catalog-controls{display:grid;gap:var(--space-sm);justify-items:start;margin-block:var(--space-lg)}
 .catalog-controls[hidden]{display:none}
