@@ -65,6 +65,8 @@
 
 2026-12-03 AWS 测试部署预检。已在目标 AWS 账户的 `us-east-1` 确认无活动 CloudFormation 栈。历史 `orfate-test-network` 为 `DELETE_COMPLETE`，原 `VpcCidr` 为 `10.70.0.0/22`，与同区域唯一的默认 VPC `172.31.0.0/16` 不重叠。ACM 证书列表为空，底座模板需要公网和内网 ALB 证书。部署前须确认可管理 DNS 的测试域名、内网证书与 D20 专用网段。未新建 AWS 资源。四套 CloudFormation 模板通过 `us-east-1` 的 `cfn-lint`，发布专项 4 项通过。
 
+2026-12-03 在 `us-east-1` 签发 ACM 公有不可导出证书 `4c599d61-7114-4e87-b48b-b5862356deac`，覆盖 `api-test.zhonghaohao.win`、`admin-test.zhonghaohao.win`、`intake-test.zhonghaohao.win`。Cloudflare 的三条验证 CNAME 均已公开解析，目标与 ACM 一致，三个域名的验证状态均为成功。下一次部署先核对 D20 专用网段，再配置测试网络和内外 ALB。公网接口的流量记录待 ALB 就绪后设置，管理与录入的流量解析通过专用网络配置。
+
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
 |---|---|---|---|---|
 | V6 · 换手机号继承营销短信授权 | **待法务确认**。美国联邦规则对适用的营销触达有书面同意条件，涉及授权覆盖的电话号码。已有号码同意能否用于新号码，需正式评估卷 4 §4.7 的做法。 | 美国电信/隐私法务签署适用场景，账户负责人据此确认新号码授权、凭证留存、退订与重新授权策略。 | Codex · 2026-11-24 | [47 CFR §64.1200](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200) · [卷 4 §4.7][identity] |
