@@ -41,12 +41,11 @@
 - AWS `us-east-1` 测试 RDS 保留一笔专用合成已送达订单 `OF-CA9035AB59734C168362736995DB2DC3`，有三件商品和三条已提交的售后记录。开发店顾客登录后，经 Shopify App Proxy 可看到这些记录。2 MiB 照片、12 MiB MP4、16 MiB 混合包均上传成功。混合包首试断开，同一表单和幂等键重试返回 HTTP 200，耗时 24.51 秒。视频首开失败，重载后播完 20 秒，并从片尾拖回约第 7 秒。Chrome 收到 HTTP 206 及匹配的 `Content-Range`。
 - Theme Check 为 0 错误、0 警告。订单、售后、结账定向 Playwright 8 项通过。本地售后在一次性 PostgreSQL 和 Redis 上 9 项通过。样本在本机 gitignored 的 `intake/workspace/v10c-aws-20261204/`，在其他机器可用合成 JPEG 和可播放 MP4 重建。
 
-### 2026-12-04 Antigravity 续班进展（V10c 付款轮询恢复）
+### 2026-12-04 Antigravity 续班进展（V10c 全部收尾）
 
-- 已核对开发店稳定入口 `/apps/orfate/v1/ping`（200）及测试顾客登录态 `/apps/orfate/v1/me`（200），复用 `orfate-test-v10c-poll` 写入隔离合成报价/订单（`order_id=3`、`OF-AA10C0021EECFD4CB3448DA2D93B60BD`、`quote_id=66aa35b4-4777-4662-96f9-df2df92db16c`，零库存预留、`not_before=+24h` 避免派单）。
-- 在 Chrome 的 `Orfate v2.7.5` 草稿主题 `/pages/checkout` 实测通过：6 次自动轮询 `preparing` 后停止并呈现 `Check payment status`；DevTools 离线点击触发 `GET /apps/orfate/v1/checkout/payment` `net::ERR_INTERNET_DISCONNECTED`，按钮保留且无重复 `POST /checkout`；将测试单切为 `ready`（API 复核 200、`payment_state="ready"`）并取消离线后再次点击 `Check payment status`，页面即恢复显示 `Your payment link is ready. Continue to Shopify payment`。
-- 验毕已删除合成报价、软删除 `order_id=3`（确认活跃订单仅保留 `id=1` 与 `id=2`），并已删除临时私网 CloudShell `orfate-test-v10c-poll`（当前 AWS CloudShell 无任何残留 VPC 环境）。
-- **V10c 剩余唯一子项**：受控延迟与代理端到端超时上限（因当前 `a8c967d` 镜像无延迟探针端点且 `role_storefront` 仅有 5s `statement_timeout`，待用户确认是否部署临时测试探针后再执行）。
+- **付款轮询中断与手动恢复**：已核对开发店稳定入口 `/apps/orfate/v1/ping`（200）及测试顾客登录态 `/apps/orfate/v1/me`（200），复用 `orfate-test-v10c-poll` 写入隔离合成报价/订单（`order_id=3`、`OF-AA10C0021EECFD4CB3448DA2D93B60BD`、`quote_id=66aa35b4-4777-4662-96f9-df2df92db16c`，零库存预留、`not_before=+24h` 避免派单）。Chrome 在 `/pages/checkout` 实测 6 次自动轮询 `preparing` 后呈现 `Check payment status`；离线点击触发 `GET /apps/orfate/v1/checkout/payment` `net::ERR_INTERNET_DISCONNECTED`，按钮保留且无重复 `POST /checkout`；切为 `ready` 并取消离线后再次点击，页面即恢复 `Your payment link is ready. Continue to Shopify payment`。验毕已清理合成记录并删除 `orfate-test-v10c-poll`。
+- **受控延迟与代理超时上限**：经用户批准采用零代码改动方案，在测试环境临时部署 HMAC 鉴权 Lambda（`orfate-tmp-v10c-latency`）+ 公网 ALB 优先级 5 规则（`/proxy/v1/latency-probe`，实查公网 ALB `idle_timeout` 为 60 秒）配对实测：开发店 App Proxy `0/5/15/30/45/55` 秒均返回 HTTP 200，`65` 秒返回 HTTP 504（`Request timed out`）；直连公网 ALB 对照组未签名返回 403，已签名 `0/5/30/55/65` 秒均返回 HTTP 200（`65s` 为 `65.037s`）。实证 Shopify App Proxy 超时上限位于 55–65 秒（约 60 秒）。测毕已立即删除全部临时 AWS 资源（监听规则、目标组、Lambda、日志组、IAM 角色），直连与经 App Proxy 访问 `/latency-probe?delay=0` 均确认恢复 HTTP 404，`/apps/orfate/v1/ping` 保持 HTTP 200。
+- **V10a / V10b / V10c 全部验收闭环**，当前 AWS 测试环境无任何残留临时探针或 VPC CloudShell 环境。
 
 ### 从这里继续
 
