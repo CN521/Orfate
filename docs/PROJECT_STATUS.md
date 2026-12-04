@@ -1,6 +1,6 @@
 # Orfate 项目状态
 
-本页按 2026-12-04（台北时间）V10c 验收收尾更新，接力分支为 `origin/feat/antigravity-continue`。AWS、Shopify 和 GitHub 外部状态来自 [F2 最新复核](../acceptance/F2-verification.md#法务网络和灾备) 和 [F3 实测](../acceptance/F3-acceptance.md#aws-测试环境启动核验)。继续联调前以实时查询为准。
+本页按 2026-12-04（台北时间）首次 CI/CD 测试环境自动发布验收更新，接力分支为 `origin/feat/antigravity-continue`（已与 `origin/main` 对齐）。AWS、Shopify 和 GitHub 外部状态来自 [F2 最新复核](../acceptance/F2-verification.md#法务网络和灾备) 和 [F3 实测](../acceptance/F3-acceptance.md#aws-测试环境启动核验)。继续联调前以实时查询为准。
 
 ## 已完成和已验收
 
@@ -12,12 +12,12 @@
 | 后台与录入 | 后台已具备账号权限、审批、库与采购、商品、库存、实拍图、发货和售后等模块的源码与本地验证。AWS 测试后台已在 Chrome 经 Tailscale 使用测试超管登录并绑定 WebAuthn Passkey。录入工具拥有本地页面，AWS 录入 API 可经 Tailscale 访问，已验证 `/healthz`；真实素材的完整录入流程待验收。 |
 | 测试基础设施 | AWS `us-east-1` 网络、Tailscale、基础依赖、底座、应用密钥、ECS 服务、运维共 7 个测试栈已部署。测试库为 PostgreSQL 16.16、Alembic `0029`。最近复核时五个 ECS 服务各 1 运行、0 等待，均健康，三个 ALB 目标组健康。公网 API 和私网后台、录入已验证 DNS 和完整 TLS。 |
 | Shopify 联调 | Orfate Dev 应用最近记录为 `orfate-dev-10`，开发店为 `orfate-dev-bpug5ck1.myshopify.com`。App Proxy 已切到 AWS 测试入口，六条开发店 Webhook 指向 AWS。验证码、Passkey、访问凭据和付款链接都由所属系统管理。 |
-| 发布与运维准备 | 应用和备份镜像已推送测试 ECR，GitHub `test` 环境的六项变量及 OIDC 角色已建立。测试运维栈已创建，异地备份调度仍为 `DISABLED`，`StorefrontProbeUrl` 为空。首次 GitHub AWS 发布未完成。 |
+| 发布与运维准备 | 远端 `main` 已建立并设为默认分支，GitHub `test` 环境已锁定仅允许 `main` 部署（策略 ID `69513975`）。2026-12-04 首次端到端跑通 `Orfate CI`（Run `47364610718` 全绿）与 `Orfate AWS release` OIDC `test` 发布（Run `47365726702`，推送 `1311f7f` 应用/备份双镜像、完成迁移、`orfate-test-services` 5 服务 / 3 ALB 健康冒烟及 `orfate-test-operations` 更新；`production` 作业于审批检查安全阻断）。异地备份调度仍为 `DISABLED`，`StorefrontProbeUrl` 为空。 |
 
 ## 正在推进与已知问题
 
 - **产品经理自助体验**仍待实际验收。后台入口为 [测试后台](https://admin-test.zhonghaohao.win/)，访问需要经授权的 Tailscale 接入和独立后台账号。现有测试超管已验证登录。产品经理的账号、设备接入和具体体验时间未确认。
-- **自动发布安全与可用性**已有关键收敛，仍余 GitHub 分支侧前置。2026-12-04 已收敛 `orfate-test-release` OIDC 角色内联策略（移除 `iam:PutRolePolicy`、`ecs:RunTask` 严格限定测试迁移任务及 `ecs:cluster` 条件、`iam:PassRole` 按目标服务拆分，并经 4 项 `iam simulate-principal-policy` 验证）。剩余前置为建立并保护远端 `main`、将 GitHub `test` 环境部署来源锁定至 `main`，随后可执行首次 `test` 发布试跑。[AWS 交接复核](../acceptance/AWS-staging-handoff.md#codex-接班复核)
+- **自动发布安全与可用性（测试环境已闭环；生产侧待升级 GitHub 计划）**。2026-12-04 已通过 `Orfate CI`（`47364610718`）与 `Orfate AWS release`（`47365726702`）端到端实测验证 `test` 自动发布：`orfate-test-release` 信任策略严格锁定 GitHub 不可变 ID `sub`（`repo:CN521@50309542/Orfate@1478791413:environment:test`），`OrfateTestReleasePolicy` 保持最小权限（`ecs:RunTask` 限定测试迁移任务 + `ecs:cluster` 条件、`iam:PassRole` 按服务拆分、`iam:PutRolePolicy` 仅限 `BackupSchedulerRole-*`、对自身及 `orfate-test-services-*` 经模拟确认拒绝）；`release.py` 已补齐 `compact_template()` 与 `stack_tags()`。私有免费仓库调用 `branches/main/protection` 返回 HTTP 403，正式生产发布前需升级 GitHub Pro/Team 以开启 `main` 分支保护与 `production` 人工审批人。[AWS 交接复核](../acceptance/AWS-staging-handoff.md#codex-接班复核)
 - **告警和异地备份**。2026-12-04 已在 `orfate-test-foundation-prerequisites` 原地补齐 `StorageKey` 向本账号本区 CloudWatch 告警开放加密 SNS 发布的 KMS 策略（`UPDATE_COMPLETE` 并回读核验）。两个 SNS 主题仍待确认接收邮箱完成订阅并实测投递；异地服务商、凭据、恢复接收方与演练证据待确认。现有测试 RDS 自动备份保留 1 天。
 - **V10c 上传、延迟、流式播放与付款轮询（已完成闭环）**。开发店草稿主题经 App Proxy 和 AWS 测试环境已完成 2 MiB 照片、12 MiB 视频及 16 MiB 混合附件上传（混合附件首试中断后同键重试 200、24.51 秒），12 MiB 视频重载后可播完并拖动（HTTP 206 及匹配 `Content-Range`）；实测通过付款轮询 6 次耗尽、`Check payment status` 离线中断降级（`ERR_INTERNET_DISCONNECTED`，不重复下单）及恢复网络后手动找回付款链接；并经临时测试探针配对实测确认 Shopify App Proxy 0–55 秒延迟全部返回 200、65 秒返回 504（直连公网 ALB 65 秒仍返回 200），实证代理超时上限约 60 秒（临时探针已全量拆除并确认恢复 404）。[完整实测数据](../acceptance/F2-verification.md#上传与响应延迟)
 - **已修复的历史故障**。后台会话的 500 由 Psycopg 连接串前缀不兼容引起，测试后台换为 `postgresql://` 后未登录返回 401。Worker 原健康检查总超时 4 秒，低配 Fargate 上导入耗时约 7.45 秒；模板改为 20 秒并已在 AWS 验证健康。当前没有确认的这两项复发证据。
@@ -26,8 +26,8 @@
 ## 下一阶段顺序
 
 1. 确认测试容器是保持在线还是缩容。最近复核仍在线，新增 Fargate 计算费约 USD 0.123/小时；缩容会暂停后台、录入、开发店代理及 Webhook 处理。保持在线时优先安排产品经理体验。
-2. 核对告警接收人与备份服务商，接通 SNS/KMS 并实测投递，随后做异地备份及恢复演练。
-3. 建立和保护 GitHub `main`，限制 `test` 环境部署来源，收敛 OIDC 角色及其能操作的任务角色。完成后运行 `test` 发布并补全回退和冒烟证据。
+2. 核对告警接收人与备份服务商，接通 SNS 邮箱订阅并实测投递（CloudWatch → KMS 策略已就绪），随后做异地备份及恢复演练。
+3. 正式生产上线前升级 GitHub 计划以启用 `main` 分支保护及 `production` 环境审批人，并补全自动回退演练证据。
 4. 按 [F5 上线门槛](../acceptance/F5-launch.md#上线关口) 关闭正式发布前的开放项。正式环境、生产数据、真实支付与生产切换均不在已验收范围内。
 
 ## Git 与仍需确认的资料
