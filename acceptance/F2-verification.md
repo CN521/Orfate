@@ -99,6 +99,8 @@
 
 2026-12-04，经批准执行 `create-staging-zero-tasks-60e6a3f`，`orfate-test-services` 及其 32 个资源均达到 `CREATE_COMPLETE`。六个 Fargate 任务定义均引用已验证的应用镜像摘要，执行角色的 Secrets Manager 读取权限分别限定为对应测试密钥，实际注入字段引用相同密钥。五个服务位于两条测试私有子网且不分配公网 IP，期望、运行及等待任务数均为 0。已核对三条监听规则与各自空目标组。Windows 以测试域名直连外部 ALB，`/proxy/v1/ping` 返回预期的 503，公网根路径仍为 404；经 Tailscale 直连内部 ALB，后台和录入入口均返回预期的 503。所有探测均通过 TLS 验证。本轮未修改 DNS、Shopify 或启动应用容器，Storefront 和 Worker 的开发店凭据待补。
 
+2026-12-04，用户通过 AWS CloudShell 隐藏输入导入现有 Orfate Dev 应用凭据。客户端凭据兑换和只读 GraphQL 检查核对了开发商店 `orfate-dev-bpug5ck1.myshopify.com`、应用身份及代理与订单权限。已分开写入并回读核对测试 Storefront 的签名字段和 Worker 的客户端凭据，凭据值不进入台账。CloudFormation 启动变更集 `activate-staging-5-tasks` 为 `CREATE_COMPLETE / AVAILABLE`，只修改 5 个 ECS 服务的 `DesiredCount`，各从 0 到 1，无资源替换。每个 Linux/x86 Fargate 任务为 0.5 vCPU、1 GiB，全部常开时按 us-east-1 公布按需价估算新增计算费用约 USD 0.123/小时或 USD 90.10/730 小时，日志、流量和抵扣另计。变更集待批准执行，当前测试服务仍为零任务。
+
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
 |---|---|---|---|---|
 | V6 · 换手机号继承营销短信授权 | **待法务确认**。美国联邦规则对适用的营销触达有书面同意条件，涉及授权覆盖的电话号码。已有号码同意能否用于新号码，需正式评估卷 4 §4.7 的做法。 | 美国电信/隐私法务签署适用场景，账户负责人据此确认新号码授权、凭证留存、退订与重新授权策略。 | Codex · 2026-11-24 | [47 CFR §64.1200](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200) · [卷 4 §4.7][identity] |
