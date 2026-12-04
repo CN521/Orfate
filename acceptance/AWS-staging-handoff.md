@@ -27,6 +27,10 @@
 10. 在 AWS 创建 GitHub OIDC 提供商（`token.actions.githubusercontent.com`）与最小权限角色 `orfate-test-release`（信任策略锁定 `repo:CN521/Orfate:environment:test`，策略 `OrfateTestReleasePolicy`）；在 GitHub `CN521/Orfate` 创建 `test` Environment 并写入、回读全部 6 个 `ORFATE_AWS_*` 发布变量。
 11. 完成开发店直连 AWS 首笔端到端真实交易闭环：对齐 `Orfate Test Piece`（`ORFATE-DEV-TEST-PIECE`）可售 1 件后，访客在前台加购、确认 USD 56.00 报价并下单（`OF-69364DCF72E34E1A8D4B3E4F76B987BE`），AWS Worker 自动生成 Shopify 草稿付款链接；用户完成 Bogus Gateway USD 56.00 模拟支付后，Shopify 实投 `orders/paid` Webhook 至 AWS 消费落库。前台显示 `Payment received.` 且访客查单 200 显示 `Paid`；AWS 测试 RDS 确认订单为 `paid`（`gid://shopify/Order/8633988841662`、`has_payment_url=false`）、可售库存 1 → 0、`webhook_events` 四类共 9 条全部 `processed`。临时 `orfate-test-seed` 私网环境已删除；生产环境未改动。
 
+## Codex 接班复核
+
+已核实云端模板、服务健康和私网入口。首次 GitHub 发布前仍需保护 `main`、限定 `test` 环境来源并收敛 IAM。两个 SNS 主题暂无订阅，CloudWatch 发布所需的 KMS 授权待补。证据详见 [F2 复核](F2-verification.md#法务网络和灾备)。
+
 ## 建议下一步（需另行确认范围）
 
 1. **费用控制（建议阶段性闲置时执行）**：当前 5 个 ECS 任务持续运行（约 USD 0.123/小时）；若今天联调结束，可通过变更集将 `ActivateServices` 暂切回 `false` 停用 Fargate 计算费用（其余基础设施、DNS、`operations` 栈、数据与 OIDC 角色均保留）。
