@@ -31,6 +31,22 @@
 
 已核实云端模板、服务健康和私网入口。首次 GitHub 发布前仍需保护 `main`、限定 `test` 环境来源并收敛 IAM。两个 SNS 主题暂无订阅，CloudWatch 发布所需的 KMS 授权待补。证据详见 [F2 复核](F2-verification.md#法务网络和灾备)。
 
+## 2026-12-04 Codex 续班交接
+
+接手 `CN521/Orfate` 的 `feat/antigravity-continue`。先按 [AGENTS.md](../AGENTS.md) 检查工作树和远端，再读 [项目状态](../docs/PROJECT_STATUS.md)、[架构](../docs/ARCHITECTURE.md) 及 [F2 V10c 实测](F2-verification.md#上传与响应延迟)。
+
+### 已完成
+
+- Shopify 开发店的 `/pages/aftersales` 已建立，使用默认页面模板。默认与专用模板复用 `snippets/aftersales-page.liquid`。售后开关只在 `Orfate v2.7.5` 草稿主题（`160807059646`）开启，Horizon 仍是已发布主题。
+- AWS `us-east-1` 测试 RDS 保留一笔专用合成已送达订单 `OF-CA9035AB59734C168362736995DB2DC3`，有三件商品和三条已提交的售后记录。开发店顾客登录后，经 Shopify App Proxy 可看到这些记录。2 MiB 照片、12 MiB MP4、16 MiB 混合包均上传成功。混合包首试断开，同一表单和幂等键重试返回 HTTP 200，耗时 24.51 秒。视频首开失败，重载后播完 20 秒，并从片尾拖回约第 7 秒。Chrome 收到 HTTP 206 及匹配的 `Content-Range`。
+- Theme Check 为 0 错误、0 警告。订单、售后、结账定向 Playwright 8 项通过。本地售后在一次性 PostgreSQL 和 Redis 上 9 项通过。样本在本机 gitignored 的 `intake/workspace/v10c-aws-20261204/`，在其他机器可用合成 JPEG 和可播放 MP4 重建。
+
+### 从这里继续
+
+1. V10c 的受控延迟、端到端超时上限及 AWS 测试入口上的付款轮询降级仍待验收。先核对稳定入口 `/apps/orfate/v1/ping` 和真实顾客会话，再用合成、归属明确的报价与订单复测 `/apps/orfate/v1/checkout/payment?quote_id=…`。验证中断提示、`Check payment status`、恢复后的 GET 轮询以及不重复发起下单。若需要新增或部署延迟探针，先确认仅限测试环境的变更范围。浏览器限速用于验证客户端行为。数据库角色的 5 秒 `statement_timeout` 只能用于解释数据库等待测试。
+2. 交接时 AWS CloudShell 的临时私网环境 `orfate-test-v10c-poll` 仍存在，已确认选中测试 VPC 的 `PrivateSubnetA` 和 `DbOperatorSecurityGroupId`，终端停在空提示符。该会话尚未连接 RDS、创建付款轮询数据或运行延迟实验。继续时可按需复用，用毕移除。上一次用于 E6 造数的 `orfate-test-v10c` 已移除。
+3. 本地付款轮询回归可直接使用 `frontend/storefront/tests/checkout.spec.ts`。如需在 AWS 加入测试数据，确保测试记录与真实订单、库存和 Shopify 草稿派送隔离。当前没有付款轮询的云端验收证据。产品经理独立账号的 Tailscale 实机体验也仍待安排。
+
 ## 建议下一步（需另行确认范围）
 
 1. **费用控制（建议阶段性闲置时执行）**：当前 5 个 ECS 任务持续运行（约 USD 0.123/小时）；若今天联调结束，可通过变更集将 `ActivateServices` 暂切回 `false` 停用 Fargate 计算费用（其余基础设施、DNS、`operations` 栈、数据与 OIDC 角色均保留）。

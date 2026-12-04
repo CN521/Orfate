@@ -1,0 +1,13 @@
+<section class="container-page section-space">
+  <div class="container-text checkout-page">
+    <h1 class="t-h1">{{ 'storefront.returns_and_support' | t }}</h1>
+    {% if settings.orfate_aftersales_enabled %}
+      <p data-aftersales-status role="status">{{ 'storefront.loading_your_requests' | t }}</p>
+      <div data-aftersales-content class="home-stack"></div>
+      <noscript><p>{{ 'storefront.enable_javascript_to_view_and_submit_requests' | t }}</p></noscript>
+    {% else %}
+      <p>{{ 'storefront.returns_and_support_are_currently_unavailable_online' | t }}</p>
+    {% endif %}
+    <a class="text-link checkout-return" href="{{ pages['my-home'].url | default: '/pages/my-home' | escape }}">{{ 'storefront.back_to_my_account' | t }}</a>
+  </div>
+</section>

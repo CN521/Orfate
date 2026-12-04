@@ -213,7 +213,8 @@ Antigravity 于 2026-12-04 在 AWS `us-east-1` 使用 `92ad965` 的修复模板 
 - **开发店直连 AWS 端到端真实交易闭环（2026-12-04 后续）**：
   - 开发店与 AWS 测试 RDS 均对齐 `Orfate Test Piece`（`ORFATE-DEV-TEST-PIECE`）可售 1 件后，访客在前台 `Orfate v2.7.5` 加购、填写虚构测试地址并确认报价（USD 48.00 + USD 8.00 = USD 56.00），提交生成 `OF-69364DCF72E34E1A8D4B3E4F76B987BE`（HTTP 202），AWS Worker 自动生成真实 Shopify 草稿付款链接。
   - 用户在 Shopify Bogus Gateway 完成 USD 56.00 模拟支付后，Shopify 实投 `orders/paid` Webhook 至 AWS：前台结账页显示 `Payment received.` 并隐藏付款链接，访客查单（`POST /apps/orfate/v1/orders/lookup`）返回 HTTP 200 显示 `Paid` 与 `USD 56.00`；AWS 测试 RDS 确认订单为 `paid`（`gid://shopify/Order/8633988841662`、`paid_at=2026-12-04T10:12:59Z`、`has_payment_url=false`）、可售库存由 1 降为 0，`webhook_events` 累计 4 类 9 条全部 `processed`；临时 `orfate-test-seed` 环境已删除。
-- **边界与后续**：未改动生产环境。SNS 邮箱订阅、异地备份目标与演练、V10c 上传/延迟复测、`main` 分支保护/`production` 环境及生产部署留待后续确认。详见 [F2 法务、网络和灾备](F2-verification.md#法务网络和灾备) 与 [AWS 测试交接](AWS-staging-handoff.md)。
+- **开发店售后附件验收（2026-12-04 后续）**：未发布的 `Orfate v2.7.5` 草稿主题开启售后，默认与专用页面模板复用表单。合成订单的 2 MiB 照片、12 MiB 视频和 16 MiB 混合附件已通过 App Proxy 提交，三件商品各回读到一条售后记录。16 MiB 样本首次中断，同键重试返回 200、耗时 24.51 秒。远端视频首开失败，重载后播放及拖动成功。Theme Check 为 0 错误、0 警告，定向 Playwright 8 项、本地售后集成 9 项通过。[V10c 详情](F2-verification.md#上传与响应延迟)
+- **边界与后续**：未改动生产环境。SNS 邮箱订阅、异地备份目标与演练、V10c 受控延迟及付款轮询降级、`main` 分支保护、`production` 环境及生产部署留待后续确认。详见 [F2 法务、网络和灾备](F2-verification.md#法务网络和灾备) 与 [续班交接](AWS-staging-handoff.md#2026-12-04-codex-续班交接)。
 
 ## 本次运行与重现
 

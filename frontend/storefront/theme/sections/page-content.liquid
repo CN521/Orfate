@@ -10,6 +10,8 @@
   {% render 'order-lookup-form', enabled: settings.orfate_orders_enabled %}
 {% elsif page.handle == 'orders' and template.suffix == blank %}
   {% render 'orders-page', enabled: settings.orfate_orders_enabled, aftersales_enabled: settings.orfate_aftersales_enabled, aftersales_url: pages.aftersales.url, account_url: pages['my-home'].url %}
+{% elsif page.handle == 'aftersales' and template.suffix == blank %}
+  {% render 'aftersales-page' %}
 {% else %}
   <article class="container-page section-space">
     <div class="container-text">
