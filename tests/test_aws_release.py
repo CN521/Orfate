@@ -107,10 +107,11 @@ def test_storage_key_allows_cloudwatch_alarms_for_encrypted_sns():
     }
 
 
-def test_change_stack_compacts_template_under_cloudformation_limit(monkeypatch):
+def test_change_stack_compacts_template_and_preserves_stack_tags(monkeypatch):
     captured = {}
 
     def fake_command(*args, **_kwargs):
+        captured["args"] = args
         index = args.index("--template-file")
         path = Path(args[index + 1])
         raw = path.read_bytes()
@@ -118,6 +119,20 @@ def test_change_stack_compacts_template_under_cloudformation_limit(monkeypatch):
         captured["parsed"] = json.loads(raw.decode("utf-8"))
         return b""
 
+    monkeypatch.setattr(
+        release,
+        "aws",
+        lambda *_args: {
+            "Stacks": [
+                {
+                    "Tags": [
+                        {"Key": "Project", "Value": "Orfate"},
+                        {"Key": "Environment", "Value": "test"},
+                    ]
+                }
+            ]
+        },
+    )
     monkeypatch.setattr(release, "command", fake_command)
     release.change_stack(
         "orfate-test-services", "services.json", ActivateServices="true"
@@ -125,6 +140,26 @@ def test_change_stack_compacts_template_under_cloudformation_limit(monkeypatch):
     assert captured["size"] < release.CFN_DIRECT_TEMPLATE_LIMIT
     assert captured["size"] < 35_000
     assert "StorefrontService" in captured["parsed"]["Resources"]
+    tags_index = captured["args"].index("--tags")
+    assert captured["args"][tags_index + 1 : tags_index + 3] == (
+        "Project=Orfate",
+        "Environment=test",
+    )
+
+
+def test_change_stack_omits_tags_flag_when_stack_has_no_tags(monkeypatch):
+    captured = {}
+
+    def fake_command(*args, **_kwargs):
+        captured["args"] = args
+        return b""
+
+    monkeypatch.setattr(release, "aws", lambda *_args: {"Stacks": [{"Tags": []}]})
+    monkeypatch.setattr(release, "command", fake_command)
+    release.change_stack(
+        "orfate-test-operations", "operations.json", BackupImageUri=IMAGE
+    )
+    assert "--tags" not in captured["args"]
 
 
 @pytest.fixture

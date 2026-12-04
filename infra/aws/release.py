@@ -84,8 +84,19 @@ def compact_template(template):
     return payload
 
 
+def stack_tags(name):
+    result = aws("cloudformation", "describe-stacks", "--stack-name", name)["Stacks"][0]
+    return [
+        f"{item['Key']}={item['Value']}"
+        for item in result.get("Tags", [])
+        if item.get("Key")
+    ]
+
+
 def change_stack(name, template, **overrides):
     payload = compact_template(template)
+    tags = stack_tags(name)
+    tag_args = ("--tags", *tags) if tags else ()
     with tempfile.TemporaryDirectory() as directory:
         compacted = Path(directory) / template
         compacted.write_bytes(payload)
@@ -101,6 +112,7 @@ def change_stack(name, template, **overrides):
             "--capabilities",
             "CAPABILITY_IAM",
             "--no-fail-on-empty-changeset",
+            *tag_args,
             "--parameter-overrides",
             *(f"{key}={value}" for key, value in overrides.items()),
         )
