@@ -97,6 +97,8 @@
 
 2026-12-04，使用 `60e6a3f` 的 ECS 模板在 `us-east-1` 为 `orfate-test-services` 准备创建变更集 `create-staging-zero-tasks-60e6a3f`。模板通过 cfn-lint、SHA-256 比对及 CloudFormation 验证。变更集状态 `CREATE_COMPLETE / AVAILABLE`，共 32 项新增，包括 9 个 IAM 角色、6 个任务定义、5 个 ECS 服务、6 个日志组及内外 ALB 的 3 个目标组和 3 条监听规则。五个服务均采用私有子网并关闭公网 IP，`ActivateServices=false` 对应期望任务数为 0；公网监听规则仅匹配店铺代理和 Shopify webhook 路径，后台及录入规则挂在私网 ALB。已核对测试镜像摘要与六份测试密钥的元数据。变更集待审批执行，ECS 服务与路由尚未创建。
 
+2026-12-04，经批准执行 `create-staging-zero-tasks-60e6a3f`，`orfate-test-services` 及其 32 个资源均达到 `CREATE_COMPLETE`。六个 Fargate 任务定义均引用已验证的应用镜像摘要，执行角色的 Secrets Manager 读取权限分别限定为对应测试密钥，实际注入字段引用相同密钥。五个服务位于两条测试私有子网且不分配公网 IP，期望、运行及等待任务数均为 0。已核对三条监听规则与各自空目标组。Windows 以测试域名直连外部 ALB，`/proxy/v1/ping` 返回预期的 503，公网根路径仍为 404；经 Tailscale 直连内部 ALB，后台和录入入口均返回预期的 503。所有探测均通过 TLS 验证。本轮未修改 DNS、Shopify 或启动应用容器，Storefront 和 Worker 的开发店凭据待补。
+
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
 |---|---|---|---|---|
 | V6 · 换手机号继承营销短信授权 | **待法务确认**。美国联邦规则对适用的营销触达有书面同意条件，涉及授权覆盖的电话号码。已有号码同意能否用于新号码，需正式评估卷 4 §4.7 的做法。 | 美国电信/隐私法务签署适用场景，账户负责人据此确认新号码授权、凭证留存、退订与重新授权策略。 | Codex · 2026-11-24 | [47 CFR §64.1200](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200) · [卷 4 §4.7][identity] |
