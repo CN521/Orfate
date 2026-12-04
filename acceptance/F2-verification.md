@@ -89,6 +89,8 @@
 
 2026-12-04，测试 RDS 已初始化。临时 CloudShell 使用测试 VPC 私有子网和既有数据库操作员安全组，通过 TLS 1.3 和 `sslmode=verify-full` 连入空库 `orfate`。核对来自 `a8c967d` 应用镜像的迁移包哈希后，在单个事务中初始化角色、以 `role_migrate` 执行迁移并设置备份权限。独立复核 Alembic 为 `0029`、版本表归属 `role_migrate`，8 个登录角色均无提权属性，备份读取与报告写入权限符合预期，库所有者的临时 `SET ROLE` 权限已撤销。预演验证已有库会拦截重复初始化。AWS 管理的主密码仅在临时子进程使用，未写入台账。已删除加密暂存对象的确切版本和本轮 CloudShell 私网环境。应用角色登录凭据、ECR 镜像与 ECS 服务待配置。
 
+2026-12-04，已将 `a8c967d` 构建的 Linux amd64 应用和备份镜像上传至 `orfate-test-foundation-v3` 输出的 KMS 加密、标签不可变的测试 ECR。应用标签 `manual-a8c967d0c830949e06acc110d236c7350cd36df4`，摘要 `sha256:0b1f324c611d54d1230305785c9ced03fe9ccbffeac8982e8a5f99c33b1ab106`。备份标签 `backup-manual-a8c967d0c830949e06acc110d236c7350cd36df4`，摘要 `sha256:9452c24dca1f5dbcefa13e508dd658c43025b43b20b6e9b3d1db010f4ffdee70`。已比对远端 amd64 镜像配置摘要与本地构建结果。手动上传使用独立标签，GitHub CI 的标签未占用。已清除 CloudShell 上传包和临时 ECR 登录配置。ECS 任务凭据和服务待配置。
+
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
 |---|---|---|---|---|
 | V6 · 换手机号继承营销短信授权 | **待法务确认**。美国联邦规则对适用的营销触达有书面同意条件，涉及授权覆盖的电话号码。已有号码同意能否用于新号码，需正式评估卷 4 §4.7 的做法。 | 美国电信/隐私法务签署适用场景，账户负责人据此确认新号码授权、凭证留存、退订与重新授权策略。 | Codex · 2026-11-24 | [47 CFR §64.1200](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200) · [卷 4 §4.7][identity] |
