@@ -37,6 +37,18 @@
       "Default": "false",
       "AllowedValues": ["true", "false"]
     },
+    "StorefrontAccountsEnabled": {
+      "Type": "String",
+      "Description": "Enable authenticated storefront customer account endpoints after V10b passes",
+      "Default": "false",
+      "AllowedValues": ["true", "false"]
+    },
+    "StorefrontCommerceEnabled": {
+      "Type": "String",
+      "Description": "Enable storefront readings, catalog, bag, checkout, orders, and Shopify worker flows",
+      "Default": "false",
+      "AllowedValues": ["true", "false"]
+    },
     "ShopifyLocationId": {
       "Type": "String",
       "Default": "",
@@ -100,6 +112,14 @@
       "Fn::Equals": [
         {
           "Ref": "ActivateServices"
+        },
+        "true"
+      ]
+    },
+    "StorefrontCommerce": {
+      "Fn::Equals": [
+        {
+          "Ref": "StorefrontCommerceEnabled"
         },
         "true"
       ]
@@ -227,6 +247,66 @@
                 "Value": {
                   "Ref": "ShopifyIdentityProbe"
                 }
+              },
+              {
+                "Name": "ORFATE_STOREFRONT_ACCOUNTS_ENABLED",
+                "Value": {
+                  "Ref": "StorefrontAccountsEnabled"
+                }
+              },
+              {
+                "Name": "ORFATE_STOREFRONT_READINGS_ENABLED",
+                "Value": {
+                  "Ref": "StorefrontCommerceEnabled"
+                }
+              },
+              {
+                "Name": "ORFATE_STOREFRONT_CATALOG_ENABLED",
+                "Value": {
+                  "Ref": "StorefrontCommerceEnabled"
+                }
+              },
+              {
+                "Name": "ORFATE_STOREFRONT_BAG_ENABLED",
+                "Value": {
+                  "Ref": "StorefrontCommerceEnabled"
+                }
+              },
+              {
+                "Name": "ORFATE_LOCAL_CHECKOUT_ENABLED",
+                "Value": {
+                  "Ref": "StorefrontCommerceEnabled"
+                }
+              },
+              {
+                "Name": "ORFATE_LOCAL_ORDERS_ENABLED",
+                "Value": {
+                  "Ref": "StorefrontCommerceEnabled"
+                }
+              },
+              {
+                "Name": "ORFATE_SHOPIFY_DRAFT_CHECKOUT_ENABLED",
+                "Value": {
+                  "Ref": "StorefrontCommerceEnabled"
+                }
+              },
+              {
+                "Name": "ORFATE_LOCAL_HOLDINGS_ENABLED",
+                "Value": {
+                  "Ref": "StorefrontCommerceEnabled"
+                }
+              },
+              {
+                "Name": "ORFATE_LOCAL_AFTERSALES_ENABLED",
+                "Value": {
+                  "Ref": "StorefrontCommerceEnabled"
+                }
+              },
+              {
+                "Name": "ORFATE_SHOPIFY_REFUND_WORKER_ENABLED",
+                "Value": {
+                  "Ref": "StorefrontCommerceEnabled"
+                }
               }
             ],
             "Secrets": [
@@ -253,6 +333,20 @@
                 "ValueFrom": {
                   "Fn::Sub": "${StorefrontSecretArn}:ORFATE_CELERY_BROKER_URL::"
                 }
+              },
+              {
+                "Fn::If": [
+                  "StorefrontCommerce",
+                  {
+                    "Name": "ORFATE_LOCAL_READING_KEY",
+                    "ValueFrom": {
+                      "Fn::Sub": "${StorefrontSecretArn}:ORFATE_LOCAL_READING_KEY::"
+                    }
+                  },
+                  {
+                    "Ref": "AWS::NoValue"
+                  }
+                ]
               }
             ],
             "HealthCheck": {
@@ -537,7 +631,13 @@
               {"Name": "ORFATE_SHOPIFY_SHOP_DOMAIN", "Value": {"Ref": "ShopifyShopDomain"}},
               {"Name": "ORFATE_ADMIN_HARDWARE_ROOTS", "Value": {"Ref": "AdminHardwareRoots"}},
               {"Name": "ORFATE_ADMIN_DATA_KEY_ARN", "Value": {"Ref": "AdminDataKeyArn"}},
-              {"Name": "FORWARDED_ALLOW_IPS", "Value": {"Ref": "AdminProxyCidrs"}}
+              {"Name": "FORWARDED_ALLOW_IPS", "Value": {"Ref": "AdminProxyCidrs"}},
+              {"Name": "ORFATE_LOCAL_ORDERS_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
+              {"Name": "ORFATE_LOCAL_SHIPPING_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
+              {"Name": "ORFATE_LOCAL_HOLDINGS_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
+              {"Name": "ORFATE_LOCAL_AFTERSALES_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
+              {"Name": "ORFATE_SHOPIFY_REFUND_WORKER_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
+              {"Name": "ORFATE_SHOPIFY_FULFILLMENT_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}}
             ],
             "Secrets": [
               {
@@ -563,6 +663,16 @@
               {
                 "Name": "ORFATE_CELERY_BROKER_URL",
                 "ValueFrom": {"Fn::Sub": "${AdminSecretArn}:ORFATE_CELERY_BROKER_URL::"}
+              },
+              {
+                "Fn::If": [
+                  "StorefrontCommerce",
+                  {
+                    "Name": "ORFATE_LOCAL_READING_KEY",
+                    "ValueFrom": {"Fn::Sub": "${AdminSecretArn}:ORFATE_LOCAL_READING_KEY::"}
+                  },
+                  {"Ref": "AWS::NoValue"}
+                ]
               }
             ],
             "LinuxParameters": {
@@ -1113,7 +1223,16 @@
               {"Name": "ORFATE_SHOPIFY_SHOP_DOMAIN", "Value": {"Ref": "ShopifyShopDomain"}},
               {"Name": "ORFATE_SHOPIFY_LOCATION_ID", "Value": {"Ref": "ShopifyLocationId"}},
               {"Name": "ORFATE_SHOPIFY_PUBLICATION_ID", "Value": {"Ref": "ShopifyPublicationId"}},
-              {"Name": "ORFATE_SHOPIFY_MEDIA_BUCKET", "Value": {"Fn::ImportValue": {"Fn::Sub": "${FoundationStack}-MediaBucket"}}}
+              {"Name": "ORFATE_SHOPIFY_MEDIA_BUCKET", "Value": {"Fn::ImportValue": {"Fn::Sub": "${FoundationStack}-MediaBucket"}}},
+              {"Name": "ORFATE_LOCAL_ORDERS_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
+              {"Name": "ORFATE_SHOPIFY_DRAFT_WORKER_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
+              {"Name": "ORFATE_SHOPIFY_ORDER_RECONCILIATION_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
+              {"Name": "ORFATE_SHOPIFY_REFUND_WORKER_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
+              {"Name": "ORFATE_SHOPIFY_FULFILLMENT_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
+              {"Name": "ORFATE_SHOPIFY_INVENTORY_AUDIT_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
+              {"Name": "ORFATE_LOCAL_SHIPPING_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
+              {"Name": "ORFATE_LOCAL_HOLDINGS_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
+              {"Name": "ORFATE_LOCAL_AFTERSALES_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}}
             ],
             "LinuxParameters": {
               "InitProcessEnabled": true
@@ -1149,6 +1268,16 @@
                 "ValueFrom": {
                   "Fn::Sub": "${WorkerSecretArn}:ORFATE_CELERY_BROKER_URL::"
                 }
+              },
+              {
+                "Fn::If": [
+                  "StorefrontCommerce",
+                  {
+                    "Name": "ORFATE_LOCAL_READING_KEY",
+                    "ValueFrom": {"Fn::Sub": "${WorkerSecretArn}:ORFATE_LOCAL_READING_KEY::"}
+                  },
+                  {"Ref": "AWS::NoValue"}
+                ]
               }
             ],
             "HealthCheck": {

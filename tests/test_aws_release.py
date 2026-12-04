@@ -68,6 +68,27 @@ def test_worker_health_check_allows_celery_import_on_fargate():
     assert health["Timeout"] < health["Interval"]
 
 
+def test_storefront_feature_flags_default_off_and_guard_reading_key():
+    doc = json.loads((AWS / "services.json").read_text(encoding="utf-8"))
+    for key in ("StorefrontAccountsEnabled", "StorefrontCommerceEnabled"):
+        assert doc["Parameters"][key]["Default"] == "false"
+        assert doc["Parameters"][key]["AllowedValues"] == ["true", "false"]
+    for task in ("StorefrontTask", "AdminTask", "WorkerTask"):
+        secrets = doc["Resources"][task]["Properties"]["ContainerDefinitions"][0][
+            "Secrets"
+        ]
+        guarded = [
+            item
+            for item in secrets
+            if isinstance(item, dict)
+            and "Fn::If" in item
+            and item["Fn::If"][0] == "StorefrontCommerce"
+            and item["Fn::If"][1]["Name"] == "ORFATE_LOCAL_READING_KEY"
+            and item["Fn::If"][2] == {"Ref": "AWS::NoValue"}
+        ]
+        assert len(guarded) == 1
+
+
 @pytest.fixture
 def simulated_release(monkeypatch):
     trace = []

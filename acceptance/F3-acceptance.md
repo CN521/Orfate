@@ -53,7 +53,7 @@
 | §8.9 交易与履约 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖单地址、12 小时到期释放库存、取消、签收与售后流转。开发店单地址草稿、测试运费、发货回写、测试支付原路退款及未发货已付款取消已验证。正式税率与运费规则、承运商端联调仍待验收。多地址、贺卡、礼物通知和增值服务属二期。[结账](../tests/test_checkout.py) · [订单](../tests/test_orders.py) · [发货](../tests/test_shipping.py) · [售后](../tests/test_aftersales.py) |
 | §9.6 作品号、卡和持有 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖编号与校验、泛化失败提示、限频、持有唯一、补发、解除与维修。实体卡、报告锁定和生产照片抽验待联调和操作复核。[编号](../tests/test_pieces.py) · [查验](../tests/test_piece_verification.py) · [持有](../tests/test_holdings.py) |
 | §12.8 安全与隐私 | Codex / 2026-11-24 | **部分覆盖**。本地验证最小权限、脱敏日志、数据密钥轮换兼容和拒绝越权。外部入口核对、真实备份密文抽验、删除与法定留存的生产复核待补。[数据库权限](../tests/test_database_migration.py) · [安全与日志](../tests/test_core_mechanisms.py) |
-| 各节验收与发布证据 | Antigravity / 2026-12-04 | **部分覆盖**。本地工作流和管理测试见各模块，下文覆盖恢复、留存与 AWS `us-east-1` 测试环境 5 任务上线、私网/公网域名解析、超管浏览器 Passkey 登录及开发店 App Proxy（`orfate-dev-9`）V10a/V10b 三态实测（`orfate-test-services` 已 `UPDATE_COMPLETE`，5 个 ECS 任务 `HEALTHY`、3 个 ALB 目标组 `healthy`，Route 53 私有托管区 + Tailscale Split DNS 与 Cloudflare 公网 `api-test` 解析生效且 `1.1.1.1` 公网隔离核验通过，测试超管 `owner-test` 已在 Chrome 经 `https://admin-test.zhonghaohao.win/` 完成登录与 WebAuthn Passkey 绑定，开发店 `/apps/orfate/v1/ping` 200 且 `/apps/orfate/v1/identity-probe` 实测 `empty → present → empty` 后已恢复 404）。V10c 大附件上传/延迟复测、测试环境店铺业务开关与 Webhook 联调、正式环境部署及灾备演练证据仍开放。[AWS 测试环境启动核验](#aws-测试环境启动核验) · [本地只读预检](../tools/preflight/README.md) · [外部事实与签署项](F2-verification.md) |
+| 各节验收与发布证据 | Antigravity / 2026-12-04 | **部分覆盖**。本地工作流和管理测试见各模块，下文覆盖恢复、留存与 AWS `us-east-1` 测试环境 5 任务上线、私网/公网域名解析、超管浏览器 Passkey 登录、开发店 App Proxy（`orfate-dev-9`）V10a/V10b 三态、业务开关启用后的访客测算落库回读与 4 条核心 Webhook 订阅登记。V10c 大附件上传/延迟复测、`read_customers`/`read_discounts`/`read_publications` 权限补齐与真实 Webhook 投递演练、正式环境部署及灾备演练证据仍开放。[AWS 测试环境启动核验](#aws-测试环境启动核验) · [本地只读预检](../tools/preflight/README.md) · [外部事实与签署项](F2-verification.md) |
 
 ## 卷 5 · 管理工具
 
@@ -198,7 +198,12 @@ Antigravity 于 2026-12-04 在 AWS `us-east-1` 使用 `92ad965` 的修复模板 
   - Dev Dashboard 发布 `orfate-dev-9`（ID `1279199608833`），将 `Orfate Dev` 的 App Proxy 目标切换至 `https://api-test.zhonghaohao.win/proxy`（保留原有权限与 `2026-10` Webhook 版本）。
   - 经开发店 `orfate-dev-bpug5ck1.myshopify.com` 实测 V10a `/apps/orfate/v1/ping` 返回 HTTP 200 `{"status":"ok"}`，探测关闭态 `/apps/orfate/v1/identity-probe` 返回 HTTP 404。
   - 经变更集 `enable-identity-probe-v10b` 临时设 `ShopifyIdentityProbe=true`（仅滚动 `StorefrontService`，`UPDATE_COMPLETE`），同浏览器完成 V10b 三态实测：访客 `empty` → 顾客登录 `present` → 退出（`/account/logout`）后 `empty`（均 HTTP 200）。随后经变更集 `disable-identity-probe-v10b` 恢复 `ShopifyIdentityProbe=false`（`UPDATE_COMPLETE`），确认 `/apps/orfate/v1/identity-probe` 恢复 HTTP 404 且 `ping` 保持 HTTP 200。
-- **边界与后续**：未改动生产环境。V10c 稳定入口上传/延迟复测、开启测试环境店铺账号/业务开关与真实 Webhook 联调、运维备份告警栈留待下一轮确认。详见 [F2 法务、网络和灾备](F2-verification.md#法务网络和灾备) 与 [AWS 测试交接](AWS-staging-handoff.md)。
+- **测试环境业务开关上线、前台测算端到端与 Webhook 登记（2026-12-04 后续）**：
+  - `infra/aws/services.json` 新增默认关闭的可选参数 `StorefrontAccountsEnabled` 与 `StorefrontCommerceEnabled`（通过 `StorefrontCommerce` 条件保护 `ORFATE_LOCAL_READING_KEY`），4 区 `cfn-lint`、Ruff 与 7 项 AWS 发布测试通过；AWS Secrets Manager 内部分别向 `storefront`、`worker`、`admin` 写入同源测试用 `ORFATE_LOCAL_READING_KEY`。
+  - 变更集 `enable-staging-storefront-commerce` 达到 `UPDATE_COMPLETE`（`admin:2`、`beat:1`、`intake:1`、`storefront:4`、`worker:3` 均 1 运行、0 等待）。
+  - 开发店 `Orfate v2.7.5` 直连 AWS 实测：`GET /apps/orfate/v1/me`（访客）返回 401、`GET /apps/orfate/v1/places?q=New+York&country=US` 返回 200，虚构测算 `POST /apps/orfate/v1/readings` 返回 200（ID `14ed1761-3389-4b69-b721-b4ebf584c6de`，结果 Water），刷新页面后输入访客码 `GET /apps/orfate/v1/readings/14ed1761-3389-4b69-b721-b4ebf584c6de` 返回 200 从 AWS 测试 RDS 恢复，全程 0 后端 5xx 及主题脚本报错。
+  - 公网未签名 `POST https://api-test.zhonghaohao.win/webhooks/shopify` 返回预期 401；已在开发店登记 4 条指向 `https://api-test.zhonghaohao.win/webhooks/shopify` 的 Webhook 订阅：`ORDERS_PAID`（`1918173577406`）、`FULFILLMENTS_UPDATE`（`1918173610174`）、`PRODUCTS_UPDATE`（`1918173642942`）、`INVENTORY_LEVELS_UPDATE`（`1918173675710`）。
+- **边界与后续**：未改动生产环境。`orfate-dev-9` 尚未授予 `read_customers`/`read_discounts`/`read_publications`（导致每小时对账在扫描客户时记录告警），待下一轮补齐权限、清理旧 ngrok 订阅，并开展 AWS 测试环境的完整结账/Webhook 投递、V10c 上传延迟与运维备份告警演练。详见 [F2 法务、网络和灾备](F2-verification.md#法务网络和灾备) 与 [AWS 测试交接](AWS-staging-handoff.md)。
 
 ## 本次运行与重现
 
