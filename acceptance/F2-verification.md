@@ -71,6 +71,8 @@
 
 2026-12-03 Tailscale Windows 测试设备已上线，本机客户端报告 `Running` 和在线。测试专用路由器模板已准备，计划部署到测试 VPC 的私有子网。五套 CloudFormation 模板在四个美国区域的静态检查、路由器启动脚本语法检查及发布专项 4 项通过。EC2 实例和实例角色尚未创建，tailnet 访问策略、子网路由批准和实际内网 HTTPS 核验待完成。
 
+2026-12-04，AWS `us-east-1` 的 `orfate-test-tailscale` 栈达到 `CREATE_COMPLETE`。路由器 EC2 `i-06640ac3254930828` 在测试 VPC 的私有子网 A 运行，3/3 状态检查通过，无公网 IPv4，Systems Manager 列表显示 `Online`。CloudFormation 输出 `RouterPrivateIp=10.70.2.51`，按默认源地址转换方案，底座内网入口计划使用 `10.70.2.51/32`。路由器加入 tailnet、访问策略与两条私有路由的批准、内网 HTTPS 核验待完成。
+
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
 |---|---|---|---|---|
 | V6 · 换手机号继承营销短信授权 | **待法务确认**。美国联邦规则对适用的营销触达有书面同意条件，涉及授权覆盖的电话号码。已有号码同意能否用于新号码，需正式评估卷 4 §4.7 的做法。 | 美国电信/隐私法务签署适用场景，账户负责人据此确认新号码授权、凭证留存、退订与重新授权策略。 | Codex · 2026-11-24 | [47 CFR §64.1200](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200) · [卷 4 §4.7][identity] |
