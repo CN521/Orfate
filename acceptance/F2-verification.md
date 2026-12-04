@@ -93,6 +93,8 @@
 
 2026-12-04，ECS 凭据预检确认测试命名空间只有 Redis AUTH，KMS 中现有测试别名为存储密钥，ECS 应用服务栈尚未部署。服务模板需要顾客前台、后台、录入、Worker、Beat 和迁移六份独立凭据，以及用于应用数据的 KMS 主密钥。首次部署计划保持服务期望任务数为 0，启用前再核对开发店凭据和服务配置。服务模板通过 us-east-1 的 cfn-lint，AWS 发布专项 5 项通过。本次预检未创建任何云资源或修改凭据。
 
+2026-12-04，测试应用密钥栈 `orfate-test-application-key` 达到 `CREATE_COMPLETE`，应用主密钥别名为 `alias/orfate-test-application`，轮换已启用，与存储密钥独立。已核对四种应用数据密钥的加密上下文和 256 位密钥解包。使用既有测试存储 KMS 密钥加密 `orfate/test/ecs/` 下的 admin、storefront、intake、worker、beat、migration 六份 Secrets Manager 项。五个应用与迁移数据库角色分别通过了 RDS TLS 登录验证，确认连接库迁移版本为 `0029`。Celery `rediss` URL 已用应用镜像核对会校验 Redis 证书及主机名。凭据仅在 AWS 内生成和保存，临时私网 CloudShell 已移除。Storefront 和 Worker 的开发店 Shopify 凭据待补，未启动 ECS 容器或更改 Shopify 配置。
+
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
 |---|---|---|---|---|
 | V6 · 换手机号继承营销短信授权 | **待法务确认**。美国联邦规则对适用的营销触达有书面同意条件，涉及授权覆盖的电话号码。已有号码同意能否用于新号码，需正式评估卷 4 §4.7 的做法。 | 美国电信/隐私法务签署适用场景，账户负责人据此确认新号码授权、凭证留存、退订与重新授权策略。 | Codex · 2026-11-24 | [47 CFR §64.1200](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200) · [卷 4 §4.7][identity] |
