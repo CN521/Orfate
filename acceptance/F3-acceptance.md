@@ -53,7 +53,7 @@
 | §8.9 交易与履约 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖单地址、12 小时到期释放库存、取消、签收与售后流转。开发店单地址草稿、测试运费、发货回写、测试支付原路退款及未发货已付款取消已验证。正式税率与运费规则、承运商端联调仍待验收。多地址、贺卡、礼物通知和增值服务属二期。[结账](../tests/test_checkout.py) · [订单](../tests/test_orders.py) · [发货](../tests/test_shipping.py) · [售后](../tests/test_aftersales.py) |
 | §9.6 作品号、卡和持有 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖编号与校验、泛化失败提示、限频、持有唯一、补发、解除与维修。实体卡、报告锁定和生产照片抽验待联调和操作复核。[编号](../tests/test_pieces.py) · [查验](../tests/test_piece_verification.py) · [持有](../tests/test_holdings.py) |
 | §12.8 安全与隐私 | Codex / 2026-11-24 | **部分覆盖**。本地验证最小权限、脱敏日志、数据密钥轮换兼容和拒绝越权。外部入口核对、真实备份密文抽验、删除与法定留存的生产复核待补。[数据库权限](../tests/test_database_migration.py) · [安全与日志](../tests/test_core_mechanisms.py) |
-| 各节验收与发布证据 | Codex / 2026-11-24 | **部分覆盖**。本地工作流和管理测试见各模块，下文覆盖恢复与留存。真实凭证、服务商、部署与演练证据仍开放。[本地只读预检](../tools/preflight/README.md) · [外部事实与签署项](F2-verification.md) |
+| 各节验收与发布证据 | Antigravity / 2026-12-04 | **部分覆盖**。本地工作流和管理测试见各模块，下文覆盖恢复、留存与 AWS `us-east-1` 测试环境 5 任务上线核验（`orfate-test-services` 已 `UPDATE_COMPLETE`，5 个 ECS 任务 `HEALTHY`、3 个 ALB 目标组 `healthy`，私网后台 `/` 200、未登录 `/admin/v1/auth/session` 401、录入 `/healthz` 200，公网 `/` 404 与未签名 `/proxy/v1/ping` 403 均通过）。测试后台管理员/MFA、域名解析、Shopify App Proxy 切换与正式环境部署、灾备演练证据仍开放。[AWS 测试环境启动核验](#aws-测试环境启动核验) · [本地只读预检](../tools/preflight/README.md) · [外部事实与签署项](F2-verification.md) |
 
 ## 卷 5 · 管理工具
 
@@ -177,6 +177,20 @@ Edge 在同一开发店草稿的推荐列表中，从 Current 切换到 Lifetime
 2026-12-03 在 Edge 从中文测算页打开 Shopify 托管账户入口，已登录会话显示中文订单页，无痕窗口显示中文登录及电子邮件字段。开发店新建 `#D4` 语言验证草稿，使用 USD 1.00 自定义测试商品，无客户资料或库存关联。结账链接带 `locale=en` 时显示英文付款字段，带 `locale=zh-CN` 时显示中文字段。仅查看付款表单，未发送发票或提交支付，草稿保留。
 
 结账进度页及订单详情将当前前台语言加到已校验的 Shopify 付款链接。定向 Playwright 7 项通过，4 项依赖独立结账环境的用例跳过。构建和 Theme Check 通过。草稿主题上传并回读核对四个 JavaScript 文件。红棕手串详情已显示中文售罄提示，商品名称仍使用英文，商品及品牌正文译文待补。 [付款链接回归](../frontend/storefront/tests/checkout.spec.ts) · [订单详情回归](../frontend/storefront/tests/orders.spec.ts)
+
+## AWS 测试环境启动核验
+
+Antigravity 于 2026-12-04 在 AWS `us-east-1` 使用 `92ad965` 的修复模板 `infra/aws/services.json`（紧凑 JSON SHA-256 `5e2621b2bbcb46edc8788c03ac42f0b816b989d5cba1e7eccdec0b0fcda6751c`，沿用应用镜像摘要 `sha256:0b1f324c611d54d1230305785c9ced03fe9ccbffeac8982e8a5f99c33b1ab106` 与既有参数）完成测试服务栈启动与端到端探测：
+
+- **CloudFormation 变更与状态**：对 `orfate-test-services` 创建并审阅变更集 `activate-staging-5-tasks-92ad965`（`ActivateServices=true`，仅修改 5 个 ECS 服务期望数为 1 及 `WorkerTask` 修订 `:2` 的 20 秒健康检查超时），执行后于 `2026-12-04T07:06:17Z` 达到 `UPDATE_COMPLETE`。
+- **ECS 服务与容器健康**：`AdminService`（`:1`）、`BeatService`（`:1`）、`IntakeService`（`:1`）、`StorefrontService`（`:1`）及 `WorkerService`（`:2`）均为 `ACTIVE`，`desired=1 / running=1 / pending=0`，全部 5 个运行任务及 `orfate` 容器健康状态均为 `HEALTHY`。
+- **ALB 目标组健康**：公网 Storefront（`10.70.3.210:8000`）、私网 Admin（`10.70.3.4:8000`）和私网 Intake（`10.70.3.153:8000`）三个目标组各确认 1 个 `healthy` 目标。
+- **HTTPS 端到端探测（Windows 本机 `curl --connect-to`，启用完整 TLS 校验）**：
+  - 经 Tailscale 访问 `https://admin-test.zhonghaohao.win/` 返回 HTTP 200（HTML 含构建产物 JS/CSS 引用）。
+  - 经 Tailscale 访问未登录 `https://admin-test.zhonghaohao.win/admin/v1/auth/session` 返回 HTTP 401（`login_required`），验证后台数据库连接串修正生效。
+  - 经 Tailscale 访问 `https://intake-test.zhonghaohao.win/healthz` 返回 HTTP 200（`{"status":"ok"}`）。
+  - 直连公网 ALB 访问 `https://api-test.zhonghaohao.win/` 返回 HTTP 404，未签名访问 `/proxy/v1/ping` 返回 HTTP 403（`app_proxy_signature_invalid`）。
+- **边界与后续**：本轮未改动 Shopify App Proxy、Cloudflare/DNS 记录及生产环境。测试后台管理员初始化与 MFA、测试域名解析、App Proxy 切换及 V10/Webhook 联调留待后续确认。详见 [F2 法务、网络和灾备](F2-verification.md#法务网络和灾备) 与 [AWS 测试交接](AWS-staging-handoff.md)。
 
 ## 本次运行与重现
 
