@@ -76,7 +76,7 @@ jobs:
             docker run -d --name "$container" -p 127.0.0.1::8000 "$image" \
               python -m uvicorn "app.$entry:app" --host 0.0.0.0 --port 8000
             address=$(docker port "$container" 8000/tcp)
-            test "$(curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 "http://$address/healthz")" = '{"status":"ok"}'
+            test "$(curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-all-errors --retry-delay 1 "http://$address/healthz")" = '{"status":"ok"}'
           done
 
           docker network create orfate-ci
