@@ -153,6 +153,11 @@ GitHub `test` 环境已核实六项发布变量，但 `deployment_branch_policy=
 
 已确认紧急和重要 SNS 主题当前各 0 个订阅，使用的 KMS 密钥策略尚未向 CloudWatch 授予告警发布所需的密钥权限。应同时配置限定测试主题的密钥授权和经确认的邮箱订阅，再对实际投递做验收。缩容决策待确认，测试后台、录入、App Proxy 和 Webhook 当前保持在线。[CloudWatch 加密 SNS 通知](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html)
 
+2026-12-04，关闭上述复核指出的三项发布与告警前置风险：
+1. **CloudWatch → 加密 SNS 的 KMS 授权**：在 `infra/aws/foundation-prerequisites.json` 为 `StorageKey` 补充 `AllowCloudWatchAlarmEncryption`（仅授予 `cloudwatch.amazonaws.com` 的 `kms:Decrypt` 与 `kms:GenerateDataKey*`，并限定 `aws:SourceAccount` 与 `aws:SourceArn` 为本账号本区告警）。经变更集 `allow-cloudwatch-kms-sns` 原地更新 `orfate-test-foundation-prerequisites`（`UPDATE_COMPLETE`，`2026-12-04T14:29:32Z`），回读 `StorageKey` 密钥策略确认生效，且 `RedisAuthSecret` 版本号保持不变；仅待确认告警接收邮箱并完成 SNS 订阅实测。
+2. **`orfate-test-release` OIDC 角色最小权限收敛**：更新内联策略 `OrfateTestReleasePolicy`，彻底移除 `iam:PutRolePolicy`（改为仅只读检查目标栈角色），将 `ecs:RunTask` 严格限定为 `task-definition/orfate-test-services-migration:*` 且附加 `ArnEquals: {"ecs:cluster": ".../orfate-test-foundation-v3-Cluster-7N6JTFLG3SJp"}` 条件，并将 `iam:PassRole` 按 `ecs-tasks.amazonaws.com` 与 `scheduler.amazonaws.com` 拆分。经 `aws iam simulate-principal-policy` 实测 4 项正反模拟：`iam:PutRolePolicy` 返回 `implicitDeny`，带测试集群条件的迁移任务 `ecs:RunTask` 返回 `allowed`，缺少集群条件或针对非迁移任务（如 `admin`）均返回 `implicitDeny`。GitHub `main` 分支保护与 `test` 环境来源限制待建立 `main` 时配置。
+3. **`services.json` 51,200 字节体积上限**：在 `infra/aws/release.py` 增加 `compact_template()`，发布部署前自动以紧凑 JSON 传给 `aws cloudformation deploy` 并校验不超过 51,200 字节（`services.json` 自动由 51,136 字节压至 28,969 字节，保留 22 KB+ 余量且不牺牲仓库源码可读性）。六套 CloudFormation 模板四区 `cfn-lint`、`ruff` 检查与 9 项 `tests/test_aws_release.py` 全部通过。
+
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
 |---|---|---|---|---|
 | V6 · 换手机号继承营销短信授权 | **待法务确认**。美国联邦规则对适用的营销触达有书面同意条件，涉及授权覆盖的电话号码。已有号码同意能否用于新号码，需正式评估卷 4 §4.7 的做法。 | 美国电信/隐私法务签署适用场景，账户负责人据此确认新号码授权、凭证留存、退订与重新授权策略。 | Codex · 2026-11-24 | [47 CFR §64.1200](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200) · [卷 4 §4.7][identity] |

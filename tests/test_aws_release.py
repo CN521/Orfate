@@ -89,6 +89,44 @@ def test_storefront_feature_flags_default_off_and_guard_reading_key():
         assert len(guarded) == 1
 
 
+def test_storage_key_allows_cloudwatch_alarms_for_encrypted_sns():
+    key = template("foundation-prerequisites")["StorageKey"]["Properties"]
+    statements = key["KeyPolicy"]["Statement"]
+    cw = [
+        stmt
+        for stmt in statements
+        if stmt.get("Principal") == {"Service": "cloudwatch.amazonaws.com"}
+    ]
+    assert len(cw) == 1
+    assert set(cw[0]["Action"]) == {"kms:Decrypt", "kms:GenerateDataKey*"}
+    assert cw[0]["Condition"]["StringEquals"]["aws:SourceAccount"] == {
+        "Ref": "AWS::AccountId"
+    }
+    assert cw[0]["Condition"]["ArnLike"]["aws:SourceArn"] == {
+        "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:*"
+    }
+
+
+def test_change_stack_compacts_template_under_cloudformation_limit(monkeypatch):
+    captured = {}
+
+    def fake_command(*args, **_kwargs):
+        index = args.index("--template-file")
+        path = Path(args[index + 1])
+        raw = path.read_bytes()
+        captured["size"] = len(raw)
+        captured["parsed"] = json.loads(raw.decode("utf-8"))
+        return b""
+
+    monkeypatch.setattr(release, "command", fake_command)
+    release.change_stack(
+        "orfate-test-services", "services.json", ActivateServices="true"
+    )
+    assert captured["size"] < release.CFN_DIRECT_TEMPLATE_LIMIT
+    assert captured["size"] < 35_000
+    assert "StorefrontService" in captured["parsed"]["Resources"]
+
+
 @pytest.fixture
 def simulated_release(monkeypatch):
     trace = []

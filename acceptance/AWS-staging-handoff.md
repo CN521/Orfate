@@ -46,6 +46,10 @@
 - **付款轮询中断与手动恢复**：已核对开发店稳定入口 `/apps/orfate/v1/ping`（200）及测试顾客登录态 `/apps/orfate/v1/me`（200），复用 `orfate-test-v10c-poll` 写入隔离合成报价/订单（`order_id=3`、`OF-AA10C0021EECFD4CB3448DA2D93B60BD`、`quote_id=66aa35b4-4777-4662-96f9-df2df92db16c`，零库存预留、`not_before=+24h` 避免派单）。Chrome 在 `/pages/checkout` 实测 6 次自动轮询 `preparing` 后呈现 `Check payment status`；离线点击触发 `GET /apps/orfate/v1/checkout/payment` `net::ERR_INTERNET_DISCONNECTED`，按钮保留且无重复 `POST /checkout`；切为 `ready` 并取消离线后再次点击，页面即恢复 `Your payment link is ready. Continue to Shopify payment`。验毕已清理合成记录并删除 `orfate-test-v10c-poll`。
 - **受控延迟与代理超时上限**：经用户批准采用零代码改动方案，在测试环境临时部署 HMAC 鉴权 Lambda（`orfate-tmp-v10c-latency`）+ 公网 ALB 优先级 5 规则（`/proxy/v1/latency-probe`，实查公网 ALB `idle_timeout` 为 60 秒）配对实测：开发店 App Proxy `0/5/15/30/45/55` 秒均返回 HTTP 200，`65` 秒返回 HTTP 504（`Request timed out`）；直连公网 ALB 对照组未签名返回 403，已签名 `0/5/30/55/65` 秒均返回 HTTP 200（`65s` 为 `65.037s`）。实证 Shopify App Proxy 超时上限位于 55–65 秒（约 60 秒）。测毕已立即删除全部临时 AWS 资源（监听规则、目标组、Lambda、日志组、IAM 角色），直连与经 App Proxy 访问 `/latency-probe?delay=0` 均确认恢复 HTTP 404，`/apps/orfate/v1/ping` 保持 HTTP 200。
 - **V10a / V10b / V10c 全部验收闭环**，当前 AWS 测试环境无任何残留临时探针或 VPC CloudShell 环境。
+- **发布与告警前置安全收敛（2026-12-04 晚）**：
+  - `infra/aws/foundation-prerequisites.json` 为 `StorageKey` 新增 `AllowCloudWatchAlarmEncryption` 并经 `allow-cloudwatch-kms-sns` 原地更新 `orfate-test-foundation-prerequisites` 达到 `UPDATE_COMPLETE`（回读验证生效，`RedisAuthSecret` 版本未变）。
+  - 收敛 `orfate-test-release` OIDC 角色内联策略：移除 `iam:PutRolePolicy`、`ecs:RunTask` 严格限定 `orfate-test-services-migration:*` + `ecs:cluster` 条件、`iam:PassRole` 按目标服务拆分，4 项 `iam simulate-principal-policy` 正反模拟全部通过。
+  - `infra/aws/release.py` 增加 `compact_template()`，自动将 CloudFormation 模板压缩为紧凑 JSON 后发布（`services.json` 28,969 字节 < 51,200 字节上限）；六套模板四区 `cfn-lint`、`ruff` 及 9 项 `tests/test_aws_release.py` 全部通过。
 
 ### 从这里继续
 

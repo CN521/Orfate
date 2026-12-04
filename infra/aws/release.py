@@ -5,10 +5,12 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 REGIONS = {"us-east-1", "us-east-2", "us-west-1", "us-west-2"}
+CFN_DIRECT_TEMPLATE_LIMIT = 51_200
 SERVICES = ("Storefront", "Admin", "Intake", "Worker", "Beat")
 REGISTER_FIELDS = {
     "family",
@@ -69,22 +71,39 @@ def stack(name):
     )
 
 
-def change_stack(name, template, **overrides):
-    command(
-        "aws",
-        "--no-cli-pager",
-        "cloudformation",
-        "deploy",
-        "--stack-name",
-        name,
-        "--template-file",
-        str(ROOT / "infra" / "aws" / template),
-        "--capabilities",
-        "CAPABILITY_IAM",
-        "--no-fail-on-empty-changeset",
-        "--parameter-overrides",
-        *(f"{key}={value}" for key, value in overrides.items()),
+def compact_template(template):
+    source = ROOT / "infra" / "aws" / template
+    data = json.loads(source.read_text(encoding="utf-8"))
+    payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode(
+        "utf-8"
     )
+    if len(payload) > CFN_DIRECT_TEMPLATE_LIMIT:
+        raise ValueError(
+            f"Compact template {template} exceeds {CFN_DIRECT_TEMPLATE_LIMIT} bytes"
+        )
+    return payload
+
+
+def change_stack(name, template, **overrides):
+    payload = compact_template(template)
+    with tempfile.TemporaryDirectory() as directory:
+        compacted = Path(directory) / template
+        compacted.write_bytes(payload)
+        command(
+            "aws",
+            "--no-cli-pager",
+            "cloudformation",
+            "deploy",
+            "--stack-name",
+            name,
+            "--template-file",
+            str(compacted),
+            "--capabilities",
+            "CAPABILITY_IAM",
+            "--no-fail-on-empty-changeset",
+            "--parameter-overrides",
+            *(f"{key}={value}" for key, value in overrides.items()),
+        )
 
 
 def push_image(repository_uri, tag, local, expected=None):

@@ -17,11 +17,11 @@
 ## 正在推进与已知问题
 
 - **产品经理自助体验**仍待实际验收。后台入口为 [测试后台](https://admin-test.zhonghaohao.win/)，访问需要经授权的 Tailscale 接入和独立后台账号。现有测试超管已验证登录。产品经理的账号、设备接入和具体体验时间未确认。
-- **自动发布安全与可用性**有前置项。最近复核时 GitHub 远端 `main` 尚未创建，`test` 环境未限制来源分支。发布角色信任限定本仓库的 `environment:test`，但仍可修改测试栈部分角色的内联策略，这些角色没有权限边界。应先保护 `main`、限制测试部署来源并收紧 IAM，再做首次 `test` 发布试跑。[AWS 交接复核](../acceptance/AWS-staging-handoff.md#codex-接班复核)
-- **告警和异地备份**仍待接通。两个 SNS 主题当前没有邮箱订阅，CloudWatch 向加密主题发布所需的 KMS 权限待配置。异地服务商、凭据、恢复接收方与演练证据待确认。现有测试 RDS 自动备份保留 1 天。
+- **自动发布安全与可用性**已有关键收敛，仍余 GitHub 分支侧前置。2026-12-04 已收敛 `orfate-test-release` OIDC 角色内联策略（移除 `iam:PutRolePolicy`、`ecs:RunTask` 严格限定测试迁移任务及 `ecs:cluster` 条件、`iam:PassRole` 按目标服务拆分，并经 4 项 `iam simulate-principal-policy` 验证）。剩余前置为建立并保护远端 `main`、将 GitHub `test` 环境部署来源锁定至 `main`，随后可执行首次 `test` 发布试跑。[AWS 交接复核](../acceptance/AWS-staging-handoff.md#codex-接班复核)
+- **告警和异地备份**。2026-12-04 已在 `orfate-test-foundation-prerequisites` 原地补齐 `StorageKey` 向本账号本区 CloudWatch 告警开放加密 SNS 发布的 KMS 策略（`UPDATE_COMPLETE` 并回读核验）。两个 SNS 主题仍待确认接收邮箱完成订阅并实测投递；异地服务商、凭据、恢复接收方与演练证据待确认。现有测试 RDS 自动备份保留 1 天。
 - **V10c 上传、延迟、流式播放与付款轮询（已完成闭环）**。开发店草稿主题经 App Proxy 和 AWS 测试环境已完成 2 MiB 照片、12 MiB 视频及 16 MiB 混合附件上传（混合附件首试中断后同键重试 200、24.51 秒），12 MiB 视频重载后可播完并拖动（HTTP 206 及匹配 `Content-Range`）；实测通过付款轮询 6 次耗尽、`Check payment status` 离线中断降级（`ERR_INTERNET_DISCONNECTED`，不重复下单）及恢复网络后手动找回付款链接；并经临时测试探针配对实测确认 Shopify App Proxy 0–55 秒延迟全部返回 200、65 秒返回 504（直连公网 ALB 65 秒仍返回 200），实证代理超时上限约 60 秒（临时探针已全量拆除并确认恢复 404）。[完整实测数据](../acceptance/F2-verification.md#上传与响应延迟)
 - **已修复的历史故障**。后台会话的 500 由 Psycopg 连接串前缀不兼容引起，测试后台换为 `postgresql://` 后未登录返回 401。Worker 原健康检查总超时 4 秒，低配 Fargate 上导入耗时约 7.45 秒；模板改为 20 秒并已在 AWS 验证健康。当前没有确认的这两项复发证据。
-- **模板体积**。交接工作区的 `infra/aws/services.json` 原始文件大小为 51,136 字节，距 CloudFormation 直接传参的 51,200 字节上限只余 64 字节。继续扩展时同时检查发布管线的传输方式，必要时使用紧凑 JSON 或 S3 模板 URL。
+- **模板体积（已解决发布传输余量）**。`infra/aws/services.json` 原始文件为 51,136 字节，2026-12-04 已在 `infra/aws/release.py` 增加 `compact_template()` 自动以紧凑 JSON 传参（实测压缩后 28,969 字节，距 CloudFormation 51,200 字节上限保留 22 KB+ 余量，同时仓库源文件保持易读）。
 
 ## 下一阶段顺序
 
