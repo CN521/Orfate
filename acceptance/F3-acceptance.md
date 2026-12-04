@@ -53,7 +53,7 @@
 | §8.9 交易与履约 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖单地址、12 小时到期释放库存、取消、签收与售后流转。开发店单地址草稿、测试运费、发货回写、测试支付原路退款及未发货已付款取消已验证。正式税率与运费规则、承运商端联调仍待验收。多地址、贺卡、礼物通知和增值服务属二期。[结账](../tests/test_checkout.py) · [订单](../tests/test_orders.py) · [发货](../tests/test_shipping.py) · [售后](../tests/test_aftersales.py) |
 | §9.6 作品号、卡和持有 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖编号与校验、泛化失败提示、限频、持有唯一、补发、解除与维修。实体卡、报告锁定和生产照片抽验待联调和操作复核。[编号](../tests/test_pieces.py) · [查验](../tests/test_piece_verification.py) · [持有](../tests/test_holdings.py) |
 | §12.8 安全与隐私 | Codex / 2026-11-24 | **部分覆盖**。本地验证最小权限、脱敏日志、数据密钥轮换兼容和拒绝越权。外部入口核对、真实备份密文抽验、删除与法定留存的生产复核待补。[数据库权限](../tests/test_database_migration.py) · [安全与日志](../tests/test_core_mechanisms.py) |
-| 各节验收与发布证据 | Antigravity / 2026-12-04 | **部分覆盖**。本地工作流和管理测试见各模块，下文覆盖恢复、留存与 AWS `us-east-1` 测试环境全栈部署与联调：网络/Tailscale/底座/五服务/运维栈（`orfate-test-operations` `CREATE_COMPLETE`）全部就绪，私网/公网域名解析、超管浏览器 Passkey 登录、开发店 `orfate-dev-10` 13 项全量权限授权、App Proxy V10a/V10b 三态、业务开关启用后的访客测算落库回读、`ShopifyPublicationId` 配置、6 条核心 Webhook 订阅及真实 `products/update` Webhook 实投（Storefront 200 + Worker 0 错误消费）均已核验通过。SNS 通知订阅、异地备份实跑、V10c 上传/延迟复测及正式环境部署与灾备演练证据仍开放。[AWS 测试环境启动核验](#aws-测试环境启动核验) · [本地只读预检](../tools/preflight/README.md) · [外部事实与签署项](F2-verification.md) |
+| 各节验收与发布证据 | Antigravity / 2026-12-04 | **部分覆盖**。本地工作流和管理测试见各模块，下文覆盖恢复、留存与 AWS `us-east-1` 测试环境全栈上线与完整交易闭环：7 套云栈全部就绪，私网/公网域名解析、超管浏览器 Passkey 登录、GitHub `test` OIDC 发布角色、开发店 `orfate-dev-10` 13 项全量权限、App Proxy V10a/V10b 三态、访客测算落库回读，以及**开发店直连 AWS 首笔端到端真实交易闭环**（订单 `OF-69364DCF72E34E1A8D4B3E4F76B987BE` / `Order/8633988841662`，AWS Worker 生成草稿链接 → USD 56.00 测试支付 → `orders/paid` Webhook 实投落库转 `paid`、清除付款链接、可售库存 1 → 0、访客查单 200）均已实测通过。SNS 通知订阅、异地备份实跑、V10c 上传/延迟复测及正式环境部署与灾备演练证据仍开放。[AWS 测试环境启动核验](#aws-测试环境启动核验) · [本地只读预检](../tools/preflight/README.md) · [外部事实与签署项](F2-verification.md) |
 
 ## 卷 5 · 管理工具
 
@@ -210,6 +210,9 @@ Antigravity 于 2026-12-04 在 AWS `us-east-1` 使用 `92ad965` 的修复模板 
 - **GitHub Actions `test` 环境 OIDC 发布配置（2026-12-04 后续）**：
   - AWS 测试账号已创建 GitHub OIDC 提供商（`token.actions.githubusercontent.com`）与最小权限角色 `orfate-test-release`（信任策略锁定 `repo:CN521/Orfate:environment:test`，内联策略 `OrfateTestReleasePolicy` 限定测试 ECR / 服务栈 / 运维栈与测试 ECS 集群）。
   - GitHub 仓库 `CN521/Orfate` 已创建 `test` 环境并写入、回读核验全部 6 项 `ORFATE_AWS_*` 变量；合入受保护的 `main` 后可执行 `Orfate AWS release` 测试阶段流水线试跑。
+- **开发店直连 AWS 端到端真实交易闭环（2026-12-04 后续）**：
+  - 开发店与 AWS 测试 RDS 均对齐 `Orfate Test Piece`（`ORFATE-DEV-TEST-PIECE`）可售 1 件后，访客在前台 `Orfate v2.7.5` 加购、填写虚构测试地址并确认报价（USD 48.00 + USD 8.00 = USD 56.00），提交生成 `OF-69364DCF72E34E1A8D4B3E4F76B987BE`（HTTP 202），AWS Worker 自动生成真实 Shopify 草稿付款链接。
+  - 用户在 Shopify Bogus Gateway 完成 USD 56.00 模拟支付后，Shopify 实投 `orders/paid` Webhook 至 AWS：前台结账页显示 `Payment received.` 并隐藏付款链接，访客查单（`POST /apps/orfate/v1/orders/lookup`）返回 HTTP 200 显示 `Paid` 与 `USD 56.00`；AWS 测试 RDS 确认订单为 `paid`（`gid://shopify/Order/8633988841662`、`paid_at=2026-12-04T10:12:59Z`、`has_payment_url=false`）、可售库存由 1 降为 0，`webhook_events` 累计 4 类 9 条全部 `processed`；临时 `orfate-test-seed` 环境已删除。
 - **边界与后续**：未改动生产环境。SNS 邮箱订阅、异地备份目标与演练、V10c 上传/延迟复测、`main` 分支保护/`production` 环境及生产部署留待后续确认。详见 [F2 法务、网络和灾备](F2-verification.md#法务网络和灾备) 与 [AWS 测试交接](AWS-staging-handoff.md)。
 
 ## 本次运行与重现
