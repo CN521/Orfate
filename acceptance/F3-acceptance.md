@@ -207,7 +207,10 @@ Antigravity 于 2026-12-04 在 AWS `us-east-1` 使用 `92ad965` 的修复模板 
 - **测试运维栈部署与真实 Shopify Webhook 实投核验（2026-12-04 后续）**：
   - `infra/aws/operations.json` 通过 4 区 `cfn-lint`，创建 KMS 加密占位项 `orfate/test/ecs/backup` 并核对 ECR 备份镜像摘要 `sha256:9452c24d...`；变更集 `create-staging-operations-disabled`（`BackupScheduleState=DISABLED`、`StorefrontProbeUrl=""`）创建 11 个资源，`orfate-test-operations` 达到 `CREATE_COMPLETE`（`BackupTask:1`、`DailyBackupSchedule` 为 `DISABLED`，3 条 CloudWatch 告警就绪）。
   - 在开发店后台对测试商品 `Orfate Test Piece` 执行无损临时标签增删并确认复原，触发两次真实 `products/update` Webhook：`StorefrontLogs` 于 `09:03:11.448Z` 与 `09:03:36.132Z` 返回 `POST -> 200 OK`，`WorkerLogs` 同秒级触发任务消费，`08:48Z` 起双日志组均 0 `ERROR`。
-- **边界与后续**：未改动生产环境。SNS 邮箱订阅、异地备份目标与演练、V10c 上传/延迟复测及生产环境部署留待后续确认。详见 [F2 法务、网络和灾备](F2-verification.md#法务网络和灾备) 与 [AWS 测试交接](AWS-staging-handoff.md)。
+- **GitHub Actions `test` 环境 OIDC 发布配置（2026-12-04 后续）**：
+  - AWS 测试账号已创建 GitHub OIDC 提供商（`token.actions.githubusercontent.com`）与最小权限角色 `orfate-test-release`（信任策略锁定 `repo:CN521/Orfate:environment:test`，内联策略 `OrfateTestReleasePolicy` 限定测试 ECR / 服务栈 / 运维栈与测试 ECS 集群）。
+  - GitHub 仓库 `CN521/Orfate` 已创建 `test` 环境并写入、回读核验全部 6 项 `ORFATE_AWS_*` 变量；合入受保护的 `main` 后可执行 `Orfate AWS release` 测试阶段流水线试跑。
+- **边界与后续**：未改动生产环境。SNS 邮箱订阅、异地备份目标与演练、V10c 上传/延迟复测、`main` 分支保护/`production` 环境及生产部署留待后续确认。详见 [F2 法务、网络和灾备](F2-verification.md#法务网络和灾备) 与 [AWS 测试交接](AWS-staging-handoff.md)。
 
 ## 本次运行与重现
 
