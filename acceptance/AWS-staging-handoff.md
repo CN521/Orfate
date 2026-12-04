@@ -55,15 +55,30 @@
   - 依次解决实跑中发现的 5 项真实问题：`.gitleaksignore` 精确忽略 2 条 `"orfate.guest-bag.v1"` 历史误报（`03fdbfa`）、`ci.yml` 增加 `--retry-all-errors` 修复 `docker-proxy` 启动瞬态 TCP RST（`ee5ad5f`）、`orfate-test-release` 信任策略精准锁定不可变 ID `sub`（`repo:CN521@50309542/Orfate@1478791413:environment:test`）、`release.py` 新增 `stack_tags()` 自动保留现有栈级 `--tags`（`1311f7f`，10/10 单测通过），以及 `OrfateTestReleasePolicy` 补齐最小 EC2 只读校验 / `orfate-test-*` ECS 打标 / 仅限 `BackupSchedulerRole-*` 的 `iam:PutRolePolicy`。
   - 提交 `1311f7f` 端到端绿灯：`Orfate CI` Run `47364610718` 双作业全绿；`Orfate AWS release` Run `47365726702` 的 `verified-ci`（5s）与 `test`（7m49s）全部成功，推送新镜像 `sha256:fcb866e8...` / `sha256:c1db328a...`、迁移完成、`orfate-test-services`（5 服务 + 3 ALB 健康）与 `orfate-test-operations` 更新完成，`production` 作业于审批检查安全阻断（1s）；发布后 Windows 全 TLS 复测全通过（`admin-test` 200/401、`intake-test` 200、`api-test` 404/403）。
 
-### 从这里继续
+### 历史交接快照（2026-12-04 Codex 交班待办，上述续班已全部清零）
 
-1. V10c 的受控延迟、端到端超时上限及 AWS 测试入口上的付款轮询降级仍待验收。先核对稳定入口 `/apps/orfate/v1/ping` 和真实顾客会话，再用合成、归属明确的报价与订单复测 `/apps/orfate/v1/checkout/payment?quote_id=…`。验证中断提示、`Check payment status`、恢复后的 GET 轮询以及不重复发起下单。若需要新增或部署延迟探针，先确认仅限测试环境的变更范围。浏览器限速用于验证客户端行为。数据库角色的 5 秒 `statement_timeout` 只能用于解释数据库等待测试。
-2. 交接时 AWS CloudShell 的临时私网环境 `orfate-test-v10c-poll` 仍存在，已确认选中测试 VPC 的 `PrivateSubnetA` 和 `DbOperatorSecurityGroupId`，终端停在空提示符。该会话尚未连接 RDS、创建付款轮询数据或运行延迟实验。继续时可按需复用，用毕移除。上一次用于 E6 造数的 `orfate-test-v10c` 已移除。
-3. 本地付款轮询回归可直接使用 `frontend/storefront/tests/checkout.spec.ts`。如需在 AWS 加入测试数据，确保测试记录与真实订单、库存和 Shopify 草稿派送隔离。当前没有付款轮询的云端验收证据。产品经理独立账号的 Tailscale 实机体验也仍待安排。
+- 原待办 1–3（V10c 付款轮询降级与恢复、受控延迟/超时上限、清理 `orfate-test-v10c-poll`）已全部验收关闭并拆除临时云资源；仅“产品经理独立账号的 Tailscale 实机体验”保留至下节待办。
 
-## 建议下一步（需另行确认范围）
+## 2026-12-04 23:50 Antigravity 交班（供 Codex / 下一班接手）
 
-1. **费用控制（建议阶段性闲置时执行）**：当前 5 个 ECS 任务持续运行（约 USD 0.123/小时）；若今天联调结束，可通过变更集将 `ActivateServices` 暂切回 `false` 停用 Fargate 计算费用（其余基础设施、DNS、`operations` 栈、数据与 OIDC 角色均保留）。
-2. **SNS 告警邮箱订阅与异地备份实跑**：确认告警接收邮箱并订阅 `Urgent`/`Important` SNS 主题，待确定异地对象锁存储服务商后填入 `orfate/test/ecs/backup` 并开启定时备份演练。
-3. **V10c 复测与产品经理体验**：产品经理接入 Tailscale 体验 `https://admin-test.zhonghaohao.win/`（目前已含测试订单 `OF-69364DCF72E34E1A8D4B3E4F76B987BE`），并按需在稳定入口复测 V10c 上传/延迟。
-4. **合入 `main` 与首次 CI/CD 发布试跑**：建立并保护 `main`（CI、`CODEOWNERS` 审阅），随后触发 `Orfate AWS release` 验证 `test` 阶段自动发布；`production` 环境与独立生产 AWS 账户另行规划。
+- **Git 与分支状态**：
+  - 仓库：`CN521/Orfate`（私有库），默认分支已切换为 `main`，接力分支仍为 `origin/feat/antigravity-continue`；交班时 `origin/feat/antigravity-continue` 与 `origin/main` 同步对齐，工作树干净（`git status --porcelain=v1 --untracked-files=all` 为空）。
+  - 本轮关键提交链路：`82bf0d8`（V10c 付款轮询恢复）→ `70aded9`（V10c 受控延迟与 60s 代理超时上限）→ `4b0c355`（KMS CloudWatch 授权 + OIDC 策略收敛 + `compact_template()`）→ `03fdbfa`（`.gitleaksignore` 2 条历史误报）→ `ee5ad5f`（`ci.yml` `--retry-all-errors`）→ `1311f7f`（`release.py` `stack_tags()` 保留栈标签）→ `41d76b4`（CI/CD 验收文档）→ `ab11814`（测试 ECS 缩容记录）。
+- **AWS `us-east-1` 测试环境实时状态**：
+  - 7 套测试栈均处于完成态，**无任何残留临时探针、临时 Lambda 或临时私网 CloudShell 环境**。
+  - **`orfate-test-services` 已缩容省费**：`ActivateServices=false`（变更集 `scale-down-staging-0-tasks`，`UPDATE_COMPLETE`），5 个 ECS 服务均为 `desired=0 / running=0 / pending=0`，Fargate 计算费已暂停；其余模板、镜像摘要（应用 `sha256:fcb866e8...` / 备份 `sha256:c1db328a...`）、业务开关（`StorefrontAccountsEnabled=true`、`StorefrontCommerceEnabled=true`、`ShopifyIdentityProbe=false`）、RDS（Alembic `0029`）、Redis、DNS、Secrets Manager、栈级标签（`Project=Orfate`、`Environment=test`）全部保留。
+  - **拉起方式**：下次联调或产品经理体验前，执行变更集将 `ActivateServices` 设为 `true`（务必保留原参数与栈标签），或直接触发 `gh workflow run release.yml --repo CN521/Orfate --ref main` 即可自动滚动拉起 5 个服务并通过 5 服务 / 3 ALB 目标健康检查。
+  - 测试 RDS 现存两条已核验业务记录：`id=1`（`OF-69364DCF72E34E1A8D4B3E4F76B987BE`，`paid`，测试交易闭环）与 `id=2`（`OF-CA9035AB59734C168362736995DB2DC3`，`delivered`，`customer_id=1`，3 条售后记录）；V10c 轮询合成记录 `id=3` 已删除。
+- **CI/CD 与 GitHub 状态**：
+  - `Orfate CI`（Run `47364610718`，提交 `1311f7f`）双作业（`checks` + `image`）100% 全绿。
+  - `Orfate AWS release`（Run `47365726702`，提交 `1311f7f`）`verified-ci` 与 `test`（7m49s）端到端绿灯，`production` 作业在第 1 步审批检查安全阻断（1s，零生产接触）。
+  - GitHub `test` 环境 `deployment_branch_policy` 已锁定仅允许 `main`（策略 ID `69513975`）；`orfate-test-release` 信任策略精确锁定不可变 ID `repo:CN521@50309542/Orfate@1478791413:environment:test`。
+  - **已知平台限制**：私有免费仓库调用 `branches/main/protection` 返回 HTTP 403，正式生产上线前需升级 GitHub Pro/Team 以开启 `main` 分支保护和 `production` 环境人工审批人。
+- **Shopify 开发店状态**：
+  - `Orfate Dev` 当前版本 `orfate-dev-10`（ID `1279259213825`，13 项权限已授权），App Proxy 指向 `https://api-test.zhonghaohao.win/proxy`，6 条 Webhook 指向 `https://api-test.zhonghaohao.win/webhooks/shopify`；草稿主题 `Orfate v2.7.5`（`160807059646`）保留售后开关与中英文切换，已发布主题仍为 Horizon。
+
+## 下一班建议推进顺序（均需按范围先与用户确认）
+
+1. **产品经理自助体验 & 真实素材录入端到端**：先将 `orfate-test-services` 拉起（`ActivateServices=true`），确认产品经理 Tailscale 设备接入与独立后台账号，在 `https://admin-test.zhonghaohao.win/` 与本机录入工具 `intake/` 完成真实后台/录入闭环验收。
+2. **SNS 告警邮箱订阅与异地备份演练**：`StorageKey` 已对 CloudWatch 告警开放加密 SNS 权限；待用户确认接收邮箱后订阅 `Urgent` / `Important` 两个 SNS 主题并实测投递；待确认异地对象锁存储服务商与凭据后填入 `orfate/test/ecs/backup`，开启 `BackupScheduleState=ENABLED` 完成备份与恢复演练。
+3. **发布回退实测（F4）与生产上线门槛收口（F5）**：按 [F4 回退](F4-rollback.md) 补全测试环境受控回退演练证据；正式生产前升级 GitHub 计划启用 `main` 分支保护与 `production` 审批人，并逐项关闭 [F5 上线门槛](F5-launch.md#上线关口)（法务/隐私、正式域名/照片/文案、真实承运商与生产独立 AWS 账号）。
