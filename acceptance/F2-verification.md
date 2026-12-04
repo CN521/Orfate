@@ -85,6 +85,8 @@
 
 2026-12-04，使用 `266231b` 的模板创建 `orfate-test-foundation-v3`，栈、RDS PostgreSQL、ElastiCache Redis 及内外 ALB 均达到 `CREATE_COMPLETE`。RDS 控制台确认自动备份已启用，保留 1 天。已核对栈输出中的数据库、缓存、媒体桶、ECR、ECS 集群及内外 ALB。从 Windows 将三个测试域名直接连接到对应 ALB，证书验证均通过，公网 API 和通过 Tailscale 的后台、录入入口均返回预期的固定 HTTP 404。测试绕过业务 DNS 解析；未变更 Cloudflare 流量记录，未启动 ECS 应用或切换 Shopify。
 
+2026-12-04，以 `a8c967d` 在本机构建 Linux amd64 应用和备份镜像。应用镜像的 Alembic 当前版本为 `0029`，备份镜像的 `pg_dump` 为 16.16。在无主机端口映射的临时 PostgreSQL 16 容器中，以独立的库所有者运行两份角色初始化脚本，以 `role_migrate` 执行迁移和备份授权。核实 8 个登录角色均无提权属性，备份角色能读 `settings`，备份报告角色不能删除该表的数据。临时数据库和容器网络已清理。测试 RDS 初始化及推送 ECR 待实施。
+
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
 |---|---|---|---|---|
 | V6 · 换手机号继承营销短信授权 | **待法务确认**。美国联邦规则对适用的营销触达有书面同意条件，涉及授权覆盖的电话号码。已有号码同意能否用于新号码，需正式评估卷 4 §4.7 的做法。 | 美国电信/隐私法务签署适用场景，账户负责人据此确认新号码授权、凭证留存、退订与重新授权策略。 | Codex · 2026-11-24 | [47 CFR §64.1200](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200) · [卷 4 §4.7][identity] |
