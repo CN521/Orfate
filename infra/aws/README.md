@@ -40,6 +40,7 @@
 
 ## 密钥与入口
 
+- 测试账户缺少存储密钥和 Redis AUTH 密钥时，可用 [密钥准备模板](foundation-prerequisites.json) 创建 `orfate-test-foundation-prerequisites`。将 `StorageKeyArn` 和 `RedisAuthSecretArn` 两项输出用于底座。AWS 生成 Redis AUTH 值并保存在 Secrets Manager。退役环境时先核对 RDS 快照、ECR 和 S3 的加密依赖，再安排清理保留的密钥资源。
 - 按 D23 配置主密钥保管与数据密钥。应用的主密钥、数据库存储 KMS 和备份接收方公钥用途各异。各 Secrets Manager JSON 对象的键与模板中 `ContainerDefinitions.Secrets` 的名称一致。
 - PostgreSQL 的连接参数应指定 `sslmode=verify-full` 和 `sslrootcert=/etc/ssl/certs/orfate-rds.pem`。应用和备份镜像都包含 AWS 公开 CA 包。生产报告通过 `ReportingDbHost` 指向私有只读副本，使用 `role_readonly`。Redis 凭据按本环境注入，使用 TLS URI。配置或轮换凭据后重新启动使用该密钥的任务。[AWS RDS CA 包来源](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html) [ElastiCache TLS](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/in-transit-encryption.html)
 - 公网访问仅通过 `/proxy/v1/*` 和 `/webhooks/shopify`。`/healthz` 由容器和负载均衡器探测。店铺外部探测通过 Shopify 店铺的 App Proxy 公网地址访问 `/apps/orfate/v1/ping`。按环境绑定开发店或正式店，待相应业务阶段接入时再开启实际订阅。
@@ -109,7 +110,7 @@
 加密备份下载、空库恢复、附件版本重放和服务启动见 [本地恢复演练](../../acceptance/Recovery-drill.md)。
 
 ```powershell
-cfn-lint --regions us-east-1 us-east-2 us-west-1 us-west-2 --template infra/aws/staging-network.json infra/aws/tailscale-router.json infra/aws/foundation.json infra/aws/services.json infra/aws/operations.json
+cfn-lint --regions us-east-1 us-east-2 us-west-1 us-west-2 --template infra/aws/staging-network.json infra/aws/tailscale-router.json infra/aws/foundation-prerequisites.json infra/aws/foundation.json infra/aws/services.json infra/aws/operations.json
 docker build -t orfate-a6:local .
 docker build -f infra/aws/backup.Dockerfile -t orfate-a6-backup:local infra/aws
 ```

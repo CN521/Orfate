@@ -768,17 +768,12 @@
         ]
       }
     },
-    "CloudWatchPublishPolicy": {
-      "Type": "AWS::SNS::TopicPolicy",
+    "CloudWatchPublishUrgentPolicy": {
+      "Type": "AWS::SNS::TopicInlinePolicy",
       "Properties": {
-        "Topics": [
-          {
-            "Ref": "Urgent"
-          },
-          {
-            "Ref": "Important"
-          }
-        ],
+        "TopicArn": {
+          "Ref": "Urgent"
+        },
         "PolicyDocument": {
           "Version": "2012-10-17",
           "Statement": [
@@ -788,14 +783,44 @@
                 "Service": "cloudwatch.amazonaws.com"
               },
               "Action": "sns:Publish",
-              "Resource": [
-                {
-                  "Ref": "Urgent"
+              "Resource": {
+                "Ref": "Urgent"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
                 },
-                {
-                  "Ref": "Important"
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:*"
+                  }
                 }
-              ],
+              }
+            }
+          ]
+        }
+      }
+    },
+    "CloudWatchPublishImportantPolicy": {
+      "Type": "AWS::SNS::TopicInlinePolicy",
+      "Properties": {
+        "TopicArn": {
+          "Ref": "Important"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudwatch.amazonaws.com"
+              },
+              "Action": "sns:Publish",
+              "Resource": {
+                "Ref": "Important"
+              },
               "Condition": {
                 "StringEquals": {
                   "aws:SourceAccount": {

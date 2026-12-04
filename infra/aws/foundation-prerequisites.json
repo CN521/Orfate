@@ -1,0 +1,56 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Orfate test foundation storage key and Redis AUTH secret",
+  "Resources": {
+    "StorageKey": {
+      "Type": "AWS::KMS::Key",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "Description": "Orfate test foundation storage encryption",
+        "EnableKeyRotation": true,
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "EnableAccountIamPolicies",
+              "Effect": "Allow",
+              "Principal": {"AWS": {"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"}},
+              "Action": "kms:*",
+              "Resource": "*"
+            }
+          ]
+        },
+        "Tags": [{"Key": "Environment", "Value": "test"}]
+      }
+    },
+    "StorageKeyAlias": {
+      "Type": "AWS::KMS::Alias",
+      "Properties": {
+        "AliasName": "alias/orfate-test-storage",
+        "TargetKeyId": {"Ref": "StorageKey"}
+      }
+    },
+    "RedisAuthSecret": {
+      "Type": "AWS::SecretsManager::Secret",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "Name": "orfate/test/redis-auth",
+        "Description": "Generated Redis OSS AUTH token for the Orfate test foundation",
+        "KmsKeyId": {"Fn::GetAtt": ["StorageKey", "Arn"]},
+        "GenerateSecretString": {
+          "PasswordLength": 48,
+          "ExcludePunctuation": true,
+          "IncludeSpace": false,
+          "RequireEachIncludedType": true
+        },
+        "Tags": [{"Key": "Environment", "Value": "test"}]
+      }
+    }
+  },
+  "Outputs": {
+    "StorageKeyArn": {"Value": {"Fn::GetAtt": ["StorageKey", "Arn"]}},
+    "RedisAuthSecretArn": {"Value": {"Ref": "RedisAuthSecret"}}
+  }
+}

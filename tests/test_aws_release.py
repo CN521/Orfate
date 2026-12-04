@@ -38,6 +38,28 @@ def test_aws_ingress_and_beat_capacity():
     assert beat["DeploymentConfiguration"]["MinimumHealthyPercent"] == 0
 
 
+def test_cloudwatch_publish_policy_is_scoped_to_each_sns_topic():
+    foundation = template("foundation")
+    policies = {
+        name: resource
+        for name, resource in foundation.items()
+        if resource["Type"] in {"AWS::SNS::TopicPolicy", "AWS::SNS::TopicInlinePolicy"}
+    }
+    assert set(policies) == {
+        "CloudWatchPublishUrgentPolicy",
+        "CloudWatchPublishImportantPolicy",
+    }
+    for topic in ("Urgent", "Important"):
+        policy = policies[f"CloudWatchPublish{topic}Policy"]["Properties"]
+        (statement,) = policy["PolicyDocument"]["Statement"]
+        assert policy["TopicArn"] == statement["Resource"] == {"Ref": topic}
+        assert statement["Principal"] == {"Service": "cloudwatch.amazonaws.com"}
+        assert statement["Action"] == "sns:Publish"
+        assert statement["Condition"]["StringEquals"]["aws:SourceAccount"] == {
+            "Ref": "AWS::AccountId"
+        }
+
+
 @pytest.fixture
 def simulated_release(monkeypatch):
     trace = []
