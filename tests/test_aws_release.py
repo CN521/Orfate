@@ -60,6 +60,14 @@ def test_cloudwatch_publish_policy_is_scoped_to_each_sns_topic():
         }
 
 
+def test_worker_health_check_allows_celery_import_on_fargate():
+    worker = template("services")["WorkerTask"]["Properties"]
+    health = worker["ContainerDefinitions"][0]["HealthCheck"]
+    # The app import took over seven seconds on a 0.5 vCPU staging task.
+    assert health["Timeout"] >= 15
+    assert health["Timeout"] < health["Interval"]
+
+
 @pytest.fixture
 def simulated_release(monkeypatch):
     trace = []

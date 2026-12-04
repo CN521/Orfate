@@ -101,6 +101,8 @@
 
 2026-12-04，用户通过 AWS CloudShell 隐藏输入导入现有 Orfate Dev 应用凭据。客户端凭据兑换和只读 GraphQL 检查核对了开发商店 `orfate-dev-bpug5ck1.myshopify.com`、应用身份及代理与订单权限。已分开写入并回读核对测试 Storefront 的签名字段和 Worker 的客户端凭据，凭据值不进入台账。CloudFormation 启动变更集 `activate-staging-5-tasks` 为 `CREATE_COMPLETE / AVAILABLE`，只修改 5 个 ECS 服务的 `DesiredCount`，各从 0 到 1，无资源替换。每个 Linux/x86 Fargate 任务为 0.5 vCPU、1 GiB，全部常开时按 us-east-1 公布按需价估算新增计算费用约 USD 0.123/小时或 USD 90.10/730 小时，日志、流量和抵扣另计。变更集待批准执行，当前测试服务仍为零任务。
 
+2026-12-04，经批准首次启动五个 ECS 任务。三个 ALB 目标一度健康，后台首页为 200、录入健康检查为 200，公网未签名代理请求为 403。后台会话接口的 500 已定位到 Psycopg 连接串前缀，后台测试凭据已修正为 `postgresql://`，待重启复测。Worker 同配置诊断确认 Redis TLS 与 Celery ping 正常，0.5 vCPU 下应用导入约 7.45 秒，超过 4 秒的容器健康检查总超时；仓库模板已调整为 20 秒，尚未在 AWS 应用。已取消不稳定的更新，整栈为 `UPDATE_ROLLBACK_COMPLETE`，五个服务的期望、运行、等待任务均为 0。详情和重试步骤见 [AWS 测试交接](AWS-staging-handoff.md)。
+
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
 |---|---|---|---|---|
 | V6 · 换手机号继承营销短信授权 | **待法务确认**。美国联邦规则对适用的营销触达有书面同意条件，涉及授权覆盖的电话号码。已有号码同意能否用于新号码，需正式评估卷 4 §4.7 的做法。 | 美国电信/隐私法务签署适用场景，账户负责人据此确认新号码授权、凭证留存、退订与重新授权策略。 | Codex · 2026-11-24 | [47 CFR §64.1200](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200) · [卷 4 §4.7][identity] |

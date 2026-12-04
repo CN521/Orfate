@@ -1159,7 +1159,7 @@
                 "import socket; from app.tasks import app; assert app.control.inspect(destination=['celery@'+socket.gethostname()], timeout=2).ping()"
               ],
               "Interval": 30,
-              "Timeout": 4,
+              "Timeout": 20,
               "Retries": 3,
               "StartPeriod": 25
             }
