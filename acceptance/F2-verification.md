@@ -75,6 +75,8 @@
 
 2026-12-04，`orfate-test-router` 已加入 tailnet，Windows 的 Tailscale ping 经 DERP 得到响应。默认全通 Grant 已改为仅批准的测试账号可访问两条测试私有子网的 TCP 443。策略测试确认两个代表性 HTTPS 目标允许，SSH、PostgreSQL 和公有子网样例拒绝。策略保存成功后批准 `10.70.2.0/24` 和 `10.70.3.0/24`，Windows 在 Tailscale 接口收到两条路由。本轮验证到策略和客户端路由下发，内网 ALB 的实际 HTTPS 待底座部署后验证。
 
+2026-12-04 AWS 测试底座预检。确认 `us-east-1` 的目标账号尚无客户管理 KMS 密钥或 Secrets Manager 项。现有 ACM 证书可覆盖外部 API 和内部两个主机名，`PrivateAdminCidr` 计划填路由器私有 IPv4 `10.70.2.51/32`。RDS 向导的 PostgreSQL 16.16 与单可用区 `db.t4g.micro` 可用，计划用 20 GiB gp3；Redis OSS 7.1 计划用单节点 `cache.t4g.micro`。按标准公开价格估算，底座较现有网络与路由器新增约 USD 68 每 730 小时，按两个 ALB、两个公网 IPv4、数据库、缓存、存储密钥和两份密钥项估算。抵扣金、流量与请求用量、快照增长和未来 ECS 应用费用另计。等待确认后创建底座所需密钥与 Redis AUTH，再部署；本轮无新增 AWS 资源。
+
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
 |---|---|---|---|---|
 | V6 · 换手机号继承营销短信授权 | **待法务确认**。美国联邦规则对适用的营销触达有书面同意条件，涉及授权覆盖的电话号码。已有号码同意能否用于新号码，需正式评估卷 4 §4.7 的做法。 | 美国电信/隐私法务签署适用场景，账户负责人据此确认新号码授权、凭证留存、退订与重新授权策略。 | Codex · 2026-11-24 | [47 CFR §64.1200](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200) · [卷 4 §4.7][identity] |
