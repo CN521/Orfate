@@ -587,7 +587,7 @@
           ]
         }
       },
-      "DeletionPolicy": "Retain",
+      "DeletionPolicy": "RetainExceptOnCreate",
       "UpdateReplacePolicy": "Retain"
     },
     "MediaPolicy": {
@@ -649,7 +649,7 @@
           }
         }
       },
-      "DeletionPolicy": "Retain",
+      "DeletionPolicy": "RetainExceptOnCreate",
       "UpdateReplacePolicy": "Retain"
     },
     "Urgent": {
