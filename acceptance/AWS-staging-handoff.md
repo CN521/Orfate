@@ -6,7 +6,7 @@
 
 - AWS `us-east-1` 的 `orfate-test-network`、`orfate-test-tailscale`、`orfate-test-foundation-prerequisites`、`orfate-test-foundation-v3` 和 `orfate-test-application-key` 已就绪。RDS 已迁移至 `0029`，测试自动备份保留 1 天。Redis、内外 ALB、ACM 和 Tailscale 私网通路已验证。
 - `orfate-test-services`（32 个资源）已于 `2026-12-04T07:06:17Z` 通过变更集 `activate-staging-5-tasks-92ad965` 达到 `UPDATE_COMPLETE`，`ActivateServices=true`。五个 ECS 服务（`storefront:1`、`admin:1`、`intake:1`、`worker:2`、`beat:1`）均为 `desired=1 / running=1 / pending=0`，全部 5 个任务及 `orfate` 容器均为 `RUNNING / HEALTHY`。三个 ALB 目标组（Storefront、Admin、Intake）均为 `healthy`。当前 5 个 0.5 vCPU / 1 GiB 任务处于运行计费状态（计算费用估算约 USD 0.123/小时，日志、流量与抵扣另计；若阶段性闲置可审批缩容回 `ActivateServices=false`）。
-- 六份 ECS 运行配置保存于 AWS Secrets Manager `orfate/test/ecs/`。Storefront 和 Worker 的 Shopify 凭据已写入和回读核验，配对的是 `Orfate Dev` 应用和开发店 `orfate-dev-bpug5ck1.myshopify.com`。后台的 `ORFATE_ADMIN_DATABASE_URL` 已改为 `postgresql://` 并经实测生效。相关 Shopify App Proxy、DNS 和正式环境配置尚未切换。
+- 六份 ECS 运行配置保存于 AWS Secrets Manager `orfate/test/ecs/`。Storefront 和 Worker 的 Shopify 凭据已写入和回读核验，配对的是 `Orfate Dev` 应用和开发店 `orfate-dev-bpug5ck1.myshopify.com`。后台的 `ORFATE_ADMIN_DATABASE_URL` 已改为 `postgresql://` 并经实测生效。测试域名解析已就绪（私网走 Route 53 私有托管区 + Tailscale Split DNS，公网 `api-test` 走 Cloudflare DNS only）；相关 Shopify App Proxy 和正式环境配置尚未切换。
 - 服务栈使用 `a8c967d` 构建的测试应用镜像，摘要为 `sha256:0b1f324c611d54d1230305785c9ced03fe9ccbffeac8982e8a5f99c33b1ab106`。备份镜像摘要为 `sha256:9452c24dca1f5dbcefa13e508dd658c43025b43b20b6e9b3d1db010f4ffdee70`。镜像在 `orfate-test-foundation-v3` 输出的 ECR。
 
 ## 已完成的修复与本轮核验（Antigravity · 2026-12-04）
@@ -14,17 +14,16 @@
 1. 核对 `orfate-test-services` 启动前为 `UPDATE_ROLLBACK_COMPLETE` 且五个服务均为 0 任务，核对修复模板 `infra/aws/services.json`（Worker 健康检查总超时 20 秒）紧凑 JSON SHA-256 为 `5e2621b2bbcb46edc8788c03ac42f0b816b989d5cba1e7eccdec0b0fcda6751c`。
 2. 创建并审阅变更集 `activate-staging-5-tasks-92ad965`（`ActivateServices=true`，沿用其余参数与镜像摘要）：仅包含 5 个 ECS 服务 `DesiredCount` 0 → 1、`WorkerTask` 新修订（`:2`）及 `WorkerService` 任务定义指向更新，无非预期或破坏性替换。
 3. 执行变更集并等待 `UPDATE_COMPLETE`；确认 5 个 ECS 服务均 1 运行、0 等待且任务/容器均 `HEALTHY`，三个 ALB 目标组均 1 个端口 8000 `healthy` 目标。
-4. Windows 本机经 Tailscale 及公网 ALB 使用 `curl --connect-to`（完整 TLS 证书校验）核验全部通过：
-   - 私网 `https://admin-test.zhonghaohao.win/` → HTTP 200（含前端构建资产 HTML）
-   - 私网 `https://admin-test.zhonghaohao.win/admin/v1/auth/session`（未登录）→ HTTP 401（`login_required`，证实后台数据库连接串修正生效）
-   - 私网 `https://intake-test.zhonghaohao.win/healthz` → HTTP 200（`{"status":"ok"}`）
-   - 公网 `https://api-test.zhonghaohao.win/` → HTTP 404
-   - 公网 `https://api-test.zhonghaohao.win/proxy/v1/ping`（未签名）→ HTTP 403（`app_proxy_signature_invalid`）
-5. 本轮未修改 Shopify App Proxy、Cloudflare/DNS 记录或生产环境。
+4. 经用户确认后完成私网与公网域名解析并实测通过（Windows 不再依赖 `--connect-to`，启用完整 TLS 校验）：
+   - AWS Route 53 私有托管区 `admin-test.zhonghaohao.win`（`Z0807961YVVHPG8LVZ1I`）与 `intake-test.zhonghaohao.win`（`Z090451429S09WK77AF1U`）关联测试 VPC 指向内网 ALB；`orfate-test-router` 通告 `10.70.0.2/32`；Tailscale 批准路由、追加仅限 `10.70.0.2:53`（UDP/TCP）的 Grant 并配置两域 Split DNS；公网 `1.1.1.1` 确认无私网域名记录。
+   - Cloudflare 为 `api-test.zhonghaohao.win` 添加 DNS only（灰云）CNAME 指向公网 ALB。
+   - 直连探测全通过：`https://admin-test.zhonghaohao.win/` → 200、未登录 `/admin/v1/auth/session` → 401（`login_required`）、`https://intake-test.zhonghaohao.win/healthz` → 200（`{"status":"ok"}`）、`https://api-test.zhonghaohao.win/` → 404、未签名 `/proxy/v1/ping` → 403（`app_proxy_signature_invalid`）。
+5. 经临时私网 CloudShell（`orfate-test-bootstrap`，`PrivateSubnetA` + `DbOperatorSecurityGroupId`，用毕已删脚本并移除临时环境）由用户隐藏输入密码初始化首个测试超管 `owner-test`（`id=1`、`super_admin`、`webauthn`、`active`）。用户已在真实 Chrome 浏览器经 Tailscale 访问 `https://admin-test.zhonghaohao.win/` 完成登录与 WebAuthn Passkey 绑定。
+6. 本轮未修改 Shopify App Proxy 或生产环境。
 
 ## 建议下一步（需另行确认范围）
 
-1. **测试后台管理员初始化与 MFA**：按运维/初始化流程在测试环境创建首个管理员账号并完成 MFA（TOTP/WebAuthn）登录核验。
-2. **测试域名解析配置**：经确认后为 `api-test.zhonghaohao.win` 配置公网 DNS 解析（指向公网 ALB），为 `admin-test.zhonghaohao.win` 与 `intake-test.zhonghaohao.win` 配置专用/私网解析（指向内网 ALB），便于产品经理经 Tailscale 直接使用浏览器访问后台和录入端。
-3. **开发店 Shopify App Proxy 切换与 V10 / Webhook 联调**：在域名与后台验证就绪并获确认后，将开发店 `orfate-dev-bpug5ck1.myshopify.com` 的 App Proxy 切换至 AWS 测试入口，复测 V10a/V10b/V10c（三态身份、2/12/16 MiB 上传与响应延迟）及真实 Webhook 联调。
-4. **费用控制提醒**：当前 5 个测试任务保持运行（约 USD 0.123/小时）；若短期内不继续联调，可通过变更集将 `ActivateServices` 暂切回 `false` 停用 Fargate 计算费用。
+1. **开发店 Shopify App Proxy 切换与 V10 / Webhook 联调**：经确认后将开发店 `orfate-dev-bpug5ck1.myshopify.com` 的 App Proxy 切换至 `https://api-test.zhonghaohao.win/proxy`，复测 V10a/V10b/V10c（三态身份、2/12/16 MiB 上传与响应延迟）及真实 Webhook 联调。
+2. **后台业务模块走查与产品经理体验**：产品经理设备接入 Tailscale 并获批 ACL 后，可直接用浏览器访问 `https://admin-test.zhonghaohao.win/`（由 `owner-test` 按需创建测试员工账号）。
+3. **测试运维栈（备份与告警）演练**：后续按 `infra/aws/operations.json` 规划测试备份与告警核验。
+4. **费用控制提醒**：当前 5 个测试任务保持运行（约 USD 0.123/小时）且新增两个 Route 53 私有托管区（共约 USD 1.00/月）；若短期内不继续联调，可通过变更集将 `ActivateServices` 暂切回 `false` 停用 Fargate 计算费用。
