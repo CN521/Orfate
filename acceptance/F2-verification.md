@@ -73,6 +73,8 @@
 
 2026-12-04，AWS `us-east-1` 的 `orfate-test-tailscale` 栈达到 `CREATE_COMPLETE`。路由器 EC2 `i-06640ac3254930828` 在测试 VPC 的私有子网 A 运行，3/3 状态检查通过，无公网 IPv4，Systems Manager 列表显示 `Online`。CloudFormation 输出 `RouterPrivateIp=10.70.2.51`，按默认源地址转换方案，底座内网入口计划使用 `10.70.2.51/32`。路由器加入 tailnet、访问策略与两条私有路由的批准、内网 HTTPS 核验待完成。
 
+2026-12-04，`orfate-test-router` 已加入 tailnet，Windows 的 Tailscale ping 经 DERP 得到响应。默认全通 Grant 已改为仅批准的测试账号可访问两条测试私有子网的 TCP 443。策略测试确认两个代表性 HTTPS 目标允许，SSH、PostgreSQL 和公有子网样例拒绝。策略保存成功后批准 `10.70.2.0/24` 和 `10.70.3.0/24`，Windows 在 Tailscale 接口收到两条路由。本轮验证到策略和客户端路由下发，内网 ALB 的实际 HTTPS 待底座部署后验证。
+
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
 |---|---|---|---|---|
 | V6 · 换手机号继承营销短信授权 | **待法务确认**。美国联邦规则对适用的营销触达有书面同意条件，涉及授权覆盖的电话号码。已有号码同意能否用于新号码，需正式评估卷 4 §4.7 的做法。 | 美国电信/隐私法务签署适用场景，账户负责人据此确认新号码授权、凭证留存、退订与重新授权策略。 | Codex · 2026-11-24 | [47 CFR §64.1200](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200) · [卷 4 §4.7][identity] |
