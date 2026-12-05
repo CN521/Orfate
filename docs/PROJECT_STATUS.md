@@ -16,7 +16,7 @@
 
 ## 正在推进与已知问题
 
-- **产品经理自助体验**仍待实际验收。后台入口为 [测试后台](https://admin-test.zhonghaohao.win/)，访问需要经授权的 Tailscale 接入和独立后台账号。现有测试超管已验证登录。产品经理的账号、设备接入和具体体验时间未确认。
+- **产品经理自助体验**已完成独立只读账号预演。用户在已接入 Tailscale 的设备上完成首次登录和两步验证，用普通员工账号读取了测试商品、库存和订单，账号管理接口拒绝访问。产品经理本人在其设备和独立账号上的体验、真实素材录入仍待验收。[测试后台](https://admin-test.zhonghaohao.win/) · [F3 预演记录](../acceptance/F3-acceptance.md#aws-测试环境启动核验)
 - **自动发布安全与可用性（测试环境已闭环；生产侧待升级 GitHub 计划）**。2026-12-04 已通过 `Orfate CI`（`47364610718`）与 `Orfate AWS release`（`47365726702`）端到端实测验证 `test` 自动发布：`orfate-test-release` 信任策略严格锁定 GitHub 不可变 ID `sub`（`repo:CN521@50309542/Orfate@1478791413:environment:test`），`OrfateTestReleasePolicy` 保持最小权限（`ecs:RunTask` 限定测试迁移任务 + `ecs:cluster` 条件、`iam:PassRole` 按服务拆分、`iam:PutRolePolicy` 仅限 `BackupSchedulerRole-*`、对自身及 `orfate-test-services-*` 经模拟确认拒绝）；`release.py` 已补齐 `compact_template()` 与 `stack_tags()`。私有免费仓库调用 `branches/main/protection` 返回 HTTP 403，正式生产发布前需升级 GitHub Pro/Team 以开启 `main` 分支保护与 `production` 人工审批人。[AWS 交接复核](../acceptance/AWS-staging-handoff.md#codex-接班复核)
 - **告警和异地备份**。2026-12-04 已在 `orfate-test-foundation-prerequisites` 原地补齐 `StorageKey` 向本账号本区 CloudWatch 告警开放加密 SNS 发布的 KMS 策略（`UPDATE_COMPLETE` 并回读核验）。两个 SNS 主题仍待确认接收邮箱完成订阅并实测投递；异地服务商、凭据、恢复接收方与演练证据待确认。现有测试 RDS 自动备份保留 1 天。
 - **V10c 上传、延迟、流式播放与付款轮询（已完成闭环）**。开发店草稿主题经 App Proxy 和 AWS 测试环境已完成 2 MiB 照片、12 MiB 视频及 16 MiB 混合附件上传（混合附件首试中断后同键重试 200、24.51 秒），12 MiB 视频重载后可播完并拖动（HTTP 206 及匹配 `Content-Range`）；实测通过付款轮询 6 次耗尽、`Check payment status` 离线中断降级（`ERR_INTERNET_DISCONNECTED`，不重复下单）及恢复网络后手动找回付款链接；并经临时测试探针配对实测确认 Shopify App Proxy 0–55 秒延迟全部返回 200、65 秒返回 504（直连公网 ALB 65 秒仍返回 200），实证代理超时上限约 60 秒（临时探针已全量拆除并确认恢复 404）。[完整实测数据](../acceptance/F2-verification.md#上传与响应延迟)

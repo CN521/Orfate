@@ -220,6 +220,8 @@ Antigravity 于 2026-12-04 在 AWS `us-east-1` 使用 `92ad965` 的修复模板 
 
 - **2026-12-05 测试服务恢复**。变更集 `resume-staging-5-tasks-20261205052706` 达到 `UPDATE_COMPLETE`。五个 ECS 服务各为 `desired=1 / running=1 / pending=0`，五个任务及容器均 `HEALTHY`，三个 ALB 目标组各有一个健康目标。外部 TLS 冒烟通过：测试后台首页 200，未登录会话 401，录入 `/healthz` 200，公网未签名代理 403；Chrome 经 Shopify 开发店 App Proxy 访问 `/apps/orfate/v1/ping` 得到 `{"status":"ok"}`。产品经理独立账号体验和真实素材录入仍待验收。
 
+- **2026-12-05 产品经理只读流程预演**。用户在已授权 Tailscale 的本机，用独立普通员工账号完成首次登录和两步验证。回读权限为 `module.products:read`、`module.inventory:read`、`module.orders:read`。浏览器打开测试商品详情、合成库存及已签收订单详情。商品和库存详情未显示可执行的写入操作，订单详情未提供打包、绑卡或发货操作，账号管理接口返回 `forbidden`。预演未提交业务写入，初始化密码用的临时私网 CloudShell 已删除。产品经理本人体验和真实素材录入另待验收。
+
 ## 本次运行与重现
 
 本地后端在临时 PostgreSQL、Redis 环境运行，共 114 项通过。需求引擎 311 条无差异，产品构成参考 27 项通过。主题构建通过，Theme Check 为 0 错误和 0 警告。前端单元测试 4 项通过，Chrome 浏览器测试 22 项通过。管理端构建通过，报告有打包体积提示。[后端][backend-log] · [原版算法][reference-log] · [店铺构建][build-log] · [Theme Check][theme-check-log] · [单元测试][unit-log] · [浏览器测试][browser-log] · [管理端构建][admin-log]
