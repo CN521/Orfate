@@ -31,18 +31,28 @@ function questionUrl(path: string, key: string, value: string) {
   return url.href;
 }
 
+const ELEMENT_COLORS: Record<string, string> = {
+  wood: "var(--color-wood)",
+  fire: "var(--color-fire)",
+  earth: "var(--color-earth)",
+  metal: "var(--color-metal)",
+  water: "var(--color-water)",
+};
+
 function elementSummary(parent: HTMLElement, title: string, elements: Record<string,number> | null | undefined) {
   if (!elements) return;
   add(parent,"h4",title);
   const bars = add(parent,"ul","","home-elements");
   for (const [element, amount] of Object.entries(elements)) {
     const row = add(bars,"li");
+    row.style.setProperty("--home-el-color", ELEMENT_COLORS[element] ?? "var(--color-text-primary)");
     const caption = `${label(element)} ${amount}%`;
-    add(row,"span",caption);
-    const indicator = add(row,"progress");
-    indicator.max = 100;
-    indicator.value = amount;
-    indicator.setAttribute("aria-label",caption);
+    add(row,"span",caption,"home-el-name");
+    const track = add(row,"span","","home-el-track");
+    track.setAttribute("role","img");
+    track.setAttribute("aria-label",caption);
+    const fill = add(track,"span","","home-el-fill");
+    fill.style.width = `${Math.max(0, Math.min(100, Number(amount) || 0))}%`;
   }
 }
 

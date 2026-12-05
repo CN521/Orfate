@@ -1,13 +1,27 @@
-<section class="container-page section-space">
-  <div class="container-text checkout-page" {% if enabled %}data-orders{% endif %}{% if aftersales_enabled %} data-aftersales-url="{{ aftersales_url | default: '/pages/aftersales' | escape }}"{% endif %}>
-    <h1 class="t-h1" tabindex="-1" data-orders-heading>{{ 'storefront.orders' | t }}</h1>
-    {% if enabled %}
-      <p data-order-status role="status">{{ 'storefront.loading_your_orders' | t }}</p>
-      <div data-order-content class="home-stack"></div>
-      <noscript><p>{{ 'storefront.enable_javascript_to_view_your_orders' | t }}</p></noscript>
-      <a class="text-link checkout-return" href="{{ account_url | default: '/pages/my-home' | escape }}">{{ 'storefront.back_to_my_account' | t }}</a>
-    {% else %}
-      <p>{{ 'storefront.orders_are_currently_unavailable' | t }}</p>
-    {% endif %}
+<section class="orders-page" {% if enabled %}data-orders{% endif %}{% if aftersales_enabled %} data-aftersales-url="{{ aftersales_url | default: '/pages/aftersales' | escape }}"{% endif %}>
+  <nav class="container-page crumb" aria-label="Breadcrumb">
+    <a href="{{ routes.root_url }}">{{ shop.name | escape }}</a>
+    <span class="sep" aria-hidden="true">—</span>
+    <a href="{{ account_url | default: '/pages/my-home' | escape }}">{{ 'storefront.my_account' | t }}</a>
+    <span class="sep" aria-hidden="true">—</span>
+    <span>{{ 'storefront.orders' | t }}</span>
+  </nav>
+  <header class="collection-head">
+    <div class="container-page">
+      <p class="editorial-eyebrow">{{ shop.name | escape }}</p>
+      <h1 class="t-h1" tabindex="-1" data-orders-heading>{{ 'storefront.orders' | t }}</h1>
+    </div>
+  </header>
+  <div class="container-page section-space">
+    <div class="container-text checkout-page">
+      {% if enabled %}
+        <p data-order-status role="status">{{ 'storefront.loading_your_orders' | t }}</p>
+        <div data-order-content class="home-stack"></div>
+        <noscript><p>{{ 'storefront.enable_javascript_to_view_your_orders' | t }}</p></noscript>
+        <a class="text-link checkout-return" href="{{ account_url | default: '/pages/my-home' | escape }}">{{ 'storefront.back_to_my_account' | t }}</a>
+      {% else %}
+        <p>{{ 'storefront.orders_are_currently_unavailable' | t }}</p>
+      {% endif %}
+    </div>
   </div>
 </section>

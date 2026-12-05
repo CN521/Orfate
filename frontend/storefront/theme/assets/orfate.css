@@ -1030,8 +1030,10 @@ body:has([data-reading-state="lookup"]) .nav-dropdown>.menu-links{background:#F5
 .reading-workflow[data-reading-state="form"] .reading-fields select,
 .reading-workflow[data-reading-state="lookup"] .reading-fields select{
   -webkit-appearance:none;appearance:none;padding-right:34px!important;text-overflow:ellipsis;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7' viewBox='0 0 12 7'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23B8B2A8' stroke-width='1.2'/%3E%3C/svg%3E");
-  background-repeat:no-repeat;background-position:right 12px center;
+  background-image:linear-gradient(45deg,transparent 50%,rgba(245,242,236,.58) 50%),linear-gradient(135deg,rgba(245,242,236,.58) 50%,transparent 50%)!important;
+  background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%!important;
+  background-size:5px 5px,5px 5px!important;
+  background-repeat:no-repeat!important;
 }
 .reading-workflow[data-reading-state="form"] .reading-fields input::placeholder,
 .reading-workflow[data-reading-state="lookup"] .reading-fields input::placeholder{color:rgba(245,242,236,.42)}
@@ -1048,12 +1050,35 @@ body:has([data-reading-state="lookup"]) .nav-dropdown>.menu-links{background:#F5
 .reading-choice-btn:hover{border-color:rgba(245,242,236,.58);color:var(--on-dark)}
 .reading-choice-btn.is-active{border-color:var(--on-dark);background:rgba(245,242,236,.08);color:var(--on-dark)}
 .reading-submit-wrap{margin-top:28px}
+.reading-privacy-note{text-align:center;font-size:.75rem;color:rgba(245,242,236,.58)!important;margin-top:14px!important}
 .reading-other-fields{margin-top:18px;gap:18px}
+.reading-subject-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.reading-choice-wide{width:100%;height:48px;min-height:48px}
+.reading-date-row{display:grid;grid-template-columns:.88fr 1.15fr 1fr 1fr;gap:8px}
+.reading-date-row>select{width:100%;min-width:0}
+.reading-combo{position:relative;flex:1.4 1 0;min-width:0}
+.reading-combo::after{content:"";position:absolute;right:14px;top:50%;width:6px;height:6px;border-right:1.2px solid #B8B2A8;border-bottom:1.2px solid #B8B2A8;transform:translateY(-65%) rotate(45deg);pointer-events:none}
+.reading-combo input{width:100%;padding-right:34px!important}
+.reading-combo-list{position:absolute;top:calc(100% + 4px);left:0;right:0;max-height:220px;overflow:auto;background:#3A3631;border:1px solid rgba(245,242,236,.16);z-index:40;box-shadow:0 12px 28px rgba(0,0,0,.35)}
+.reading-combo-opt{display:block;width:100%;text-align:left;padding:10px 14px;border:0;background:transparent;color:rgba(245,242,236,.88);font-size:.8125rem;cursor:pointer}
+.reading-combo-opt:hover,.reading-combo-opt:focus-visible,.reading-combo-opt[aria-selected="true"]{background:rgba(245,242,236,.12);color:var(--on-dark);outline:none}
+.reading-combo-empty{padding:10px 14px;font-size:.75rem;color:rgba(245,242,236,.52)}
+.reading-trow-place{display:flex;gap:8px;align-items:stretch}
+.reading-trow-place>select{flex:1 1 0;min-width:0}
+.reading-trow-place .reading-trow-inline:not([hidden])>select{flex:1 1 0;min-width:0}
+
+/* My Home v4.7 custom mineral Five-Element bars */
+.home-el-name{display:inline-flex;align-items:center;gap:6px;font-size:.8125rem}
+.home-el-name::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--home-el-color,var(--color-text-primary));flex:none}
+.home-el-track{display:block;width:100%;height:7px;background:var(--rl-cline);overflow:hidden}
+.home-el-fill{display:block;height:100%;background:var(--home-el-color,var(--color-text-primary))}
+
 @media(max-width:640px){
-  .reading-trow{flex-wrap:wrap}
-  .reading-trow>:is(input,select),.reading-trow-inline:not([hidden])>:is(input,select){flex:1 1 120px}
-  .reading-trow>select:first-child{flex:1 0 100%}
-  .reading-trow-place{grid-template-columns:1fr}
+  .reading-date-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .reading-subject-choice{grid-template-columns:1fr}
+  .reading-trow,.reading-trow-place{flex-wrap:wrap}
+  .reading-trow>:is(input,select),.reading-trow-inline:not([hidden])>:is(input,select),.reading-trow-place>select,.reading-trow-place .reading-combo{flex:1 1 120px}
+  .reading-trow>select:first-child,.reading-trow-place>select:first-child{flex:1 0 100%}
 }
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

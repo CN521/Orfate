@@ -1,8 +1,20 @@
-<section class="container-page section-space" {% if settings.orfate_bag_enabled %}data-bag-page data-root="{{ routes.root_url | escape }}"{% endif %}><div class="container-text">
-  <h1 class="t-h1">{{ 'storefront.shopping_bag' | t }}</h1>
-  {% if settings.orfate_bag_enabled %}{% render 'bag-content', checkout_enabled: settings.orfate_checkout_enabled, checkout_url: pages.checkout.url %}
-  {% elsif cart.item_count == 0 %}<p>{{ 'storefront.your_bag_is_empty' | t }}</p>
-  {% else %}<ul>{% for item in cart.items %}<li><a href="{{ item.url }}">{{ item.title | escape }}</a> · {{ item.quantity }} · {{ item.final_line_price | money }}</li>{% endfor %}</ul>{% endif %}
-  <a class="btn" href="{{ routes.all_products_collection_url }}">{{ 'storefront.continue_exploring' | t }}</a>
-</div></section>
+<section class="cart-page" {% if settings.orfate_bag_enabled %}data-bag-page data-root="{{ routes.root_url | escape }}"{% endif %}>
+  <nav class="container-page crumb" aria-label="Breadcrumb">
+    <a href="{{ routes.root_url }}">{{ shop.name | escape }}</a>
+    <span class="sep" aria-hidden="true">—</span>
+    <span>{{ 'storefront.shopping_bag' | t }}</span>
+  </nav>
+  <header class="collection-head">
+    <div class="container-page">
+      <p class="editorial-eyebrow">{{ shop.name | escape }}</p>
+      <h1 class="t-h1">{{ 'storefront.shopping_bag' | t }}</h1>
+    </div>
+  </header>
+  <div class="container-page section-space"><div class="container-text">
+    {% if settings.orfate_bag_enabled %}{% render 'bag-content', checkout_enabled: settings.orfate_checkout_enabled, checkout_url: pages.checkout.url %}
+    {% elsif cart.item_count == 0 %}<p>{{ 'storefront.your_bag_is_empty' | t }}</p>
+    {% else %}<ul>{% for item in cart.items %}<li><a href="{{ item.url }}">{{ item.title | escape }}</a> · {{ item.quantity }} · {{ item.final_line_price | money }}</li>{% endfor %}</ul>{% endif %}
+    <a class="btn btn-outline" href="{{ routes.all_products_collection_url }}">{{ 'storefront.continue_exploring' | t }}</a>
+  </div></div>
+</section>
 {% schema %}{"name":"Shopping bag"}{% endschema %}
