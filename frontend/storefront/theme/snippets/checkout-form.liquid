@@ -12,7 +12,7 @@
         <h2 class="t-h2" tabindex="-1">{{ 'storefront.contact' | t }}</h2>
         <label for="CheckoutEmail">{{ 'storefront.email_address' | t }}</label>
         <input id="CheckoutEmail" name="email" type="email" autocomplete="email" maxlength="254" required>
-        <div><button class="btn" type="submit">{{ 'storefront.continue_to_delivery' | t }}</button></div>
+        <div><button class="btn btn-primary" type="submit">{{ 'storefront.continue_to_delivery' | t }}</button></div>
       </form>
       <form class="checkout-form" data-checkout-delivery method="post" hidden>
         <h2 class="t-h2" tabindex="-1">{{ 'storefront.delivery' | t }}</h2>
@@ -42,7 +42,7 @@
         </fieldset>
         <div class="checkout-actions">
           <button type="button" class="btn btn-outline" data-checkout-back="contact">{{ 'storefront.back' | t }}</button>
-          <button type="submit" class="btn">{{ 'storefront.review_order' | t }}</button>
+          <button type="submit" class="btn btn-primary">{{ 'storefront.review_order' | t }}</button>
         </div>
       </form>
       <form class="checkout-form" data-checkout-review method="post" hidden>
@@ -64,7 +64,7 @@
         </label>
         <div class="checkout-actions">
           <button type="button" class="btn btn-outline" data-checkout-back="delivery">{{ 'storefront.back' | t }}</button>
-          <button type="submit" class="btn">{{ 'storefront.continue_to_payment' | t }}</button>
+          <button type="submit" class="btn btn-primary">{{ 'storefront.continue_to_payment' | t }}</button>
         </div>
       </form>
       <noscript><p>{{ 'storefront.enable_javascript_to_continue_to_checkout' | t }}</p></noscript>

@@ -1,4 +1,4 @@
-<section class="container-page section-space reading-workflow" data-reading-workflow data-catalog="{{ routes.all_products_collection_url }}" data-home="{{ routes.root_url }}">
+<section class="container-page section-space reading-workflow" data-reading-workflow data-reading-state="intro" data-catalog="{{ routes.all_products_collection_url }}" data-home="{{ routes.root_url }}">
   <div class="container-text">
     <a class="reading-exit" data-reading-exit href="{{ routes.root_url }}">{{ 'storefront.leave_reading' | t }}</a>
     <div data-reading-intro>
@@ -7,7 +7,7 @@
       {% if shop.privacy_policy.url != blank %}<a href="{{ shop.privacy_policy.url }}">{{ 'storefront.read_our_privacy_policy' | t }}</a>{% endif %}
       <div class="reading-actions">
         <a class="btn" data-reading-sign-in href="{{ routes.storefront_login_url | default: routes.account_login_url }}">{{ 'storefront.sign_in_to_save_your_reading' | t }}</a>
-        <button class="btn" type="button" data-reading-start>{{ 'storefront.start_my_reading' | t }}</button>
+        <button class="btn btn-primary" type="button" data-reading-start>{{ 'storefront.start_my_reading' | t }}</button>
       </div>
       <a data-reading-account href="{{ routes.account_url }}" hidden>{{ 'storefront.my_account' | t }}</a>
       <p><button class="text-link" type="button" data-reading-open>{{ 'storefront.open_or_claim_a_saved_reading' | t }}</button></p>
@@ -26,7 +26,7 @@
           <div class="reading-fields" data-reading-tag-entry hidden><label for="NewReadingTag">{{ 'storefront.new_tag' | t }}</label><input id="NewReadingTag" name="relation" maxlength="12"></div>
           <label class="reading-choice"><input type="checkbox" name="authorized"> {{ 'storefront.i_have_permission_to_use_this_person_s_birth_information_for_their_reading' | t }}</label>
         </div>
-        <button class="btn" type="button" data-reading-next>{{ 'storefront.continue' | t }}</button>
+        <button class="btn btn-primary" type="button" data-reading-next>{{ 'storefront.continue' | t }}</button>
       </div>
       <div data-reading-birth-step hidden>
         <p class="reading-step" data-reading-progress>{{ 'storefront.step_2_of_2' | t }}</p>
@@ -55,7 +55,7 @@
           <p>{{ 'storefront.this_affects_the_reading_for_your_current_period_you_can_still_see_your_lifetime_reading' | t }}</p>
         </div>
         <div class="reading-actions">
-          <button class="btn" type="submit" data-reading-submit>{{ 'storefront.calculate_my_reading' | t }}</button>
+          <button class="btn btn-primary" type="submit" data-reading-submit>{{ 'storefront.calculate_my_reading' | t }}</button>
           <button class="text-link" type="button" data-reading-back>{{ 'storefront.back' | t }}</button>
         </div>
       </div>
@@ -67,7 +67,7 @@
       <label for="ReadingID">{{ 'storefront.saved_reading_link_or_id' | t }}</label><input id="ReadingID" name="reading_id" autocomplete="off">
       <label for="ReadingCode">{{ 'storefront.guest_reading_code' | t }}</label><input id="ReadingCode" name="guest_code" maxlength="32" autocomplete="off" spellcheck="false">
       <div class="reading-actions">
-        <button class="btn" type="submit" value="open">{{ 'storefront.open_reading' | t }}</button>
+        <button class="btn btn-primary" type="submit" value="open">{{ 'storefront.open_reading' | t }}</button>
         <button class="btn" type="submit" value="claim">{{ 'storefront.claim_reading' | t }}</button>
       </div>
       <p class="reading-feedback" data-reading-lookup-feedback role="status"></p>

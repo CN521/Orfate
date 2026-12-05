@@ -75,6 +75,7 @@ export function initReading() {
 
   function showPage(page: "intro" | "form" | "lookup" | "result") {
     interpretation?.abort();
+    root!.dataset.readingState = page;
     intro.hidden = page !== "intro";
     form.hidden = page !== "form";
     lookup.hidden = page !== "lookup";
