@@ -5,88 +5,110 @@
     <div class="reading-overlay-five"><span>木</span><span>火</span><span>土</span><span>金</span><span>水</span></div>
     <p class="reading-overlay-cap">{{ 'storefront.your_birth_information_helps_orfate_calculate_your_five_element_reading' | t }}</p>
   </div>
-  <div class="container-text">
-    <a class="reading-exit" data-reading-exit href="{{ routes.root_url }}">{{ 'storefront.leave_reading' | t }}</a>
-    <div data-reading-intro>
-      <h1 class="t-h1">{{ 'storefront.discover_my_elements' | t }}</h1>
-      <p>{{ 'storefront.your_birth_information_helps_orfate_calculate_your_five_element_reading' | t }}</p>
-      {% if shop.privacy_policy.url != blank %}<a href="{{ shop.privacy_policy.url }}">{{ 'storefront.read_our_privacy_policy' | t }}</a>{% endif %}
-      <div class="reading-actions">
-        <a class="btn" data-reading-sign-in href="{{ routes.storefront_login_url | default: routes.account_login_url }}">{{ 'storefront.sign_in_to_save_your_reading' | t }}</a>
-        <button class="btn btn-primary" type="button" data-reading-start>{{ 'storefront.start_my_reading' | t }}</button>
+  <div class="container-text reading-box">
+    <a class="reading-exit reading-back-box" data-reading-exit href="{{ routes.root_url }}">{{ 'storefront.leave_reading' | t }}</a>
+    <div data-reading-intro class="reading-intro-panel">
+      <h1 class="t-h1 reading-title">{{ 'storefront.discover_my_elements' | t }}</h1>
+      <p class="reading-lead">{{ 'storefront.your_birth_information_helps_orfate_calculate_your_five_element_reading' | t }}</p>
+      {% if shop.privacy_policy.url != blank %}<p class="reading-privacy-link"><a href="{{ shop.privacy_policy.url }}">{{ 'storefront.read_our_privacy_policy' | t }}</a></p>{% endif %}
+      <div class="reading-intro-actions">
+        <button class="btn btn-primary btn-block" type="button" data-reading-start>{{ 'storefront.start_my_reading' | t }}</button>
+        <a class="btn btn-block" data-reading-sign-in href="{{ routes.storefront_login_url | default: routes.account_login_url }}">{{ 'storefront.sign_in_to_save_your_reading' | t }}</a>
       </div>
-      <a data-reading-account href="{{ routes.account_url }}" hidden>{{ 'storefront.my_account' | t }}</a>
-      <p><button class="text-link" type="button" data-reading-open>{{ 'storefront.open_or_claim_a_saved_reading' | t }}</button></p>
+      <a class="reading-account-link" data-reading-account href="{{ routes.account_url }}" hidden>{{ 'storefront.my_account' | t }}</a>
+      <p class="reading-open-saved"><button class="text-link" type="button" data-reading-open>{{ 'storefront.open_or_claim_a_saved_reading' | t }}</button></p>
     </div>
 
     <form class="reading-fields" data-reading-form hidden>
-      <div data-reading-subject-step>
+      <div data-reading-subject-step class="reading-step-panel">
         <p class="reading-step">{{ 'storefront.step_1_of_2' | t }}</p>
-        <h2 class="t-h2">{{ 'storefront.who_is_this_reading_for' | t }}</h2>
-        <label for="ReadingSubject">{{ 'storefront.person' | t }}</label>
-        <select id="ReadingSubject" name="subject"><option value="self">{{ 'storefront.myself' | t }}</option><option value="other">{{ 'storefront.someone_else' | t }}</option></select>
-        <div class="reading-fields" data-reading-other hidden>
-          <label for="ReadingName">{{ 'storefront.name' | t }}</label><input id="ReadingName" name="name" maxlength="64">
-          <label for="ReadingTag">{{ 'storefront.relationship' | t }}</label>
-          <select id="ReadingTag" data-reading-tags><option value="">{{ 'storefront.no_tag' | t }}</option><option value="new">{{ 'storefront.add_a_new_tag' | t }}</option></select>
-          <div class="reading-fields" data-reading-tag-entry hidden><label for="NewReadingTag">{{ 'storefront.new_tag' | t }}</label><input id="NewReadingTag" name="relation" maxlength="12"></div>
-          <label class="reading-choice"><input type="checkbox" name="authorized"> {{ 'storefront.i_have_permission_to_use_this_person_s_birth_information_for_their_reading' | t }}</label>
+        <h2 class="t-h1 reading-title">{{ 'storefront.who_is_this_reading_for' | t }}</h2>
+        <div class="reading-group">
+          <label class="reading-label" for="ReadingSubject">{{ 'storefront.person' | t }}</label>
+          <select id="ReadingSubject" name="subject"><option value="self">{{ 'storefront.myself' | t }}</option><option value="other">{{ 'storefront.someone_else' | t }}</option></select>
         </div>
-        <button class="btn btn-primary" type="button" data-reading-next>{{ 'storefront.continue' | t }}</button>
+        <div class="reading-fields reading-other-fields" data-reading-other hidden>
+          <div class="reading-group"><label class="reading-label" for="ReadingName">{{ 'storefront.name' | t }}</label><input id="ReadingName" name="name" maxlength="64"></div>
+          <div class="reading-group">
+            <label class="reading-label" for="ReadingTag">{{ 'storefront.relationship' | t }}</label>
+            <select id="ReadingTag" data-reading-tags><option value="">{{ 'storefront.no_tag' | t }}</option><option value="new">{{ 'storefront.add_a_new_tag' | t }}</option></select>
+          </div>
+          <div class="reading-group" data-reading-tag-entry hidden><label class="reading-label" for="NewReadingTag">{{ 'storefront.new_tag' | t }}</label><input id="NewReadingTag" name="relation" maxlength="12"></div>
+          <label class="reading-choice"><input type="checkbox" name="authorized"> <span>{{ 'storefront.i_have_permission_to_use_this_person_s_birth_information_for_their_reading' | t }}</span></label>
+        </div>
+        <div class="reading-submit-wrap">
+          <button class="btn btn-primary btn-block" type="button" data-reading-next>{{ 'storefront.continue' | t }}</button>
+        </div>
       </div>
-      <div data-reading-birth-step hidden>
+      <div data-reading-birth-step class="reading-step-panel" hidden>
+        <div class="reading-step-top">
+          <button class="reading-back-box" type="button" data-reading-back>{{ 'storefront.back' | t }}</button>
+        </div>
         <p class="reading-step" data-reading-progress>{{ 'storefront.step_2_of_2' | t }}</p>
-        <h2 class="t-h2">{{ 'storefront.birth_details' | t }}</h2>
-        <div class="reading-fields">
-          <div class="reading-grid-2">
-            <div class="reading-field"><label for="ReadingDate">{{ 'storefront.birth_date' | t }}</label><input id="ReadingDate" name="birth_date" type="date"></div>
-            <div class="reading-field">
-              <label for="ReadingPrecision">{{ 'storefront.birth_time' | t }}</label>
+        <h2 class="t-h1 reading-title">{{ 'storefront.birth_details' | t }}</h2>
+        <p class="reading-lead">{{ 'storefront.your_birth_information_helps_orfate_calculate_your_five_element_reading' | t }}</p>
+        <div class="reading-form-groups">
+          <div class="reading-group">
+            <label class="reading-label" for="ReadingDate">{{ 'storefront.birth_date' | t }}</label>
+            <input id="ReadingDate" name="birth_date" type="date">
+          </div>
+          <div class="reading-group">
+            <label class="reading-label" for="ReadingPrecision">{{ 'storefront.birth_time' | t }}</label>
+            <div class="reading-trow">
               <select id="ReadingPrecision" name="precision">
                 <option value="">{{ 'storefront.choose_time_accuracy' | t }}</option><option value="exact">{{ 'storefront.i_know_the_exact_time' | t }}</option><option value="approx">{{ 'storefront.i_know_about_what_time' | t }}</option><option value="hour">{{ 'storefront.i_only_know_the_hour' | t }}</option><option value="unknown">{{ 'storefront.i_don_t_know_the_time' | t }}</option>
               </select>
+              <div class="reading-trow-inline" data-reading-time hidden>
+                <label class="sr" for="ReadingHour">{{ 'storefront.hour_0_23' | t }}</label>
+                <input id="ReadingHour" name="hour" type="number" min="0" max="23" placeholder="{{ 'storefront.hour_0_23' | t }}">
+                <div class="reading-trow-inline" data-reading-minute hidden>
+                  <label class="sr" for="ReadingMinute">{{ 'storefront.minute_0_59' | t }}</label>
+                  <input id="ReadingMinute" name="minute" type="number" min="0" max="59" placeholder="{{ 'storefront.minute_0_59' | t }}">
+                </div>
+              </div>
             </div>
+            <p class="reading-hint" data-reading-unknown hidden>{{ 'storefront.choose_an_hour_to_calculate_your_reading_or' | t }} <a href="{{ routes.all_products_collection_url }}">{{ 'storefront.browse_all_pieces' | t }}</a>.</p>
           </div>
-          <div class="reading-grid-2" data-reading-time hidden>
-            <div class="reading-field"><label for="ReadingHour">{{ 'storefront.hour_0_23' | t }}</label><input id="ReadingHour" name="hour" type="number" min="0" max="23"></div>
-            <div class="reading-field" data-reading-minute hidden><label for="ReadingMinute">{{ 'storefront.minute_0_59' | t }}</label><input id="ReadingMinute" name="minute" type="number" min="0" max="59"></div>
-          </div>
-          <p data-reading-unknown hidden>{{ 'storefront.choose_an_hour_to_calculate_your_reading_or' | t }} <a href="{{ routes.all_products_collection_url }}">{{ 'storefront.browse_all_pieces' | t }}</a>.</p>
-          <div class="reading-grid-2">
-            <div class="reading-field">
-              <label for="ReadingCountry">{{ 'storefront.birth_country_or_region' | t }}</label>
+          <div class="reading-group">
+            <label class="reading-label" for="ReadingCountry">{{ 'storefront.birth_country_or_region' | t }}</label>
+            <div class="reading-trow reading-trow-place">
               <select id="ReadingCountry" name="country"><option value="">{{ 'storefront.choose_a_country_or_region' | t }}</option><option value="US">{{ 'storefront.united_states' | t }}</option><option value="GB">{{ 'storefront.united_kingdom' | t }}</option><option value="HK">{{ 'storefront.hong_kong' | t }}</option><option value="CN">{{ 'storefront.china' | t }}</option></select>
+              <label class="sr" for="ReadingQuery">{{ 'storefront.find_a_city' | t }}</label>
+              <input id="ReadingQuery" type="search" maxlength="80" autocomplete="off" placeholder="{{ 'storefront.find_a_city' | t }}">
+              <label class="sr" for="ReadingCity">{{ 'storefront.birth_city' | t }}</label>
+              <select id="ReadingCity" name="city"><option value="">{{ 'storefront.choose_a_city' | t }}</option></select>
+              <div class="reading-trow-inline" data-reading-district-row hidden>
+                <label class="sr" for="ReadingDistrict">{{ 'storefront.district_optional' | t }}</label>
+                <select id="ReadingDistrict" name="district"><option value="">{{ 'storefront.use_the_city' | t }}</option></select>
+              </div>
             </div>
-            <div class="reading-field"><label for="ReadingQuery">{{ 'storefront.find_a_city' | t }}</label><input id="ReadingQuery" type="search" maxlength="80" autocomplete="off"></div>
+            <p class="reading-hint">{{ 'storefront.choose_the_city_where_your_birthplace_is_located_on_today_s_map' | t }}</p>
           </div>
-          <p class="reading-hint">{{ 'storefront.choose_the_city_where_your_birthplace_is_located_on_today_s_map' | t }}</p>
-          <div class="reading-grid-2">
-            <div class="reading-field"><label for="ReadingCity">{{ 'storefront.birth_city' | t }}</label><select id="ReadingCity" name="city"><option value="">{{ 'storefront.choose_a_city' | t }}</option></select></div>
-            <div class="reading-field" data-reading-district-row hidden>
-              <label for="ReadingDistrict">{{ 'storefront.district_optional' | t }}</label><select id="ReadingDistrict" name="district"><option value="">{{ 'storefront.use_the_city' | t }}</option></select>
+          <div class="reading-group">
+            <span class="reading-label" id="ReadingGenderLabel">{{ 'storefront.sex_recorded_at_birth' | t }}</span>
+            <input type="hidden" name="gender" value="" data-reading-gender-value>
+            <div class="reading-gender-bar" role="group" aria-labelledby="ReadingGenderLabel" data-reading-gender-group>
+              <button type="button" class="reading-choice-btn" data-gender-option="female" aria-pressed="false">{{ 'storefront.female' | t }}</button>
+              <button type="button" class="reading-choice-btn" data-gender-option="male" aria-pressed="false">{{ 'storefront.male' | t }}</button>
+              <button type="button" class="reading-choice-btn is-active" data-gender-option="" aria-pressed="true">{{ 'storefront.prefer_not_to_say' | t }}</button>
             </div>
+            <p class="reading-hint">{{ 'storefront.this_affects_the_reading_for_your_current_period_you_can_still_see_your_lifetime_reading' | t }}</p>
           </div>
-          <div class="reading-field">
-            <label for="ReadingGender">{{ 'storefront.sex_recorded_at_birth' | t }}</label>
-            <select id="ReadingGender" name="gender"><option value="">{{ 'storefront.prefer_not_to_say' | t }}</option><option value="female">{{ 'storefront.female' | t }}</option><option value="male">{{ 'storefront.male' | t }}</option></select>
-          </div>
-          <p class="reading-hint">{{ 'storefront.this_affects_the_reading_for_your_current_period_you_can_still_see_your_lifetime_reading' | t }}</p>
         </div>
-        <div class="reading-actions">
-          <button class="btn btn-primary" type="submit" data-reading-submit>{{ 'storefront.calculate_my_reading' | t }}</button>
-          <button class="text-link" type="button" data-reading-back>{{ 'storefront.back' | t }}</button>
+        <div class="reading-submit-wrap">
+          <button class="btn btn-primary btn-block" type="submit" data-reading-submit>{{ 'storefront.calculate_my_reading' | t }}</button>
         </div>
       </div>
       <p class="reading-feedback" data-reading-feedback role="status"></p>
     </form>
 
     <form class="reading-fields" data-reading-lookup hidden>
-      <h2 class="t-h2">{{ 'storefront.open_or_claim_a_reading' | t }}</h2>
-      <label for="ReadingID">{{ 'storefront.saved_reading_link_or_id' | t }}</label><input id="ReadingID" name="reading_id" autocomplete="off">
-      <label for="ReadingCode">{{ 'storefront.guest_reading_code' | t }}</label><input id="ReadingCode" name="guest_code" maxlength="32" autocomplete="off" spellcheck="false">
-      <div class="reading-actions">
-        <button class="btn btn-primary" type="submit" value="open">{{ 'storefront.open_reading' | t }}</button>
-        <button class="btn" type="submit" value="claim">{{ 'storefront.claim_reading' | t }}</button>
+      <h2 class="t-h1 reading-title">{{ 'storefront.open_or_claim_a_reading' | t }}</h2>
+      <div class="reading-group"><label class="reading-label" for="ReadingID">{{ 'storefront.saved_reading_link_or_id' | t }}</label><input id="ReadingID" name="reading_id" autocomplete="off"></div>
+      <div class="reading-group"><label class="reading-label" for="ReadingCode">{{ 'storefront.guest_reading_code' | t }}</label><input id="ReadingCode" name="guest_code" maxlength="32" autocomplete="off" spellcheck="false"></div>
+      <div class="reading-intro-actions">
+        <button class="btn btn-primary btn-block" type="submit" value="open">{{ 'storefront.open_reading' | t }}</button>
+        <button class="btn btn-block" type="submit" value="claim">{{ 'storefront.claim_reading' | t }}</button>
       </div>
       <p class="reading-feedback" data-reading-lookup-feedback role="status"></p>
     </form>

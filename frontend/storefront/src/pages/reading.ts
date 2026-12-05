@@ -53,6 +53,18 @@ export function initReading() {
   const progress = node("progress");
   const country = select("country"), city = select("city"), district = select("district");
   const query = root.querySelector<HTMLInputElement>("#ReadingQuery")!;
+  const genderInput = root.querySelector<HTMLInputElement>("[data-reading-gender-value]")!;
+  const genderButtons = [...root.querySelectorAll<HTMLButtonElement>("[data-gender-option]")];
+  function setGender(value: string) {
+    genderInput.value = value;
+    genderButtons.forEach(btn => {
+      const on = (btn.dataset.genderOption ?? "") === value;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+  }
+  genderButtons.forEach(btn => btn.addEventListener("click", () => setGender(btn.dataset.genderOption ?? "")));
+  const exitLink = node<HTMLAnchorElement>("exit");
   const currentUrl = new URL(location.href);
   const initial = currentUrl.searchParams.get("reading") ?? "";
   const returnTo = currentUrl.searchParams.get("return_to") ?? document.referrer;
@@ -77,6 +89,7 @@ export function initReading() {
   function showPage(page: "intro" | "form" | "lookup" | "result") {
     interpretation?.abort();
     root!.dataset.readingState = page;
+    exitLink.hidden = page === "form" && !birthStep.hidden;
     intro.hidden = page !== "intro";
     form.hidden = page !== "form";
     lookup.hidden = page !== "lookup";
@@ -162,6 +175,7 @@ export function initReading() {
   function step(birth: boolean) {
     subjectStep.hidden = birth;
     birthStep.hidden = !birth;
+    exitLink.hidden = birth;
     for (const name of ["birth_date", "precision", "country", "city"]) input(name).required = birth;
     if (birth) {
       input("name").required = false;
@@ -227,7 +241,7 @@ export function initReading() {
       select("precision").value = birth.time_precision;
       input("hour").value = String(birth.hour ?? "");
       input("minute").value = String(birth.minute ?? "");
-      select("gender").value = birth.gender ?? "";
+      setGender(birth.gender ?? "");
       country.value = (birth.place_id.split("-")[0] ?? "").toUpperCase();
       query.value = "";
       await search();
@@ -352,7 +366,7 @@ export function initReading() {
     const birth = {
       year, month, day, time_precision:select("precision").value,
       hour:Number(input("hour").value), minute:select("precision").value === "hour" ? null : Number(input("minute").value),
-      place_id:district.value || city.value, gender:select("gender").value || null,
+      place_id:district.value || city.value, gender:genderInput.value || null,
     };
     const payload: Submission = {birth, subject};
     if (subject === "other") {
