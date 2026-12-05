@@ -1,6 +1,18 @@
 import { initAppearance, setThemeElement } from "./appearance";
 import {consumeQrCode} from "./pages/verify-code";
 
+let navToastTimer: number | undefined;
+function showNavToast(message: string) {
+  const text = message.trim();
+  if (!text) return;
+  const el = document.getElementById("orfate-toast");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.add("show");
+  window.clearTimeout(navToastTimer);
+  navToastTimer = window.setTimeout(() => el.classList.remove("show"), 2600);
+}
+
 const bound = new WeakSet<HTMLElement>();
 const verifyPage = document.querySelector<HTMLElement>("[data-verify-piece]");
 if (verifyPage) {
@@ -81,6 +93,29 @@ function setupNavigation() {
       }
     });
     wrapper.addEventListener("focusout", () => window.setTimeout(collapse, 120));
+  });
+  document.querySelectorAll<HTMLElement>("[data-coming-soon]").forEach(trigger => {
+    if (bound.has(trigger)) return;
+    bound.add(trigger);
+    trigger.addEventListener("click", event => {
+      event.preventDefault();
+      const drawer = trigger.closest<HTMLDialogElement>("dialog[open]");
+      if (drawer) drawer.close();
+      showNavToast(trigger.dataset.comingSoon || "");
+    });
+  });
+  document.querySelectorAll<HTMLElement>("[data-faq-page]").forEach(faq => {
+    if (bound.has(faq)) return;
+    bound.add(faq);
+    const tabs = [...faq.querySelectorAll<HTMLButtonElement>("[data-faq-tab]")];
+    const items = [...faq.querySelectorAll<HTMLElement>("[data-faq-group]")];
+    tabs.forEach(tab => {
+      tab.addEventListener("click", () => {
+        const idx = tab.dataset.faqTab ?? "0";
+        tabs.forEach(t => t.setAttribute("aria-selected", String(t === tab)));
+        items.forEach(item => { item.hidden = item.dataset.faqGroup !== idx; });
+      });
+    });
   });
 }
 

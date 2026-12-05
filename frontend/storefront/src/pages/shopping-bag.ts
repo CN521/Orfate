@@ -207,8 +207,9 @@ export function initShoppingBag() {
     for (const trigger of triggers) {
       const badge = trigger.querySelector<HTMLElement>("[data-bag-count]");
       if (badge) {
-        badge.hidden = !bag.count;
-        badge.textContent = String(bag.count);
+        badge.hidden = false;
+        badge.dataset.bagCount = String(bag.count);
+        badge.textContent = "";
       }
       trigger.setAttribute("aria-label",t("Shopping bag, {0} {1}", bag.count, bag.count === 1 ? "item" : "items"));
     }

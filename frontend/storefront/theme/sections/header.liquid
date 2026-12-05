@@ -1,32 +1,59 @@
 <header class="store-header" data-site-header>
-  {% assign account_url = section.settings.my_home_url | default: pages['my-home'].url | default: section.settings.account_details_url | default: routes.account_url %}
-  {% assign wishlist_url = section.settings.wishlist_url %}
-  {% assign discover_url = section.settings.discover_url | default: pages.reading.url | default: '/pages/reading' %}
-  {% if settings.orfate_bag_enabled %}{% assign wishlist_url = wishlist_url | default: pages.wishlist.url %}{% endif %}
-  {% assign about_page = pages.about %}
-  {% assign how_page = pages['how-it-works'] %}
-  {% assign world_page = pages['our-world'] %}
-  {% assign faq_page = pages.faq %}
-  {% assign verify_page = pages.verify %}
-  {% assign order_lookup_page = pages['order-lookup'] %}
-  {% assign journal_blog = blogs.journal %}
+  {% assign base = routes.root_url %}
+  {% if base == '/' %}{% assign base = '' %}{% endif %}
+  {% assign fallback_home = base | append: '/pages/my-home' %}
+  {% assign fallback_wishlist = base | append: '/pages/wishlist' %}
+  {% assign fallback_reading = base | append: '/pages/reading' %}
+  {% assign fallback_about = base | append: '/pages/about' %}
+  {% assign fallback_how = base | append: '/pages/how-it-works' %}
+  {% assign fallback_world = base | append: '/pages/our-world' %}
+  {% assign fallback_faq = base | append: '/pages/faq' %}
+  {% assign fallback_verify = base | append: '/pages/verify' %}
+  {% assign fallback_orders = base | append: '/pages/order-lookup' %}
+  {% assign fallback_journal = base | append: '/blogs/journal' %}
+
+  {% assign account_url = section.settings.my_home_url | default: pages['my-home'].url | default: fallback_home %}
+  {% assign wishlist_url = section.settings.wishlist_url | default: pages.wishlist.url | default: fallback_wishlist %}
+  {% assign discover_url = section.settings.discover_url | default: pages.reading.url | default: fallback_reading %}
+  {% assign about_url = pages.about.url | default: fallback_about %}
+  {% assign how_url = pages['how-it-works'].url | default: fallback_how %}
+  {% assign world_url = pages['our-world'].url | default: fallback_world %}
+  {% assign faq_url = pages.faq.url | default: fallback_faq %}
+  {% assign verify_url = pages.verify.url | default: fallback_verify %}
+  {% assign order_lookup_url = pages['order-lookup'].url | default: fallback_orders %}
+  {% assign journal_url = blogs.journal.url | default: fallback_journal %}
+  {% assign jewelry_url = collections.jewelry.url | default: routes.all_products_collection_url %}
+  {% assign accessories_url = collections.accessories.url | default: routes.all_products_collection_url %}
+  {% assign lifestyle_url = collections.lifestyle.url | default: routes.all_products_collection_url %}
+
   <div class="nav-row">
     <nav class="nav-left" aria-label="{{ 'storefront.primary_navigation' | t }}">
       <button class="nav-text-btn menu-btn" type="button" data-open-dialog="nav-drawer" aria-label="{{ 'storefront.open_menu' | t }}" aria-haspopup="dialog">{{ 'storefront.menu' | t }}</button>
       {% if section.settings.shop_menu.links.size > 0 %}
         <details class="nav-dropdown" data-hover-menu><summary>{{ 'storefront.shop' | t }}</summary>{% render 'menu-links', links: section.settings.shop_menu.links %}</details>
-      {% else %}<a href="{{ routes.all_products_collection_url }}">{{ 'storefront.shop' | t }}</a>{% endif %}
-      {% if discover_url != blank %}<a class="desktop-only" href="{{ discover_url }}">{{ 'storefront.discover_my_elements' | t }}</a>{% endif %}
+      {% else %}
+        <details class="nav-dropdown" data-hover-menu>
+          <summary>{{ 'storefront.shop' | t }}</summary>
+          <ul class="menu-links">
+            <li><a href="{{ routes.all_products_collection_url }}">{{ 'storefront.all_pieces' | t }}</a></li>
+            <li><a class="menu-sub-link" href="{{ jewelry_url }}">{{ 'storefront.jewelry' | t }}</a></li>
+            <li><a class="menu-sub-link" href="{{ accessories_url }}">{{ 'storefront.accessories' | t }}</a></li>
+            <li><a class="menu-sub-link" href="{{ lifestyle_url }}">{{ 'storefront.lifestyle' | t }}</a></li>
+          </ul>
+        </details>
+      {% endif %}
+      <button class="nav-text-btn desktop-only" type="button" data-coming-soon="{{ 'storefront.custom_coming_soon' | t | escape }}">{{ 'storefront.custom' | t }}</button>
+      <a class="desktop-only" href="{{ discover_url }}">{{ 'storefront.discover_my_elements' | t }}</a>
       {% if section.settings.about_menu.links.size > 0 %}
         <details class="nav-dropdown desktop-only" data-hover-menu><summary>{{ 'storefront.about' | t }}</summary>{% render 'menu-links', links: section.settings.about_menu.links %}</details>
-      {% elsif about_page != blank or how_page != blank or world_page != blank or journal_blog != blank %}
+      {% else %}
         <details class="nav-dropdown desktop-only" data-hover-menu>
           <summary>{{ 'storefront.about' | t }}</summary>
           <ul class="menu-links">
-            {% if about_page != blank %}<li><a href="{{ about_page.url }}">{{ about_page.title | escape }}</a></li>{% endif %}
-            {% if how_page != blank %}<li><a href="{{ how_page.url }}">{{ 'storefront.how_it_works' | t }}</a></li>{% endif %}
-            {% if world_page != blank %}<li><a href="{{ world_page.url }}">{{ world_page.title | escape }}</a></li>{% endif %}
-            {% if journal_blog != blank %}<li><a href="{{ journal_blog.url }}">{{ journal_blog.title | escape }}</a></li>{% endif %}
+            <li><a href="{{ about_url }}">{{ 'storefront.about_orfate' | t }}</a></li>
+            <li><a href="{{ how_url }}">{{ 'storefront.how_it_works' | t }}</a></li>
+            <li><a href="{{ world_url }}">{{ 'storefront.orfate_world' | t }}</a></li>
+            <li><a href="{{ journal_url }}">{{ 'storefront.journal' | t }}</a></li>
           </ul>
         </details>
       {% endif %}
@@ -55,66 +82,64 @@
         {% endfor %}
       {% endif %}
       <div class="desktop-search">{% render 'search-form', input_id: 'DesktopSearch', search_url: routes.search_url, suggest_url: routes.predictive_search_url, terms: search.terms %}</div>
-      {% if wishlist_url != blank %}
-        <a href="{{ wishlist_url }}" class="nav-tool-link" aria-label="{{ 'storefront.favorites' | t }}">
-          <span class="nav-label-d">{{ 'storefront.favorites' | t }}</span>
-          <span class="nav-label-m" aria-hidden="true">{% render 'icon', name: 'heart' %}</span>
-        </a>
-      {% endif %}
+      <a href="{{ wishlist_url }}" class="nav-tool-link nav-wish-link" aria-label="{{ 'storefront.favorites' | t }}">
+        <span class="nav-label-d" data-wish-count="0">{{ 'storefront.favorites' | t }}</span>
+        <span class="nav-label-m" aria-hidden="true">{% render 'icon', name: 'heart' %}</span>
+      </a>
       <button class="icon-button mobile-search" type="button" data-open-dialog="search-drawer" aria-haspopup="dialog" aria-label="{{ 'storefront.open_search' | t }}">{% render 'icon', name: 'search' %}</button>
       <a class="nav-tool-link bag-link" href="{{ routes.cart_url }}" {% if settings.orfate_bag_enabled %}data-open-bag aria-haspopup="dialog" aria-label="{{ 'storefront.shopping_bag' | t }}"{% else %}aria-label="{{ 'storefront.shopping_bag_count' | t: count: cart.item_count }}"{% endif %}>
         <span class="nav-label-d">{{ 'storefront.shopping_bag' | t }}</span>
         <span class="nav-label-m" aria-hidden="true">{% render 'icon', name: 'bag' %}</span>
-        {% if settings.orfate_bag_enabled %}<span class="bag-count" data-bag-count aria-hidden="true" hidden></span>
-        {% elsif cart.item_count > 0 %}<span class="bag-count" aria-hidden="true">{{ cart.item_count }}</span>{% endif %}
+        {% if settings.orfate_bag_enabled %}<span class="bag-count" data-bag-count="0" aria-hidden="true"></span>
+        {% else %}<span class="bag-count" data-bag-count="{{ cart.item_count }}" aria-hidden="true"></span>{% endif %}
       </a>
-      {% if shop.customer_accounts_enabled %}
-        <a class="nav-tool-link desktop-account" href="{{ account_url }}" aria-label="{{ 'storefront.my_account' | t }}">
-          <span class="nav-label-d">{{ 'storefront.my_account' | t }}</span>
-        </a>
-      {% endif %}
+      <button class="nav-tool-link nav-notif-btn desktop-account" type="button" data-coming-soon="{{ 'storefront.notifications_coming_soon' | t | escape }}" aria-label="{{ 'storefront.notifications' | t }}">
+        <span class="nav-label-d">{{ 'storefront.notifications' | t }}<i class="nav-reddot" aria-hidden="true"></i></span>
+      </button>
+      <a class="nav-tool-link desktop-account" href="{{ account_url }}" aria-label="{{ 'storefront.my_home' | t }}">
+        <span class="nav-label-d">{{ 'storefront.my_home' | t }}</span>
+      </a>
     </nav>
   </div>
-  <dialog id="nav-drawer" class="drawer" aria-labelledby="menu-title">
-    <div class="drawer-bar">
+  <dialog id="nav-drawer" class="drawer mnav-v47" aria-labelledby="menu-title">
+    <div class="drawer-bar mnav-bar">
       <span class="drawer-brand" aria-hidden="true">{{ shop.name | escape }}</span>
       <h2 id="menu-title" class="sr">{{ 'storefront.menu' | t }}</h2>
-      <form method="dialog"><button class="nav-text-btn" aria-label="{{ 'storefront.close_menu' | t }}">{{ 'storefront.close_menu' | t }}</button></form>
+      <form method="dialog"><button class="nav-text-btn mnav-close" aria-label="{{ 'storefront.close_menu' | t }}">{{ 'general.close' | t }}</button></form>
     </div>
     <div class="drawer-content drawer-nav-v47">
       <nav aria-label="{{ 'storefront.store_menu' | t }}">
-        {% if discover_url != blank %}<a class="drawer-entry drawer-entry-primary" href="{{ discover_url }}">{{ 'storefront.discover_my_elements' | t }}</a>{% endif %}
+        <a class="drawer-entry drawer-entry-primary" href="{{ discover_url }}">{{ 'storefront.discover_my_elements' | t }}</a>
         <p class="drawer-grp">{{ 'storefront.shop' | t }}</p>
         {% if section.settings.shop_menu.links.size > 0 %}
           {% render 'menu-links', links: section.settings.shop_menu.links %}
         {% else %}
-          <a class="drawer-sub" href="{{ routes.all_products_collection_url }}">{{ 'storefront.all_pieces' | t }}</a>
+          <a class="drawer-entry" href="{{ routes.all_products_collection_url }}">{{ 'storefront.all_pieces' | t }}</a>
+          <a class="drawer-sub" href="{{ jewelry_url }}">{{ 'storefront.jewelry' | t }}</a>
+          <a class="drawer-sub" href="{{ accessories_url }}">{{ 'storefront.accessories' | t }}</a>
+          <a class="drawer-sub" href="{{ lifestyle_url }}">{{ 'storefront.lifestyle' | t }}</a>
         {% endif %}
-        {% if section.settings.about_menu.links.size > 0 or about_page != blank or how_page != blank or world_page != blank or journal_blog != blank %}
-          <p class="drawer-grp">{{ 'storefront.about' | t }}</p>
-          {% if section.settings.about_menu.links.size > 0 %}
-            {% render 'menu-links', links: section.settings.about_menu.links %}
-          {% else %}
-            {% if about_page != blank %}<a class="drawer-sub" href="{{ about_page.url }}">{{ about_page.title | escape }}</a>{% endif %}
-            {% if how_page != blank %}<a class="drawer-sub" href="{{ how_page.url }}">{{ 'storefront.how_it_works' | t }}</a>{% endif %}
-            {% if world_page != blank %}<a class="drawer-sub" href="{{ world_page.url }}">{{ world_page.title | escape }}</a>{% endif %}
-            {% if journal_blog != blank %}<a class="drawer-sub" href="{{ journal_blog.url }}">{{ journal_blog.title | escape }}</a>{% endif %}
-          {% endif %}
+        <button class="drawer-entry drawer-entry-btn" type="button" data-coming-soon="{{ 'storefront.custom_coming_soon' | t | escape }}">{{ 'storefront.custom' | t }}</button>
+        <p class="drawer-grp">{{ 'storefront.about_us' | t }}</p>
+        {% if section.settings.about_menu.links.size > 0 %}
+          {% render 'menu-links', links: section.settings.about_menu.links %}
+        {% else %}
+          <a class="drawer-sub" href="{{ about_url }}">{{ 'storefront.about_orfate' | t }}</a>
+          <a class="drawer-sub" href="{{ how_url }}">{{ 'storefront.how_it_works' | t }}</a>
+          <a class="drawer-sub" href="{{ world_url }}">{{ 'storefront.orfate_world' | t }}</a>
+          <a class="drawer-sub" href="{{ journal_url }}">{{ 'storefront.journal' | t }}</a>
         {% endif %}
-        {% if section.settings.help_menu.links.size > 0 or faq_page != blank or verify_page != blank or order_lookup_page != blank %}
-          <p class="drawer-grp">{{ 'storefront.help' | t }}</p>
-          {% if section.settings.help_menu.links.size > 0 %}
-            {% render 'menu-links', links: section.settings.help_menu.links %}
-          {% else %}
-            {% if faq_page != blank %}<a class="drawer-sub" href="{{ faq_page.url }}">{{ 'storefront.frequently_asked_questions' | t }}</a>{% endif %}
-            {% if settings.orfate_orders_enabled and order_lookup_page != blank %}<a class="drawer-sub" href="{{ order_lookup_page.url }}">{{ 'storefront.find_an_order' | t }}</a>{% endif %}
-            {% if verify_page != blank %}<a class="drawer-sub" href="{{ verify_page.url }}">{{ 'storefront.verify_a_piece' | t }}</a>{% endif %}
-          {% endif %}
+        <p class="drawer-grp">{{ 'storefront.help' | t }}</p>
+        {% if section.settings.help_menu.links.size > 0 %}
+          {% render 'menu-links', links: section.settings.help_menu.links %}
+        {% else %}
+          <a class="drawer-sub" href="{{ faq_url }}">{{ 'storefront.frequently_asked_questions' | t }}</a>
+          <a class="drawer-sub" href="{{ order_lookup_url }}">{{ 'storefront.find_an_order' | t }}</a>
+          <a class="drawer-sub" href="{{ verify_url }}">{{ 'storefront.verify_a_piece' | t }}</a>
         {% endif %}
-        {% if shop.customer_accounts_enabled %}<a class="drawer-entry account-drawer" href="{{ account_url }}">{{ 'storefront.my_account' | t }}</a>{% endif %}
+        <a class="drawer-entry account-drawer" href="{{ account_url }}">{{ 'storefront.my_home' | t }}</a>
       </nav>
-      <div class="appearance">
-        <p class="drawer-grp">{{ 'storefront.appearance' | t }}</p>
+      <div class="appearance appearance-subtle">
         <label class="sr" for="Appearance">{{ 'storefront.appearance' | t }}</label>
         <select id="Appearance" data-appearance><option value="system">{{ 'storefront.use_device_setting' | t }}</option><option value="light">{{ 'storefront.light' | t }}</option><option value="dark">{{ 'storefront.dark' | t }}</option></select>
         <label class="appearance-choice"><input type="checkbox" data-original-colors> {{ 'storefront.keep_original_colors' | t }}</label>

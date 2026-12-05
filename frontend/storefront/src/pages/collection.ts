@@ -45,6 +45,11 @@ function productCard(item: CatalogItem, details: Card, unmatched: boolean, recip
     image.alt = "";
     frame.append(image);
   }
+  const wish = document.createElement("span");
+  wish.className = "card-wish-btn";
+  wish.setAttribute("aria-hidden", "true");
+  wish.textContent = "♡";
+  frame.append(wish);
   link.append(frame);
   const title = document.createElement("h3");
   title.textContent = details.title;
@@ -111,6 +116,14 @@ export async function initCollection() {
   const price = form.querySelector<HTMLButtonElement>("[data-price-order]")!;
   const orderButtons = [...form.querySelectorAll<HTMLButtonElement>("[data-sort]")];
   const groups = [...form.querySelectorAll<HTMLElement>("[data-facets]")];
+  const inlineBar = controls.querySelector<HTMLElement>("[data-inline-filters]");
+  const inlineFacets = [...(inlineBar?.querySelectorAll<HTMLSelectElement>("[data-inline-facet]") ?? [])];
+  const inlinePrices = [...(inlineBar?.querySelectorAll<HTMLInputElement>("[data-inline-price]") ?? [])];
+  const inlineToggles = [...(inlineBar?.querySelectorAll<HTMLButtonElement>("[data-inline-toggle]") ?? [])];
+  const inlineElements = [...(inlineBar?.querySelectorAll<HTMLButtonElement>("[data-inline-el]") ?? [])];
+  const inlineSorts = [...(inlineBar?.querySelectorAll<HTMLButtonElement>("[data-inline-sort]") ?? [])];
+  const inlinePriceOrder = inlineBar?.querySelector<HTMLButtonElement>("[data-inline-price-order]") ?? null;
+  const inlineViews = [...(inlineBar?.querySelectorAll<HTMLButtonElement>("[data-inline-view]") ?? [])];
   const modeButtons = [...controls.querySelectorAll<HTMLButtonElement>("[data-mode]")];
   const periodButtons = [...period.querySelectorAll<HTMLButtonElement>("[data-value]")];
   const knownPeople = await people().catch((): Person[] => []);
@@ -234,9 +247,31 @@ export async function initCollection() {
         for (const value of facets[key]) choice(group, key, value);
         group.hidden = !facets[key].length || (key === "categories" && host.dataset.overall !== "true");
       }
+      for (const select of inlineFacets) {
+        const key = select.dataset.inlineFacet as keyof Listing["filters"];
+        const placeholder = select.options[0]?.textContent ?? "";
+        select.replaceChildren(new Option(placeholder, ""));
+        for (const value of facets[key] ?? []) select.append(new Option(label(value), value));
+      }
       facetKey = available;
     }
     form.querySelector<HTMLElement>("[data-elements]")!.hidden = current.mode === "all_attributeless";
+    const elGroup = inlineBar?.querySelector<HTMLElement>(".fbar-elements");
+    if (elGroup) elGroup.hidden = current.mode === "all_attributeless";
+    for (const select of inlineFacets) {
+      const key = select.dataset.inlineFacet ?? "";
+      select.value = activeFilters.get(key) ?? "";
+    }
+    for (const input of inlinePrices) {
+      const key = input.dataset.inlinePrice ?? "";
+      input.value = activeFilters.has(key) ? String(Number(activeFilters.get(key)) / 100) : "";
+    }
+    for (const btn of inlineToggles) {
+      btn.setAttribute("aria-pressed", String(activeFilters.has(btn.dataset.inlineToggle ?? "")));
+    }
+    for (const btn of inlineElements) {
+      btn.setAttribute("aria-pressed", String(activeFilters.getAll("attributes").includes(btn.dataset.inlineEl ?? "")));
+    }
     if (!drawer.open) {
       for (const input of form.querySelectorAll<HTMLInputElement>("input")) {
         if (input.type === "checkbox") input.checked = activeFilters.getAll(input.name).includes(input.value);
@@ -306,6 +341,11 @@ export async function initCollection() {
       price.textContent = orderLabels[sort];
       price.setAttribute("aria-pressed", String(sort.startsWith("price")));
       for (const button of orderButtons) button.setAttribute("aria-pressed", String(button.dataset.sort === sort));
+      if (inlinePriceOrder) {
+        inlinePriceOrder.textContent = orderLabels[sort];
+        inlinePriceOrder.setAttribute("aria-pressed", String(sort.startsWith("price")));
+      }
+      for (const button of inlineSorts) button.setAttribute("aria-pressed", String(button.dataset.inlineSort === sort));
       syncFacets(reply.filters);
       setThemeElement(reply.element);
       await render();
@@ -344,8 +384,61 @@ export async function initCollection() {
   function chooseView(view: string) {
     list = view === "list";
     viewButtons.forEach(option => option.setAttribute("aria-pressed", String(option.dataset.view === view)));
+    inlineViews.forEach(option => option.setAttribute("aria-pressed", String(option.dataset.inlineView === view)));
   }
   chooseView(listingView());
+  inlineViews.forEach(btn => {
+    btn.onclick = () => {
+      chooseView(btn.dataset.inlineView ?? "grid");
+      page = 0;
+      void render();
+    };
+  });
+  inlineSorts.forEach(btn => {
+    btn.onclick = () => {
+      sort = btn.dataset.inlineSort === "sales_desc" ? "sales_desc" : "system";
+      void refresh();
+    };
+  });
+  if (inlinePriceOrder) inlinePriceOrder.onclick = () => {sort = priceOrder[sort]; void refresh();};
+  inlineFacets.forEach(select => {
+    select.onchange = () => {
+      const key = select.dataset.inlineFacet ?? "";
+      activeFilters.delete(key);
+      if (select.value) activeFilters.append(key, select.value);
+      void refresh();
+    };
+  });
+  inlinePrices.forEach(input => {
+    input.onchange = () => {
+      const key = input.dataset.inlinePrice ?? "";
+      activeFilters.delete(key);
+      if (input.value.trim()) activeFilters.append(key, String(Math.round(Number(input.value) * 100)));
+      void refresh();
+    };
+  });
+  inlineToggles.forEach(btn => {
+    btn.onclick = () => {
+      const key = btn.dataset.inlineToggle ?? "";
+      if (activeFilters.has(key)) activeFilters.delete(key);
+      else activeFilters.set(key, "true");
+      void refresh();
+    };
+  });
+  inlineElements.forEach(btn => {
+    btn.onclick = () => {
+      const el = btn.dataset.inlineEl ?? "";
+      const currentEls = activeFilters.getAll("attributes");
+      activeFilters.delete("attributes");
+      if (currentEls.includes(el)) {
+        for (const item of currentEls) if (item !== el) activeFilters.append("attributes", item);
+      } else {
+        for (const item of currentEls) activeFilters.append("attributes", item);
+        activeFilters.append("attributes", el);
+      }
+      void refresh();
+    };
+  });
   window.addEventListener("orfate:listing-view", () => {
     const preferred = listingView();
     if (list === (preferred === "list")) return;

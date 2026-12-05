@@ -1,5 +1,5 @@
 import {storePath, t} from "../language";
-import {request} from "../api";
+import {request, StorefrontError} from "../api";
 import {setDisplayPreferences, setThemeElement} from "../appearance";
 import type {DisplayPreferences} from "../appearance";
 import {label, remember} from "./catalog-context";
@@ -381,10 +381,14 @@ export async function initHome() {
   });
 
   async function load() {
+    const guestGate = root.querySelector<HTMLElement>("[data-home-guest]");
+    const shell = root.querySelector<HTMLElement>("[data-home-shell]");
     retry.hidden = true;
+    if (guestGate) guestGate.hidden = true;
+    if (shell) shell.hidden = false;
     status.textContent = t("Loading your account…");
     try {
-      const me = await request<{complete:boolean}>("/me");
+      const me = await request<{complete:boolean}>("/me", {redirectOnLogin:false});
       if (!me.complete) {
         const target = new URL(root.dataset.account || storePath("/pages/account-details"),location.origin);
         if (target.origin !== location.origin) throw new Error("Invalid account details page");
@@ -404,6 +408,12 @@ export async function initHome() {
       node<HTMLElement>("[data-home-nav]").hidden = false;
       switchTab("profiles");
     } catch (error) {
+      const signed = document.body.hasAttribute("data-signed-shopify-customer");
+      if (guestGate && shell && !signed && error instanceof StorefrontError && [401, 403, 404, 503].includes(error.status)) {
+        shell.hidden = true;
+        guestGate.hidden = false;
+        return;
+      }
       status.textContent = message(error);
       retry.hidden = false;
     }

@@ -1,27 +1,47 @@
-{% assign reading_page = pages.reading.url | default: '/pages/reading' %}
-{% assign details_page = pages['account-details'].url | default: '/pages/account-details' %}
+{% assign base = routes.root_url %}
+{% if base == '/' %}{% assign base = '' %}{% endif %}
+{% assign fallback_reading = base | append: '/pages/reading' %}
+{% assign fallback_details = base | append: '/pages/account-details' %}
+{% assign fallback_orders = base | append: '/pages/order-lookup' %}
+{% assign reading_page = pages.reading.url | default: fallback_reading %}
+{% assign details_page = pages['account-details'].url | default: fallback_details %}
+{% assign orders_lookup_url = pages['order-lookup'].url | default: fallback_orders %}
+{% assign login_url = routes.storefront_login_url | default: routes.account_login_url %}
 <section class="container-page section-space my-home" data-my-home
   {% if settings.orfate_holdings_enabled %}data-holdings-href="{{ pages['my-pieces'].url | default: '/pages/my-pieces' | escape }}"{% endif %}
   data-reading="{{ reading_page | escape }}" data-account="{{ details_page | escape }}"
   data-catalog-url="{{ routes.all_products_collection_url | escape }}">
-  <h1 class="t-h1">{{ 'storefront.my_account' | t }}</h1>
-  <p data-home-status role="status">{{ 'storefront.loading_your_account' | t }}</p>
-  <button type="button" class="btn btn-outline" data-home-retry hidden>{{ 'storefront.try_again' | t }}</button>
-  <nav class="home-tabs" data-home-nav aria-label="{{ 'storefront.account_pages' | t }}" hidden>
-    <button type="button" class="btn btn-outline" data-tab="profiles" aria-pressed="true">{{ 'storefront.five_element_profiles' | t }}</button>
-    <button type="button" class="btn btn-outline" data-tab="notifications" aria-pressed="false">{{ 'storefront.notifications' | t }}</button>
-    <button type="button" class="btn btn-outline" data-tab="display" aria-pressed="false">{{ 'storefront.display' | t }}</button>
-    <a class="btn btn-outline" href="{{ details_page }}">{{ 'storefront.account_details' | t }}</a>
-    {% if settings.orfate_orders_enabled and pages.orders != blank %}
-      <a class="btn btn-outline" href="{{ pages.orders.url | escape }}">{{ 'storefront.orders' | t }}</a>
-    {% endif %}
-    {% if settings.orfate_aftersales_enabled %}
-      <a class="btn btn-outline" href="{{ pages.aftersales.url | default: '/pages/aftersales' | escape }}">{{ 'storefront.returns_and_support' | t }}</a>
-    {% endif %}
-    {% if settings.orfate_holdings_enabled %}
-      <a class="btn btn-outline" href="{{ pages['my-pieces'].url | default: '/pages/my-pieces' | escape }}">{{ 'storefront.my_pieces' | t }}</a>
-    {% endif %}
-  </nav>
+  <div class="home-guest-gate" data-home-guest hidden>
+    <p class="editorial-eyebrow">{{ 'storefront.my_home' | t }}</p>
+    <h1 class="t-h1">{{ 'storefront.sign_in_to_view_profiles' | t }}</h1>
+    <p class="home-guest-lead">{{ 'storefront.sign_in_to_view_profiles_hint' | t }}</p>
+    <a class="btn btn-primary btn-block" href="{{ login_url }}">{{ 'storefront.sign_in_or_register' | t }}</a>
+    <p class="home-guest-order"><a class="text-link" href="{{ orders_lookup_url }}">{{ 'storefront.find_order_without_sign_in' | t }}</a></p>
+  </div>
+  <div class="home-shell" data-home-shell>
+    <header class="home-top-head" data-home-head>
+      <p class="editorial-eyebrow">{{ shop.name | escape }}</p>
+      <h1 class="t-h1">{{ 'storefront.my_home' | t }}</h1>
+      <p data-home-status role="status">{{ 'storefront.loading_your_account' | t }}</p>
+      <button type="button" class="btn btn-outline" data-home-retry hidden>{{ 'storefront.try_again' | t }}</button>
+    </header>
+    <div class="home-workspace">
+      <nav class="home-tabs home-sidebar" data-home-nav aria-label="{{ 'storefront.account_pages' | t }}" hidden>
+        <button type="button" class="home-side-item" data-tab="profiles" aria-pressed="true">{{ 'storefront.five_element_profiles' | t }}</button>
+        <button type="button" class="home-side-item" data-tab="notifications" aria-pressed="false">{{ 'storefront.notifications' | t }}</button>
+        <button type="button" class="home-side-item" data-tab="display" aria-pressed="false">{{ 'storefront.display' | t }}</button>
+        <a class="home-side-item" href="{{ details_page }}">{{ 'storefront.account_details' | t }}</a>
+        {% if settings.orfate_orders_enabled and pages.orders != blank %}
+          <a class="home-side-item" href="{{ pages.orders.url | escape }}">{{ 'storefront.orders' | t }}</a>
+        {% endif %}
+        {% if settings.orfate_aftersales_enabled %}
+          <a class="home-side-item" href="{{ pages.aftersales.url | default: '/pages/aftersales' | escape }}">{{ 'storefront.returns_and_support' | t }}</a>
+        {% endif %}
+        {% if settings.orfate_holdings_enabled %}
+          <a class="home-side-item" href="{{ pages['my-pieces'].url | default: '/pages/my-pieces' | escape }}">{{ 'storefront.my_pieces' | t }}</a>
+        {% endif %}
+      </nav>
+      <div class="home-main-col">
   <section data-home-panel="profiles" hidden>
     <div class="home-heading">
       <h2 class="t-h2">{{ 'storefront.five_element_profiles' | t }}</h2>
@@ -69,6 +89,9 @@
       <div><button type="submit" class="btn btn-primary">{{ 'storefront.save_display_preferences' | t }}</button></div>
     </form>
   </section>
+      </div>
+    </div>
+  </div>
 
   <dialog class="account-dialog home-dialog" data-profile-editor aria-labelledby="ProfileEditTitle">
     <h2 class="t-h2" id="ProfileEditTitle">{{ 'storefront.edit_profile' | t }}</h2>

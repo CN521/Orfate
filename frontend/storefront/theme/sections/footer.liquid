@@ -1,4 +1,16 @@
 <footer class="store-footer">
+  {% assign base = routes.root_url %}
+  {% if base == '/' %}{% assign base = '' %}{% endif %}
+  {% assign fallback_reading = base | append: '/pages/reading' %}
+  {% assign fallback_how = base | append: '/pages/how-it-works' %}
+  {% assign fallback_about = base | append: '/pages/about' %}
+  {% assign fallback_world = base | append: '/pages/our-world' %}
+  {% assign fallback_journal = base | append: '/blogs/journal' %}
+  {% assign fallback_faq = base | append: '/pages/faq' %}
+  {% assign fallback_orders = base | append: '/pages/order-lookup' %}
+  {% assign fallback_verify = base | append: '/pages/verify' %}
+  {% assign fallback_home = base | append: '/pages/my-home' %}
+
   <div class="container-page">
     <div class="footer-grid">
       {% for block in section.blocks %}
@@ -6,7 +18,7 @@
           {% if block.settings.heading == 'Brand' %}
             <div class="footer-brand-logo">{{ shop.name | escape }}</div>
             {% if block.settings.menu.links.size > 0 %}{% render 'menu-links', links: block.settings.menu.links %}
-            {% else %}<p class="footer-tagline">{{ 'storefront.your_birth_information_helps_orfate_calculate_your_five_element_reading' | t }}</p>{% endif %}
+            {% else %}<p class="footer-tagline">{{ 'storefront.brand_tagline' | t }}</p>{% endif %}
           {% else %}
             <h2>{% case block.settings.heading %}
               {% when 'Shop' %}{{ 'storefront.shop' | t }}
@@ -17,18 +29,23 @@
             {% if block.settings.menu.links.size > 0 %}{% render 'menu-links', links: block.settings.menu.links %}
             {% elsif block.settings.heading == 'Shop' %}
               <a href="{{ routes.all_products_collection_url }}">{{ 'storefront.all_pieces' | t }}</a>
-              {% if pages.reading != blank %}<a href="{{ pages.reading.url }}">{{ 'storefront.discover_my_elements' | t }}</a>{% endif %}
+              <a href="{{ collections.jewelry.url | default: routes.all_products_collection_url }}">{{ 'storefront.jewelry' | t }}</a>
+              <a href="{{ collections.accessories.url | default: routes.all_products_collection_url }}">{{ 'storefront.accessories' | t }}</a>
+              <a href="{{ collections.lifestyle.url | default: routes.all_products_collection_url }}">{{ 'storefront.lifestyle' | t }}</a>
+              <a href="{{ pages.reading.url | default: fallback_reading }}">{{ 'storefront.discover_my_elements' | t }}</a>
+              <button class="footer-text-btn" type="button" data-coming-soon="{{ 'storefront.custom_coming_soon' | t | escape }}">{{ 'storefront.custom' | t }}</button>
             {% elsif block.settings.heading == 'Learn' %}
-              {% if pages['how-it-works'] != blank %}<a href="{{ pages['how-it-works'].url }}">{{ 'storefront.how_it_works' | t }}</a>{% endif %}
-              {% if pages.about != blank %}<a href="{{ pages.about.url }}">{{ pages.about.title | escape }}</a>{% endif %}
-              {% if pages['our-world'] != blank %}<a href="{{ pages['our-world'].url }}">{{ pages['our-world'].title | escape }}</a>{% endif %}
-              {% if blogs.journal != blank %}<a href="{{ blogs.journal.url }}">{{ blogs.journal.title | escape }}</a>{% endif %}
-              {% if pages.faq != blank %}<a href="{{ pages.faq.url }}">{{ 'storefront.frequently_asked_questions' | t }}</a>{% endif %}
+              <a href="{{ pages['how-it-works'].url | default: fallback_how }}">{{ 'storefront.how_it_works' | t }}</a>
+              <a href="{{ pages.about.url | default: fallback_about }}">{{ 'storefront.about_orfate' | t }}</a>
+              <a href="{{ pages['our-world'].url | default: fallback_world }}">{{ 'storefront.orfate_world' | t }}</a>
+              <a href="{{ blogs.journal.url | default: fallback_journal }}">{{ 'storefront.journal' | t }}</a>
+              <a href="{{ pages.faq.url | default: fallback_faq }}">{{ 'storefront.frequently_asked_questions' | t }}</a>
             {% elsif block.settings.heading == 'Service' %}
-              {% if settings.orfate_orders_enabled and pages['order-lookup'] != blank %}<a href="{{ pages['order-lookup'].url | escape }}">{{ 'storefront.find_an_order' | t }}</a>{% endif %}
-              {% if pages.verify != blank %}<a href="{{ pages.verify.url }}">{{ 'storefront.verify_a_piece' | t }}</a>{% endif %}
-              {% if shop.customer_accounts_enabled %}<a href="{{ pages['my-home'].url | default: routes.account_url }}">{{ 'storefront.my_account' | t }}</a>{% endif %}
-              {% if pages.faq != blank %}<a href="{{ pages.faq.url }}">{{ 'storefront.frequently_asked_questions' | t }}</a>{% endif %}
+              <a href="{{ pages['order-lookup'].url | default: fallback_orders | escape }}">{{ 'storefront.find_an_order' | t }}</a>
+              <a href="{{ pages.verify.url | default: fallback_verify }}">{{ 'storefront.verify_a_piece' | t }}</a>
+              <a href="{{ pages['my-home'].url | default: fallback_home }}">{{ 'storefront.my_home' | t }}</a>
+              <a href="{{ pages.faq.url | default: fallback_faq }}">{{ 'storefront.privacy_and_data' | t }}</a>
+              <a href="{{ pages.faq.url | default: fallback_faq }}">{{ 'storefront.contact_us' | t }}</a>
             {% endif %}
           {% endif %}
         </div>

@@ -17,19 +17,23 @@
       <div>
         <p class="editorial-eyebrow">{{ shop.name | escape }}{% if catalog_category != blank %} · {{ catalog_category | escape }}{% endif %}</p>
         <h1 class="t-h1">{{ collection.title | escape }}</h1>
-        {% if collection.description != blank %}<div class="prose collection-intro" data-editorial>{{ collection.description }}</div>{% endif %}
+        {% if collection.description != blank %}
+          <div class="prose collection-intro" data-editorial>{{ collection.description }}</div>
+        {% else %}
+          <p class="collection-subtitle">{{ 'storefront.shop_subtitle' | t }}</p>
+        {% endif %}
       </div>
-      {% if collection.products_count > 0 %}<p class="collection-count">{{ collection.products_count }}</p>{% endif %}
+      {% if collection.products_count > 0 %}<p class="collection-count" data-collection-count>{{ collection.products_count }}</p>{% endif %}
     </div>
   </header>
   {% if collection.handle == 'all' or catalog_category != blank %}
-    <div class="catalog-controls modebar" data-catalog-controls hidden>
+    <div class="catalog-controls modebar" data-catalog-controls>
       <div class="container-page modebar-inner">
         <div class="modebar-row">
           <div class="catalog-actions mode-tabs" role="group" aria-label="{{ 'storefront.shopping_mode' | t }}">
             <button type="button" class="btn btn-outline" data-mode="self" aria-pressed="false">{{ 'storefront.for_me' | t }}</button>
             <button type="button" class="btn btn-outline" data-mode="other" aria-pressed="false" aria-haspopup="dialog">{{ 'storefront.for_someone_else' | t }}</button>
-            <button type="button" class="btn btn-outline" data-mode="all_attributed" aria-pressed="false">{{ 'storefront.all_five_element_pieces' | t }}</button>
+            <button type="button" class="btn btn-outline" data-mode="all_attributed" aria-pressed="true">{{ 'storefront.all_five_element_pieces' | t }}</button>
             <button type="button" class="btn btn-outline" data-mode="all_attributeless" aria-pressed="false">{{ 'storefront.all_pieces_without_an_element' | t }}</button>
             <a class="text-link modebar-reading-link" href="{{ pages.reading.url | default: '/pages/reading' }}" data-catalog-reading hidden>{{ 'storefront.discover_my_elements' | t }}</a>
           </div>
@@ -39,7 +43,48 @@
               <button type="button" class="btn btn-outline" data-value="lifetime" aria-pressed="false">{{ 'storefront.lifetime' | t }}</button>
               <span class="period-note" data-period-note hidden>{{ 'storefront.current_recommendations_aren_t_available_for_this_reading' | t }}</span>
             </div>
-            <button type="button" class="btn btn-outline" data-open-dialog="catalog-options" aria-haspopup="dialog">{{ 'storefront.filters_sort_and_view' | t }}</button>
+            <button type="button" class="btn btn-outline fbtn-m" data-open-dialog="catalog-options" aria-haspopup="dialog">{{ 'storefront.filters_sort_and_view' | t }}</button>
+          </div>
+        </div>
+        <div class="fbar-v47" data-inline-filters>
+          <div class="fbar-row">
+            <select class="fbar-select" data-inline-facet="categories" aria-label="{{ 'storefront.category' | t }}">
+              <option value="">{{ 'storefront.category' | t }}</option>
+            </select>
+            <div class="fbar-price">
+              <span class="fbar-lbl">{{ 'storefront.price' | t }}</span>
+              <input type="number" class="fbar-num" data-inline-price="price_min" min="0" max="1000000" step="1" placeholder="{{ 'storefront.minimum' | t }}" aria-label="{{ 'storefront.minimum' | t }}">
+              <span class="fbar-dash" aria-hidden="true">-</span>
+              <input type="number" class="fbar-num" data-inline-price="price_max" min="0" max="1000000" step="1" placeholder="{{ 'storefront.maximum' | t }}" aria-label="{{ 'storefront.maximum' | t }}">
+            </div>
+            <select class="fbar-select" data-inline-facet="materials" aria-label="{{ 'storefront.material_label' | t }}">
+              <option value="">{{ 'storefront.material_label' | t }}</option>
+            </select>
+            <select class="fbar-select" data-inline-facet="series" aria-label="{{ 'storefront.series_label' | t }}">
+              <option value="">{{ 'storefront.series_label' | t }}</option>
+            </select>
+            <button type="button" class="fbar-pill" data-inline-toggle="on_sale" aria-pressed="false">{{ 'storefront.on_sale_label' | t }}</button>
+            <button type="button" class="fbar-pill" data-inline-toggle="in_stock" aria-pressed="false">{{ 'storefront.in_stock_label' | t }}</button>
+            <div class="fbar-elements" role="group" aria-label="{{ 'storefront.element' | t }}">
+              <span class="fbar-lbl">{{ 'storefront.element' | t }}</span>
+              {% assign element_filters = 'wood,fire,earth,metal,water' | split: ',' %}
+              {% for element in element_filters %}
+                {% assign element_translation = 'storefront.' | append: element %}
+                <button type="button" class="fbar-el-pill" data-inline-el="{{ element }}" aria-pressed="false"><i class="el-dot el-dot-{{ element }}" aria-hidden="true"></i>{{ element_translation | t }}</button>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="fbar-row fbar-row-sort">
+            <div class="fbar-sort-group" role="group" aria-label="{{ 'storefront.sort_by' | t }}">
+              <span class="fbar-lbl">{{ 'storefront.sort_by' | t }}</span>
+              <button type="button" class="fbar-pill" data-inline-sort="system" aria-pressed="true">{{ 'storefront.recommended' | t }}</button>
+              <button type="button" class="fbar-pill" data-inline-sort="sales_desc" aria-pressed="false">{{ 'storefront.best_selling' | t }}</button>
+              <button type="button" class="fbar-pill" data-inline-price-order aria-pressed="false">{{ 'storefront.price' | t }}</button>
+            </div>
+            <div class="fbar-view-group" role="group" aria-label="{{ 'storefront.view' | t }}">
+              <button type="button" class="fbar-icon-btn" data-inline-view="grid" aria-pressed="true" aria-label="{{ 'storefront.grid' | t }}">⊞</button>
+              <button type="button" class="fbar-icon-btn" data-inline-view="list" aria-pressed="false" aria-label="{{ 'storefront.list' | t }}">☰</button>
+            </div>
           </div>
         </div>
         <div class="catalog-actions" data-catalog-chips></div>

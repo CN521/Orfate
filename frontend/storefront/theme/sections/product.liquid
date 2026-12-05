@@ -6,10 +6,10 @@
   <span class="sep" aria-hidden="true">—</span>
   <span>{{ product.title | escape }}</span>
 </nav>
-<article class="container-page section-space editorial-split product-detail" data-product-detail data-product-code="{{ product.metafields.orfate.product_code.value | escape }}">
+<article class="container-page section-space product-detail pdp-v47" data-product-detail data-product-code="{{ product.metafields.orfate.product_code.value | escape }}">
   {% if product.images.size > 0 %}
-    <div data-product-gallery>
-      <div class="product-image" data-product-hero>
+    <div class="pdp-gallery" data-product-gallery>
+      <div class="product-image pdp-hero-frame" data-product-hero>
         {% for image in product.images %}
           <button class="product-photo-open" type="button" data-photo aria-label="{{ 'storefront.enlarge_product_photo' | t: number: forloop.index }}" {% unless forloop.first %}hidden{% endunless %}>
             {% assign loading = 'lazy' %}{% if forloop.first %}{% assign loading = 'eager' %}{% endif %}
@@ -18,7 +18,7 @@
         {% endfor %}
       </div>
       {% if product.images.size > 1 %}
-        <div class="product-thumbnails" role="group" aria-label="{{ 'storefront.product_photos' | t }}">
+        <div class="product-thumbnails pdp-thumbs" role="group" aria-label="{{ 'storefront.product_photos' | t }}">
           {% for image in product.images %}
             <button type="button" data-photo-button aria-label="{{ 'storefront.view_photo' | t: number: forloop.index }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">
               {{ image | image_url: width: 160 | image_tag: loading: 'lazy', alt: '' }}
@@ -28,14 +28,33 @@
       {% endif %}
     </div>
   {% endif %}
-  <div>
-    <h1 class="t-h1">{{ product.title | escape }}</h1>
-    <div class="piece-attributes" data-piece-attributes hidden></div>
+  <div class="pdp-info">
+    <div class="piece-attributes pdp-attrs" data-piece-attributes hidden></div>
+    {% if product.type != blank %}<p class="pdp-series">{{ product.type | escape }}</p>{% endif %}
+    <h1 class="t-h1 pdp-title">{{ product.title | escape }}</h1>
+    {% assign mat_list = '' %}
+    {% for tag in product.tags %}
+      {% assign prefix = tag | slice: 0, 9 %}
+      {% if prefix == 'material:' %}
+        {% assign mat_val = tag | remove_first: 'material:' | strip %}
+        {% if mat_list != '' %}{% assign mat_list = mat_list | append: ' · ' %}{% endif %}
+        {% assign mat_list = mat_list | append: mat_val %}
+      {% endif %}
+    {% endfor %}
+    {% if mat_list != blank %}<p class="pdp-material-sub">{{ mat_list | escape }}</p>{% endif %}
+
+    <div class="pdp-price-bar">
+      <p class="pdp-price-now" data-variant-price>{{ active_variant.price | default: product.price | money }}</p>
+      {% if active_variant.compare_at_price > active_variant.price %}
+        <s class="pdp-price-old">{{ active_variant.compare_at_price | money }}</s>
+      {% endif %}
+    </div>
+
     <p class="piece-marker" data-piece-marker hidden></p>
-    <p data-piece-owned hidden></p>
-    <ul class="product-promotions" data-piece-promotions hidden></ul>
-    <p class="shopping-subject" hidden><span data-shopping-subject></span> <button type="button" class="text-link" data-change-subject aria-haspopup="dialog" hidden>{{ 'storefront.change' | t }}</button></p>
-    {% form 'product', product, class: 'shopify-product-form' %}
+    <p class="pdp-owned-note" data-piece-owned hidden></p>
+    <ul class="product-promotions pdp-promo-box" data-piece-promotions hidden></ul>
+
+    {% form 'product', product, class: 'shopify-product-form pdp-form' %}
       {% if product.variants.size > 0 %}
         <fieldset class="variant-options">
           {% if product.has_only_default_variant %}
@@ -55,22 +74,34 @@
         </fieldset>
       {% endif %}
       <p class="product-sku" {% if active_variant.sku == blank %}hidden{% endif %}>{{ 'storefront.sku' | t }} <span data-sku>{{ active_variant.sku | escape }}</span></p>
-      <div class="product-buy">
-        <p data-variant-price>{{ active_variant.price | default: product.price | money }}</p>
-        <button type="submit" class="btn btn-primary" data-add-piece {% if settings.orfate_bag_enabled %}disabled{% else %}{% unless active_variant.available %}disabled{% endunless %}{% endif %}>
+
+      <div class="shopping-subject pdp-subject-row" hidden>
+        <span data-shopping-subject></span>
+        <button type="button" class="text-link" data-change-subject aria-haspopup="dialog" hidden>{{ 'storefront.change' | t }}</button>
+      </div>
+
+      <div class="pdp-cta-row">
+        <button type="submit" class="btn btn-primary pdp-add-btn" data-add-piece {% if settings.orfate_bag_enabled %}disabled{% else %}{% unless active_variant.available %}disabled{% endunless %}{% endif %}>
           {% if active_variant.available %}{{ 'storefront.add_to_bag' | t }}{% else %}{{ 'storefront.sold_out' | t }}{% endif %}
         </button>
+        <button type="button" class="btn btn-outline pdp-wish-btn" data-favorite aria-pressed="false" hidden>{{ 'storefront.save_to_favorites' | t }}</button>
       </div>
     {% endform %}
-    <div class="catalog-actions product-actions">
-      <button type="button" class="btn btn-outline" data-favorite aria-pressed="false" hidden>{{ 'storefront.save_to_favorites' | t }}</button>
-      <button type="button" class="btn btn-outline" data-waitlist hidden>{{ 'storefront.notify_me_when_available' | t }}</button>
+
+    <div class="catalog-actions product-actions pdp-extra-actions">
+      <button type="button" class="btn btn-outline btn-block" data-waitlist hidden>{{ 'storefront.notify_me_when_available' | t }}</button>
+    </div>
+    <p class="pdp-stone-note">{{ 'storefront.natural_stone_note' | t }}</p>
+    <p class="pdp-support-row">
       {% if section.settings.support_url != blank %}
         <a class="text-link" href="{{ section.settings.support_url | escape }}" data-support-piece="{{ product.handle | escape }}" target="_blank" rel="noopener noreferrer">{{ 'storefront.ask_about_this_piece' | t }}</a>
+      {% else %}
+        <button type="button" class="text-link" data-coming-soon="{{ 'storefront.notifications_coming_soon' | t | escape }}">{{ 'storefront.ask_about_this_piece' | t }}</button>
       {% endif %}
-    </div>
+    </p>
     <p data-product-feedback role="status"></p>
-    <div class="prose" data-editorial>{{ product.description }}</div>
+
+    <div class="prose pdp-desc" data-editorial>{{ product.description }}</div>
     {% if product.metafields.orfate.specifications.value != blank %}
       <section class="product-info"><h2 class="t-h3">{{ 'storefront.specifications' | t }}</h2>{{ product.metafields.orfate.specifications | metafield_tag }}</section>
     {% endif %}

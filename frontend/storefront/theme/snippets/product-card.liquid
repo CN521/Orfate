@@ -2,6 +2,7 @@
   <a href="{{ card_product.url }}" class="product-card-link">
     <div class="product-image">
       {% if card_product.featured_image != blank %}{{ card_product.featured_image | image_url: width: 960 | image_tag: loading: 'lazy', widths: '240,360,480,720,960', sizes: '(max-width: 640px) 72vw, (max-width: 1199px) 33vw, 25vw', alt: '' }}{% endif %}
+      <span class="card-wish-btn" aria-hidden="true">♡</span>
     </div>
     <h3>{{ card_product.title | escape }}</h3>
   </a>

@@ -1,19 +1,43 @@
-<section class="faq-page">
+<section class="faq-page" data-faq-page>
   <header class="faq-hero">
     <div class="container-page">
-      <p class="editorial-eyebrow">{{ shop.name | escape }}</p>
-      <h1 class="t-h1">{{ page.title | default: 'Frequently asked questions' | escape }}</h1>
-      {% if page.content != blank %}<div class="prose faq-hero-intro" data-editorial>{{ page.content }}</div>{% endif %}
+      <h1 class="t-h1">{{ 'storefront.faq_hero_title' | t }}</h1>
+      {% if page.content != blank %}
+        <div class="prose faq-hero-intro" data-editorial>{{ page.content }}</div>
+      {% else %}
+        <p class="faq-hero-sub">{{ 'storefront.faq_hero_sub' | t }}</p>
+      {% endif %}
     </div>
   </header>
+  {% assign faq_cat_count = 0 %}
+  {% for block in section.blocks %}
+    {% if block.type == 'category' %}{% assign faq_cat_count = faq_cat_count | plus: 1 %}{% endif %}
+  {% endfor %}
+  {% if faq_cat_count > 0 %}
+    <div class="faq-tabbar">
+      <div class="container-page faq-tabs" role="tablist" aria-label="{{ 'storefront.frequently_asked_questions' | t }}">
+        {% assign tab_idx = 0 %}
+        {% for block in section.blocks %}
+          {% if block.type == 'category' %}
+            <button type="button" class="faq-tab" role="tab" data-faq-tab="{{ tab_idx }}" aria-selected="{% if tab_idx == 0 %}true{% else %}false{% endif %}">{{ block.settings.heading | escape }}</button>
+            {% assign tab_idx = tab_idx | plus: 1 %}
+          {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
   <div class="container-page section-space">
     <div class="faq-container">
       <div class="faq-groups">
+        {% assign cur_cat = -1 %}
         {% for block in section.blocks %}
           {% if block.type == 'category' %}
-            <h2 class="t-h2 faq-cat-heading" {{ block.shopify_attributes }}>{{ block.settings.heading | escape }}</h2>
+            {% assign cur_cat = cur_cat | plus: 1 %}
+            <h2 class="t-h2 faq-cat-heading sr" data-faq-group="{{ cur_cat }}" {{ block.shopify_attributes }}>{{ block.settings.heading | escape }}</h2>
           {% elsif block.settings.question != blank %}
-            <details class="faq-item" {{ block.shopify_attributes }}>
+            {% assign item_cat = cur_cat %}
+            {% if item_cat < 0 %}{% assign item_cat = 0 %}{% endif %}
+            <details class="faq-item" data-faq-group="{{ item_cat }}" {% if item_cat > 0 %}hidden{% endif %} {{ block.shopify_attributes }}>
               <summary><span>{{ block.settings.question | escape }}</span></summary>
               <div class="prose faq-answer" data-editorial>{{ block.settings.answer }}</div>
             </details>
