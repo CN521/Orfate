@@ -687,61 +687,69 @@ body.dm .btn-primary:hover{background:#E4DED4;border-color:#E4DED4;color:#191714
 .reading-workflow[data-reading-state="lookup"] .reading-step{
   font-size:.75rem;letter-spacing:.14em;text-transform:uppercase;color:rgba(245,242,236,.74);
 }
-.reading-workflow[data-reading-state="intro"] p,
-.reading-workflow[data-reading-state="form"] p,
-.reading-workflow[data-reading-state="lookup"] p{color:rgba(245,242,236,.84);margin-top:8px}
-.reading-workflow[data-reading-state="intro"] a:not(.btn),
-.reading-workflow[data-reading-state="form"] a:not(.btn),
-.reading-workflow[data-reading-state="lookup"] a:not(.btn),
-.reading-workflow[data-reading-state="intro"] .text-link,
-.reading-workflow[data-reading-state="form"] .text-link,
-.reading-workflow[data-reading-state="lookup"] .text-link{color:rgba(245,242,236,.88)}
-.reading-workflow[data-reading-state="form"] .reading-fields label,
-.reading-workflow[data-reading-state="lookup"] .reading-fields label{
+.reading-workflow[data-reading-state="intro"] .reading-box p,
+.reading-workflow[data-reading-state="form"] .reading-box p,
+.reading-workflow[data-reading-state="lookup"] .reading-box p{color:rgba(245,242,236,.84);margin-top:8px}
+.reading-workflow[data-reading-state="intro"] .reading-box a:not(.btn),
+.reading-workflow[data-reading-state="form"] .reading-box a:not(.btn),
+.reading-workflow[data-reading-state="lookup"] .reading-box a:not(.btn),
+.reading-workflow[data-reading-state="intro"] .reading-box .text-link,
+.reading-workflow[data-reading-state="form"] .reading-box .text-link,
+.reading-workflow[data-reading-state="lookup"] .reading-box .text-link{color:rgba(245,242,236,.88)}
+.reading-workflow[data-reading-state="form"] .reading-box .reading-fields label,
+.reading-workflow[data-reading-state="lookup"] .reading-box .reading-fields label{
   font-size:.75rem;font-weight:500;letter-spacing:.08em;color:rgba(245,242,236,.82);margin-top:12px;
 }
-.reading-workflow[data-reading-state="form"] .reading-fields :is(input:not([type=checkbox]),select),
-.reading-workflow[data-reading-state="lookup"] .reading-fields :is(input:not([type=checkbox]),select){
+.reading-workflow[data-reading-state="form"] .reading-box .reading-fields :is(input:not([type=checkbox]),select),
+.reading-workflow[data-reading-state="lookup"] .reading-box .reading-fields :is(input:not([type=checkbox]),select){
   background:rgba(245,242,236,.07);border:1px solid rgba(245,242,236,.28);color:var(--on-dark);
   padding:.625rem .875rem;transition:border-color var(--duration-fast) var(--ease-out),background-color var(--duration-fast) var(--ease-out);
 }
-.reading-workflow[data-reading-state="form"] .reading-fields :is(input:not([type=checkbox]),select):focus,
-.reading-workflow[data-reading-state="lookup"] .reading-fields :is(input:not([type=checkbox]),select):focus{
+.reading-workflow[data-reading-state="form"] .reading-box .reading-fields :is(input:not([type=checkbox]),select):focus,
+.reading-workflow[data-reading-state="lookup"] .reading-box .reading-fields :is(input:not([type=checkbox]),select):focus{
   border-color:var(--on-dark);background:rgba(245,242,236,.11);
 }
-.reading-workflow[data-reading-state="form"] .reading-fields select option,
-.reading-workflow[data-reading-state="lookup"] .reading-fields select option{
+.reading-workflow[data-reading-state="form"] .reading-box .reading-fields select option,
+.reading-workflow[data-reading-state="lookup"] .reading-box .reading-fields select option{
   background:#2C2925;color:#F5F2EC;
 }
-.reading-workflow[data-reading-state="form"] input[type=checkbox]{
+.reading-workflow[data-reading-state="form"] .reading-box input[type=checkbox]{
   -webkit-appearance:none;appearance:none;width:16px;height:16px;margin-top:3px;
   border:1px solid rgba(245,242,236,.55);background:transparent;display:inline-grid;place-content:center;flex:none;cursor:pointer;
 }
-.reading-workflow[data-reading-state="form"] input[type=checkbox]::before{
+.reading-workflow[data-reading-state="form"] .reading-box input[type=checkbox]::before{
   content:"";width:9px;height:5px;border-left:1.5px solid #2C2925;border-bottom:1.5px solid #2C2925;
   transform:translateY(-1px) rotate(-45deg) scale(0);transition:transform 160ms var(--ease-out);
 }
-.reading-workflow[data-reading-state="form"] input[type=checkbox]:checked{background:var(--on-dark);border-color:var(--on-dark)}
-.reading-workflow[data-reading-state="form"] input[type=checkbox]:checked::before{transform:translateY(-1px) rotate(-45deg) scale(1)}
-.reading-workflow[data-reading-state="intro"] .btn,
-.reading-workflow[data-reading-state="form"] .btn,
-.reading-workflow[data-reading-state="lookup"] .btn{
+.reading-workflow[data-reading-state="form"] .reading-box input[type=checkbox]:checked{background:var(--on-dark);border-color:var(--on-dark)}
+.reading-workflow[data-reading-state="form"] .reading-box input[type=checkbox]:checked::before{transform:translateY(-1px) rotate(-45deg) scale(1)}
+.reading-workflow[data-reading-state="intro"] .reading-box .btn,
+.reading-workflow[data-reading-state="form"] .reading-box .btn,
+.reading-workflow[data-reading-state="lookup"] .reading-box .btn{
   border-color:rgba(245,242,236,.65);color:var(--on-dark);background:transparent;
 }
-.reading-workflow[data-reading-state="intro"] .btn:hover,
-.reading-workflow[data-reading-state="form"] .btn:hover,
-.reading-workflow[data-reading-state="lookup"] .btn:hover{background:rgba(245,242,236,.12);border-color:var(--on-dark)}
-.reading-workflow[data-reading-state="intro"] .btn-primary,
-.reading-workflow[data-reading-state="form"] .btn-primary,
-.reading-workflow[data-reading-state="lookup"] .btn-primary{
+.reading-workflow[data-reading-state="intro"] .reading-box .btn:hover,
+.reading-workflow[data-reading-state="form"] .reading-box .btn:hover,
+.reading-workflow[data-reading-state="lookup"] .reading-box .btn:hover{background:rgba(245,242,236,.12);border-color:var(--on-dark)}
+.reading-workflow[data-reading-state="intro"] .reading-box .btn-primary,
+.reading-workflow[data-reading-state="form"] .reading-box .btn-primary,
+.reading-workflow[data-reading-state="lookup"] .reading-box .btn-primary{
   background:var(--on-dark);color:#1A1916;border-color:var(--on-dark);
 }
-.reading-workflow[data-reading-state="intro"] .btn-primary:hover,
-.reading-workflow[data-reading-state="form"] .btn-primary:hover,
-.reading-workflow[data-reading-state="lookup"] .btn-primary:hover{background:#fff;border-color:#fff;color:#1A1916}
-.reading-workflow[data-reading-state="intro"] .reading-feedback,
-.reading-workflow[data-reading-state="form"] .reading-feedback,
-.reading-workflow[data-reading-state="lookup"] .reading-feedback{color:#F0B3A5}
+.reading-workflow[data-reading-state="intro"] .reading-box .btn-primary:hover,
+.reading-workflow[data-reading-state="form"] .reading-box .btn-primary:hover,
+.reading-workflow[data-reading-state="lookup"] .reading-box .btn-primary:hover{background:#fff;border-color:#fff;color:#1A1916}
+.reading-workflow[data-reading-state="intro"] .reading-box .reading-feedback,
+.reading-workflow[data-reading-state="form"] .reading-box .reading-feedback,
+.reading-workflow[data-reading-state="lookup"] .reading-box .reading-feedback{color:#F0B3A5}
+.reading-workflow .account-dialog{color:var(--color-text-primary);background:var(--color-bg-primary)}
+.reading-workflow .account-dialog p{color:var(--color-text-secondary);line-height:1.65;margin:0}
+.reading-workflow .account-dialog .btn{border:1px solid var(--color-text-primary);color:var(--color-text-primary);background:var(--rl-cbg);width:100%;justify-content:center}
+.reading-workflow .account-dialog .btn:hover{background:var(--color-text-primary);color:var(--color-bg-primary)}
+.reading-workflow .account-dialog .btn:first-child{background:var(--color-text-primary);color:var(--color-bg-primary)}
+.reading-workflow .account-dialog .btn:first-child:hover{opacity:.88}
+.reading-workflow .account-dialog .text-link{color:var(--color-text-secondary);margin-top:4px;font-size:.875rem}
+.reading-workflow .account-dialog .text-link:hover{color:var(--color-text-primary)}
 
 /* Reading Result Narrative v2.7–v4.3 */
 .reading-workflow[data-reading-state="result"]{padding-top:0}
@@ -1018,25 +1026,25 @@ body:has([data-reading-state="lookup"]) .nav-dropdown>.menu-links{background:#F5
 .reading-form-groups{display:grid;gap:24px}
 .reading-group{display:grid;gap:8px;min-width:0}
 .reading-label{display:block;font-size:.6875rem!important;font-weight:400!important;letter-spacing:.08em;color:rgba(245,242,236,.68)!important;margin:0!important}
-.reading-workflow[data-reading-state="form"] .reading-fields :is(input:not([type=checkbox]),select),
-.reading-workflow[data-reading-state="lookup"] .reading-fields :is(input:not([type=checkbox]),select){
+.reading-workflow[data-reading-state="form"] .reading-box .reading-fields :is(input:not([type=checkbox]),select),
+.reading-workflow[data-reading-state="lookup"] .reading-box .reading-fields :is(input:not([type=checkbox]),select){
   height:48px;min-height:48px;border:0!important;background-color:rgba(245,242,236,.08)!important;
   color:var(--on-dark);padding:0 14px;font-size:.875rem;color-scheme:dark;margin-top:0!important;
 }
-.reading-workflow[data-reading-state="form"] .reading-fields :is(input:not([type=checkbox]),select):focus,
-.reading-workflow[data-reading-state="lookup"] .reading-fields :is(input:not([type=checkbox]),select):focus{
+.reading-workflow[data-reading-state="form"] .reading-box .reading-fields :is(input:not([type=checkbox]),select):focus,
+.reading-workflow[data-reading-state="lookup"] .reading-box .reading-fields :is(input:not([type=checkbox]),select):focus{
   background-color:rgba(245,242,236,.14)!important;outline:1px solid rgba(245,242,236,.5);outline-offset:0;
 }
-.reading-workflow[data-reading-state="form"] .reading-fields select,
-.reading-workflow[data-reading-state="lookup"] .reading-fields select{
+.reading-workflow[data-reading-state="form"] .reading-box .reading-fields select,
+.reading-workflow[data-reading-state="lookup"] .reading-box .reading-fields select{
   -webkit-appearance:none;appearance:none;padding-right:34px!important;text-overflow:ellipsis;
   background-image:linear-gradient(45deg,transparent 50%,rgba(245,242,236,.58) 50%),linear-gradient(135deg,rgba(245,242,236,.58) 50%,transparent 50%)!important;
   background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%!important;
   background-size:5px 5px,5px 5px!important;
   background-repeat:no-repeat!important;
 }
-.reading-workflow[data-reading-state="form"] .reading-fields input::placeholder,
-.reading-workflow[data-reading-state="lookup"] .reading-fields input::placeholder{color:rgba(245,242,236,.42)}
+.reading-workflow[data-reading-state="form"] .reading-box .reading-fields input::placeholder,
+.reading-workflow[data-reading-state="lookup"] .reading-box .reading-fields input::placeholder{color:rgba(245,242,236,.42)}
 .reading-trow{display:flex;gap:8px;align-items:stretch}
 .reading-trow>:is(input,select){flex:1 1 0;min-width:0}
 .reading-trow>select:first-child{flex:1.4 1 0}
