@@ -7,6 +7,13 @@ import { errorText } from "./messages";
 
 const root = "/composition";
 const element = {wood: "木", fire: "火", earth: "土", metal: "金", water: "水"};
+const elementColors: Record<keyof typeof element, string> = {
+  wood: "#4A6741",
+  fire: "#8B3A2A",
+  earth: "#8B7355",
+  metal: "#6B6D6E",
+  water: "#1F2B35",
+};
 const dimensionNames: Record<string, string> = {color: "颜色", material: "材质", origin: "来源", craft: "工艺", shape: "造型"};
 const elem = Object.entries(element).map(([value, label]) => ({value, label}));
 const label = (key: string) => dimensionNames[key] ?? key;
@@ -53,9 +60,10 @@ function failureText(error: unknown) {
 
 function Bars({ value }: {value: Vector | null}) {
   if (!value) return <Typography.Text type="secondary">尚未录入构成</Typography.Text>;
-  return <div className="full-width">
-    {elem.map(({value: key, label}) => <div key={key} style={{display: "grid", gridTemplateColumns: "1.5em 1fr 5em", gap: 8}}>
-      <span>{label}</span><Progress percent={Number(value[key as Element])} showInfo={false} size="small" />
+  return <div className="element-bars">
+    {elem.map(({value: key, label}) => <div key={key} className="element-bar-row">
+      <span className={`element-dot ${key}`}>{label}</span>
+      <Progress percent={Number(value[key as Element])} showInfo={false} size="small" strokeColor={elementColors[key as Element]} trailColor="#E9E4DA" />
       <span>{pct(Number(value[key as Element]))}</span>
     </div>)}
   </div>;
@@ -79,8 +87,9 @@ function Precheck({ result }: {result: NonNullable<Calculated["precheck"]>}) {
   </Card>;
 }
 
-export function CompositionPanel({ revision, onAction, initialPending = false, initialProductId }: {
+export function CompositionPanel({ revision, onAction, initialPending = false, initialProductId, onOpenLibrary }: {
   revision: number; onAction: (value: GovernanceAction) => void; initialPending?: boolean; initialProductId?: number;
+  onOpenLibrary?: () => void;
 }) {
   const { message } = App.useApp();
   const [tab, setTab] = useState("design");
@@ -176,7 +185,17 @@ export function CompositionPanel({ revision, onAction, initialPending = false, i
     const names = new Set(design.parts.map((item) => item.slot));
     let next = design.parts.length + 1;
     while (names.has(`部件 ${next}`)) next += 1;
-    setDesign({...design, parts: [...design.parts, {slot: `部件 ${next}`, component: "", share: 0, include: true, dims: {}}]});
+    const defaultShare = design.parts.length === 0 ? 100 : 0;
+    setDesign({...design, parts: [...design.parts, {slot: `部件 ${next}`, component: "", share: defaultShare, include: true, dims: {}}]});
+  }
+
+  function defaultDimsForComponent(componentNo: string) {
+    const found = options.components.find((item) => item.component_no === componentNo);
+    const dims = found?.dimensions ?? [];
+    if (!dims.length) return {};
+    const even = Math.floor(100 / dims.length);
+    const remainder = 100 - even * dims.length;
+    return Object.fromEntries(dims.map((dim, idx) => [dim, even + (idx === 0 ? remainder : 0)]));
   }
 
   function removePart(index: number) {
@@ -253,7 +272,11 @@ export function CompositionPanel({ revision, onAction, initialPending = false, i
         {before && <Button onClick={() => setBefore(undefined)}>返回最新</Button>}
         {catalog.length === 100 && <Button onClick={() => setBefore(catalog.at(-1)?.id)}>较早记录</Button>}
       </Space>
-      {!active && <Empty description={catalog.length ? "选择一个作品开始录入。" : "暂无作品。可以使用测试库作品，Shopify 镜像随阶段 C 接入。"} />}
+      {options.components.length === 0 && <Alert type="info" showIcon
+        message="配件库里暂无可选的配件设计"
+        description="请先在「配件库」中建立属性标签（或通过色卡测色建立色号）并新增配件设计，再回到本工作台为作品组合部件与计算五行。"
+        action={onOpenLibrary && <Button size="small" type="primary" onClick={onOpenLibrary}>前往配件库</Button>} />}
+      {!active && <Empty description={catalog.length ? "请先在上方下拉框中选择一件作品，开始配置产品构成。" : "暂无可配置作品。"} />}
       {active && <>
         <Space wrap><Typography.Title level={4}>{active.shopify_title ?? active.product_code}</Typography.Title>
           <Tag>{active.attributeless ? "无属性" : active.composition_id ? "已录构成" : "待录构成"}</Tag>
@@ -288,9 +311,10 @@ export function CompositionPanel({ revision, onAction, initialPending = false, i
                   <Space wrap>
                     <label className="composition-field">部件位<Input disabled={readOnly} value={part.slot} onChange={(event) => updatePart(i, {slot: event.target.value})} /></label>
                     <label className="composition-field">配件<Select showSearch optionFilterProp="label" disabled={readOnly} value={part.component || undefined}
+                      placeholder="请选择天然石配件"
                       options={options.components.filter((item) => !item.disabled || item.component_no === part.component).map((item) => ({
                         value: item.component_no, label: item.name + (item.disabled ? "（已停用）" : ""),
-                      }))} onChange={(value) => updatePart(i, {component: value, dims: {}, material: undefined})} /></label>
+                      }))} onChange={(value) => updatePart(i, {component: value, dims: defaultDimsForComponent(value), material: undefined})} /></label>
                     <label className="composition-field">占比<InputNumber disabled={readOnly} min={0} max={100} value={part.share} onChange={(value) => updatePart(i, {share: value ?? 0})} /></label>
                     <Checkbox disabled={readOnly} checked={part.include} onChange={(event) => updatePart(i, {include: event.target.checked})}>计入</Checkbox>
                     {!readOnly && <Checkbox checked={fixed.includes(i)} onChange={(event) => setFixed(event.target.checked ? [...fixed, i] : fixed.filter((index) => index !== i))}>预填保留</Checkbox>}

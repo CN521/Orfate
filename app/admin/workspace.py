@@ -60,6 +60,11 @@ OPERATIONS = """
 """
 
 
+SUPER_ADMIN_OPERATIONAL_FIELDS = frozenset(
+    {"field.supplier", "field.cost", "field.margin"}
+)
+
+
 def permissions(connection, user):
     rows = connection.execute(
         """
@@ -68,7 +73,10 @@ def permissions(connection, user):
         """,
         (user["id"],),
     )
-    return {row["permission_key"] for row in rows}
+    granted = {row["permission_key"] for row in rows}
+    if user.get("level") == "super_admin":
+        granted |= SUPER_ADMIN_OPERATIONAL_FIELDS
+    return granted
 
 
 def allowed(user, granted, module, *, write=False):

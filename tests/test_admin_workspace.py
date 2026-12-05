@@ -443,6 +443,23 @@ def test_field_groups_are_dropped_without_permissions_and_birth_remains_masked()
     ) == {"id": 2, "birth_date": "****-03-01"}
 
 
+def test_super_admin_receives_operational_field_groups_only():
+    class StubConnection:
+        def execute(self, _sql, _params):
+            return []
+
+    from app.admin import workspace
+
+    super_grants = workspace.permissions(
+        StubConnection(), {"id": 1, "level": "super_admin"}
+    )
+    assert {"field.supplier", "field.cost", "field.margin"} <= super_grants
+    assert "field.birth" not in super_grants
+    assert "field.contact" not in super_grants
+    staff_grants = workspace.permissions(StubConnection(), {"id": 2, "level": "staff"})
+    assert staff_grants == set()
+
+
 def test_governance_two_person_rule_and_freeze_lifecycle(local_admin, monkeypatch):
     port = os.environ.get("ORFATE_TEST_REDIS_PORT")
     if not port:

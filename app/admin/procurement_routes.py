@@ -83,11 +83,10 @@ def verify_operator(unit, user, module, *, extra=()):
         or staff["status"] != "active"
     ):
         raise ApiError("login_required")
-    grants = current_grants(unit, user["id"])
-    if (
-        not workspace.allowed(staff, grants, module, write=True)
-        or set(extra) - grants.keys()
-    ):
+    grants = set(current_grants(unit, user["id"]).keys())
+    if staff["level"] == "super_admin":
+        grants |= workspace.SUPER_ADMIN_OPERATIONAL_FIELDS
+    if not workspace.allowed(staff, grants, module, write=True) or set(extra) - grants:
         raise ApiError("forbidden")
 
 

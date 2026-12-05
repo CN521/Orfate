@@ -79,8 +79,27 @@ type Panel = "alerts" | "operations" | "search" | "backups";
 
 const pendingSources = [
   ["orders", "订单与发货"],
-  ["custom_orders", "定制工单待办"],
   ["aftersales", "售后待审核"],
+];
+
+const moduleDescriptions: Record<string, string> = {
+  library: "管理天然石色号、属性标签、配件设计、规格库存与预设模板。",
+  composition: "组合天然石配件计算作品五行占比，并在上架前完成客群预检。",
+  products: "查看与管理上架商品、价格毛利、渠道发布及 Shopify 同步状态。",
+  procurement: "维护供应商资料、新建采购单并登记原料与成品收货批次。",
+  inventory: "管理原料与成品库位、生产入库、盘点对账与批次成本。",
+  pieces: "查看单件作品编号、绑定随机码卡与实拍图记录。",
+  orders: "处理顾客订单拣货、绑卡、实拍核验与发货履约。",
+  aftersales: "审核顾客提交的售后申请、附件证据与处理决定。",
+  governance: "管理员工账号、模块与字段权限、权限模板及审批规则。",
+  approvals: "处理待我审批、我发起的申请及冷静期预约事项。",
+  system: "核对 Shopify 同步批次、越界漂移以及 AI 解读提示词版本。",
+};
+
+const navGroups: { label: string; keys: string[] }[] = [
+  { label: "商品与五行", keys: ["library", "composition", "products"] },
+  { label: "采购与库存", keys: ["procurement", "inventory", "pieces"] },
+  { label: "订单与售后", keys: ["orders", "aftersales"] },
 ];
 
 function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void }) {
@@ -221,33 +240,61 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
     }
   }
 
+  const availableModules = new Set(data?.modules ?? []);
+  const menuItems = [
+    { key: "home", label: "工作台首页" },
+    ...navGroups
+      .map((group) => ({
+        type: "group" as const,
+        label: group.label,
+        children: group.keys
+          .filter((key) => availableModules.has(key))
+          .map((key) => ({ key, label: modules[key] })),
+      }))
+      .filter((group) => group.children.length > 0),
+    {
+      type: "group" as const,
+      label: "治理与系统",
+      children: [
+        ...(data?.can_manage_accounts ? [{ key: "governance", label: "账号与权限" }] : []),
+        { key: "approvals", label: "审批中心" },
+        ...(availableModules.has("system") ? [{ key: "system", label: "系统与同步" }] : []),
+      ],
+    },
+  ];
+
   const navigation = <Menu mode="inline" selectedKeys={[page]} onClick={({ key }) => {
     if (key === "composition") { setCompositionPending(false); setCompositionProduct(undefined); }
     setPage(key);
     setMenu(false);
-  }} items={[
-    { key: "home", label: "首页" },
-    ...(data?.modules ?? []).map((key) => ({ key, label: modules[key] })),
-    ...(data?.can_manage_accounts ? [{key: "governance", label: "账号与权限"}] : []),
-    {key: "approvals", label: "审批中心"},
-  ]} />;
+  }} items={menuItems} />;
   const panelTitles: Record<Panel, string> = {
     alerts: "通知中心", operations: "最近操作", search: "搜索结果", backups: "镜像与备份状态",
   };
-  const maySeeSystem = data?.modules.includes("system");
+  const maySeeSystem = availableModules.has("system");
+  const workflowShortcuts = [
+    { key: "library", step: "STEP 01", title: "配件库建档", desc: "色卡测色建色号，录入标签与天然石配件" },
+    { key: "procurement", step: "STEP 02", title: "采购与收货", desc: "登记供应商、下单采购并入库原料批次" },
+    { key: "composition", step: "STEP 03", title: "产品构成", desc: "搭配部件与权重，算出五行并做客群预检" },
+    { key: "products", step: "STEP 04", title: "商品与定价", desc: "审核毛利调价、上下架并同步 Shopify" },
+    { key: "orders", step: "STEP 05", title: "订单与履约", desc: "拣货、绑卡、实拍核验并安排发货" },
+  ].filter((item) => availableModules.has(item.key));
 
   return <Layout className="workspace">
     <Layout.Header className="workspace-header">
       <Button className="mobile-menu" onClick={() => setMenu(true)}>菜单</Button>
       <Button className="desktop-menu" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>
-        {collapsed ? "展开导航" : "折叠导航"}
+        {collapsed ? "展开导航" : "收起导航"}
       </Button>
-      <Text className="wordmark">Orfate</Text>
+      <span className="workspace-brand">
+        <Text className="wordmark">Orfate</Text>
+        <span className="workspace-brand-sub">Studio Admin</span>
+      </span>
       <Input.Search
-        className="search" placeholder="输入订单号、作品编号或 SKU" aria-label="全局搜索"
+        className="search" placeholder="搜索订单号、作品编号或 SKU" aria-label="全局搜索"
         value={term} maxLength={120} onChange={(event) => setTerm(event.target.value)} onSearch={(query) => void search(query)}
       />
-      {(maySeeSystem || data?.modules.includes("library")) && <Badge count={(data?.alerts.length ?? 0) + (data?.low_stock.length ?? 0) + (data?.spot_check_due.length ?? 0)} offset={[-6, 0]}>
+      {(maySeeSystem || availableModules.has("library")) && <Badge count={(data?.alerts.length ?? 0) + (data?.low_stock.length ?? 0) + (data?.spot_check_due.length ?? 0)} offset={[-6, 0]}>
         <Button aria-label="通知中心" onClick={() => setPanel("alerts")}><span aria-hidden>♢</span> 通知</Button>
       </Badge>}
       <Button onClick={() => setPanel("operations")}>最近操作</Button>
@@ -256,7 +303,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
       </Badge>
       {data?.can_stop && <Button danger type="primary" disabled={data.stopped}
         onClick={() => openAction({ title: "确认一键紧急停止", path: "/emergency-stop", danger: true })}>
-        一键紧急停止
+        紧急停止
       </Button>}
       <Text ellipsis className="account">{user.account}</Text>
       {data?.can_issue_intake && <Button onClick={() => openAction({title: "验证后领取录入令牌", path: "/auth/intake-token"})}>录入令牌</Button>}
@@ -264,7 +311,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
     </Layout.Header>
     {data?.stopped && <Alert banner showIcon type="error" message="紧急停止中：促销、自动化、向 Shopify 写入均已暂停" />}
     <Layout>
-      {!collapsed && <Layout.Sider width={220} theme="light" className="workspace-sider">{navigation}</Layout.Sider>}
+      {!collapsed && <Layout.Sider width={228} theme="light" className="workspace-sider">{navigation}</Layout.Sider>}
       <Drawer title="管理模块" placement="left" open={menu} onClose={() => setMenu(false)} width={265}>
         {navigation}
       </Drawer>
@@ -273,40 +320,65 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
           action={<Button size="small" onClick={() => void load()}>重新加载</Button>} />}
         {!data && !workspaceError && <Spin />}
         {data && page === "home" && <>
-          <Title level={2}>今天要处理的事</Title>
+          <div className="home-hero">
+            <Title level={2} className="home-hero-title">欢迎回来，{user.account}</Title>
+            <p className="home-hero-desc">按从原料建档到发货履约的顺序快速进入对应模块；所有写操作均受两步验证与操作审计保护。</p>
+            {workflowShortcuts.length > 0 && <div className="workflow-steps">
+              {workflowShortcuts.map((item) => <button type="button" key={item.key} className="workflow-step" onClick={() => setPage(item.key)}>
+                <span className="workflow-step-num">{item.step}</span>
+                <span className="workflow-step-title">{item.title}</span>
+                <span className="workflow-step-desc">{item.desc}</span>
+              </button>)}
+            </div>}
+          </div>
           <div className="cards">
             <Summary title="待我审批" value={data.approvals.length} onClick={() => setPage("approvals")} />
-            {maySeeSystem && <Summary title="告警" value={data.alerts.length} onClick={() => setPanel("alerts")} />}
-            {data.modules.includes("library") && <Summary title="低于预警线的库存" value={data.low_stock.length} onClick={() => setPanel("alerts")} />}
-            {data.modules.includes("composition") && <Summary title="待录构成的作品" value={data.composition_pending_count}
+            {maySeeSystem && <Summary title="系统告警" value={data.alerts.length} onClick={() => setPanel("alerts")} />}
+            {availableModules.has("library") && <Summary title="低于预警线的原料" value={data.low_stock.length} onClick={() => setPanel("alerts")} />}
+            {availableModules.has("composition") && <Summary title="待录构成的作品" value={data.composition_pending_count}
               onClick={() => {setCompositionProduct(undefined); setCompositionPending(true); setPage("composition");}} />}
-            {pendingSources.filter(([key]) => data.modules.includes(key)).map(([key, title]) =>
-              <Summary key={key} title={title} value={key === "orders" ? "查看订单" : key === "aftersales" ? "查看申请" : "待接入"} onClick={() => setPage(key)} />)}
+            {pendingSources.filter(([key]) => availableModules.has(key)).map(([key, title]) =>
+              <Summary key={key} title={title} value={key === "orders" ? "前往处理 →" : "前往审核 →"} onClick={() => setPage(key)} />)}
             {maySeeSystem && <Summary title="镜像与备份状态"
-              value={Object.keys(data.backups).length ? "查看状态" : "暂无备份记录"} onClick={() => setPanel("backups")} />}
+              value={Object.keys(data.backups).length ? "查看状态 →" : "暂无记录"} onClick={() => setPanel("backups")} />}
           </div>
         </>}
-        {data && (page === "approvals" || (page === "governance" && data.can_manage_accounts)) &&
+        {data && (page === "approvals" || (page === "governance" && data.can_manage_accounts)) && <>
+          <div className="page-header">
+            <div>
+              <Title level={2}>{page === "approvals" ? "审批中心" : "账号与权限"}</Title>
+              <p className="page-subtitle">{moduleDescriptions[page]}</p>
+            </div>
+          </div>
           <Suspense fallback={<Spin />}>
             <Governance key={page} user={user} accountAccess={data.can_manage_accounts} accountWrite={data.can_edit_accounts}
               revision={revision} onAction={openAction} initial={page === "approvals" ? "approvals" : "accounts"} />
-          </Suspense>}
-        {data && page !== "home" && data.modules.includes(page) && <>
-          <Title level={2}>{modules[page]}</Title>
+          </Suspense>
+        </>}
+        {data && page !== "home" && availableModules.has(page) && <>
+          <div className="page-header">
+            <div>
+              <Title level={2}>{page === "system" ? "系统与同步" : modules[page]}</Title>
+              {moduleDescriptions[page] && <p className="page-subtitle">{moduleDescriptions[page]}</p>}
+            </div>
+          </div>
           {page === "library" || page === "procurement"
             ? <Suspense fallback={<Spin />}>
                 {page === "library"
-                  ? <LibraryPanel revision={revision} onAction={openAction} />
+                  ? <LibraryPanel revision={revision} onAction={openAction}
+                      canIssueIntake={!!data.can_issue_intake}
+                      onRequestIntakeToken={() => openAction({title: "验证后领取录入令牌", path: "/auth/intake-token"})} />
                   : <ProcurementPanel revision={revision} onAction={openAction} />}
               </Suspense>
             : page === "composition"
             ? <Suspense fallback={<Spin />}>
                 <CompositionPanel key={`${compositionPending}:${compositionProduct}`} revision={revision}
-                  onAction={openAction} initialPending={compositionPending} initialProductId={compositionProduct} />
+                  onAction={openAction} initialPending={compositionPending} initialProductId={compositionProduct}
+                  onOpenLibrary={availableModules.has("library") ? () => setPage("library") : undefined} />
               </Suspense>
             : page === "products"
             ? <Suspense fallback={<Spin />}><CatalogPanel revision={revision} onAction={openAction} onOperation={preview}
-                onComposition={data.modules.includes("composition") ? (id) => {
+                onComposition={availableModules.has("composition") ? (id) => {
                   setCompositionPending(false); setCompositionProduct(id); setPage("composition");
                 } : undefined} /></Suspense>
             : page === "inventory"
@@ -318,14 +390,14 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
             : page === "aftersales"
             ? <Suspense fallback={<Spin />}><AfterSalesPanel /></Suspense>
             : page === "system"
-            ? <><Space>
+            ? <><Space style={{marginBottom: 14}}>
                 <Button onClick={() => setPanel("alerts")}>查看告警</Button>
                 <Button onClick={() => setPanel("backups")}>查看备份</Button>
               </Space><Suspense fallback={<Spin />}><Tabs items={[
                 {key:"shopify", label:"Shopify 对账", children:<ShopifySync onAction={openAction} revision={revision} />},
                 {key:"reading-ai", label:"AI 接口与提示词版本", children:<ReadingAI onAction={openAction} revision={revision} />},
               ]} /></Suspense></>
-            : <Empty description="该模块将在对应实施阶段开放。" />}
+            : <Empty description="该模块将在后续阶段开放。" />}
         </>}
       </Layout.Content>
     </Layout>
@@ -466,10 +538,22 @@ function Admin() {
 
 createRoot(document.getElementById("root")!).render(
   <ConfigProvider locale={zhCN} theme={{ token: {
-    colorPrimary: "#2C2925", colorSuccess: "#4A6741", colorWarning: "#8B7355",
-    colorError: "#8B3A2A", colorInfo: "#1F2B35", borderRadius: 2, fontSize: 14,
-    fontFamily: 'system-ui, "Microsoft YaHei", sans-serif',
-  }, components: { Layout: { headerBg: "#fff", bodyBg: "#faf9f7", siderBg: "#fff" } } }}>
+    colorPrimary: "#2C2925",
+    colorSuccess: "#4A6741",
+    colorWarning: "#8B7355",
+    colorError: "#8B3A2A",
+    colorInfo: "#1F2B35",
+    colorBgBase: "#F5F2EC",
+    colorBgContainer: "#FBF9F5",
+    colorBgElevated: "#FBF9F5",
+    colorBorder: "#E0DBD0",
+    colorBorderSecondary: "#E9E4DA",
+    colorText: "#1A1916",
+    colorTextSecondary: "#5C5750",
+    borderRadius: 6,
+    fontSize: 14,
+    fontFamily: '"DM Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
+  }, components: { Layout: { headerBg: "#FBF9F5", bodyBg: "#F5F2EC", siderBg: "#FBF9F5" } } }}>
     <App><Admin /></App>
   </ConfigProvider>,
 );
