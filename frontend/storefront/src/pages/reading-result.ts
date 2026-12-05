@@ -1,5 +1,6 @@
 import {pageLocale, t} from "../language";
 import {request} from "../api";
+import {showToast} from "../toast";
 import {batch, label, remember} from "./catalog-context";
 import type {Card, Listing} from "./catalog-context";
 
@@ -154,7 +155,16 @@ export function renderReading(host: HTMLElement, result: ReadingResult, catalog:
   } else {
     if (data.natal_demand) bars(lifetime, data.natal_demand);
     const tierList = append(lifetime, "ul");
-    for (const element of elements) append(tierList, "li", `${label(element)} · ${tiers[data.judgement.tiers_display[element]] ?? t("Uncertain")}`);
+    tierList.className = "reading-tiers";
+    for (const element of elements) {
+      const tier = data.judgement.tiers_display[element] ?? "uncertain";
+      const cell = append(tierList, "li");
+      cell.dataset.tier = tier;
+      cell.style.setProperty("--reading-element", colors[element]);
+      const heading = append(cell, "strong", label(element));
+      heading.className = "reading-tier-name";
+      append(cell, "span", tiers[tier] ?? t("Uncertain"));
+    }
     if (data.current_demand) {
       bars(current, data.current_demand.composition);
       const date = new Date(data.current_demand.valid_until);
@@ -220,11 +230,25 @@ export function renderReading(host: HTMLElement, result: ReadingResult, catalog:
   const save = section(t("Save your reading"));
   if (result.guest_code) {
     append(save, "p", t("Keep the link and this guest code to reopen or claim your reading within 60 days."));
-    append(save, "code", result.guest_code).className = "reading-code";
-    const share = append(save, "a", t("Link to this reading"));
+    const codeRow = append(save, "div");
+    codeRow.className = "reading-code-row";
+    append(codeRow, "code", result.guest_code).className = "reading-code";
+    const copy = append(codeRow, "button", /^zh(?:-|$)/i.test(pageLocale()) ? "复制访客码" : "Copy code");
+    copy.type = "button";
+    copy.className = "btn btn-outline";
+    copy.addEventListener("click", () => {
+      void navigator.clipboard?.writeText(result.guest_code!).then(
+        () => showToast(/^zh(?:-|$)/i.test(pageLocale()) ? "访客码已复制" : "Guest code copied"),
+        () => showToast(result.guest_code!),
+      );
+    });
+    const actions = append(save, "div");
+    actions.className = "reading-actions";
+    const share = append(actions, "a", t("Link to this reading"));
+    share.className = "text-link";
     share.href = location.href;
-    const button = append(save, "button", t("Claim reading"));
-    button.className = "btn";
+    const button = append(actions, "button", t("Claim reading"));
+    button.className = "btn btn-primary";
     button.addEventListener("click", () => claim(result.guest_code!));
   } else if (result.profile_id) {
     append(save, "p", t("Saved to your account."));

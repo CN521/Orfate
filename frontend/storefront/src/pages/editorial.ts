@@ -9,8 +9,12 @@ function mountCarousel(carousel: HTMLElement) {
   const pause = controls.querySelector<HTMLButtonElement>("[data-slide-pause]");
   const status = controls.querySelector<HTMLElement>("[data-slide-status]");
   const dots = [...controls.querySelectorAll<HTMLButtonElement>("[data-slide-go]")];
+  const prevBtn = carousel.querySelector<HTMLButtonElement>("[data-slide-prev]");
+  const nextBtn = carousel.querySelector<HTMLButtonElement>("[data-slide-next]");
   let index = 0, timer: number | undefined, stopped = false, hovering = false, swipe: number | undefined;
   controls.hidden = false;
+  if (prevBtn) prevBtn.hidden = false;
+  if (nextBtn) nextBtn.hidden = false;
 
   function show(next: number, announce = false) {
     index = (next + slides.length) % slides.length;
@@ -32,8 +36,8 @@ function mountCarousel(carousel: HTMLElement) {
     }, 6000);
   }
   function step(amount: number) { stopped = true; show(index + amount, true); reconcile(); }
-  controls.querySelector("[data-slide-prev]")?.addEventListener("click", () => step(-1));
-  controls.querySelector("[data-slide-next]")?.addEventListener("click", () => step(1));
+  prevBtn?.addEventListener("click", () => step(-1));
+  nextBtn?.addEventListener("click", () => step(1));
   dots.forEach((dot, position) => dot.addEventListener("click", () => step(position - index)));
   pause?.addEventListener("click", () => { stopped = !stopped; reconcile(); });
   carousel.addEventListener("pointerenter", event => { if (event.pointerType === "mouse") { hovering = true; reconcile(); } });

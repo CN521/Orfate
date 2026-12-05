@@ -53,6 +53,35 @@ function setupNavigation() {
       if (!(event.relatedTarget instanceof Node) || !menu.contains(event.relatedTarget)) menu.open = false;
     });
   });
+  document.querySelectorAll<HTMLElement>(".desktop-search").forEach(wrapper => {
+    if (bound.has(wrapper)) return;
+    bound.add(wrapper);
+    const input = wrapper.querySelector<HTMLInputElement>("input[type=search]");
+    const button = wrapper.querySelector<HTMLButtonElement>("button[type=submit]");
+    if (!input || !button) return;
+    const collapse = () => {
+      if (!input.value.trim() && !wrapper.contains(document.activeElement)) {
+        wrapper.setAttribute("data-search-collapsed", "true");
+      }
+    };
+    const expand = () => wrapper.removeAttribute("data-search-collapsed");
+    if (!input.value.trim()) wrapper.setAttribute("data-search-collapsed", "true");
+    button.addEventListener("click", event => {
+      if (wrapper.hasAttribute("data-search-collapsed")) {
+        event.preventDefault();
+        expand();
+        input.focus();
+      }
+    });
+    input.addEventListener("focus", expand);
+    input.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !input.value.trim()) {
+        input.blur();
+        collapse();
+      }
+    });
+    wrapper.addEventListener("focusout", () => window.setTimeout(collapse, 120));
+  });
 }
 
 initAppearance();

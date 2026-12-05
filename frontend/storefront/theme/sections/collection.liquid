@@ -1,30 +1,55 @@
 {% assign catalog_category = collection.metafields.orfate.category_name.value %}
-<section class="container-page section-space"
+<section class="collection-page"
   {% if collection.handle == 'all' or catalog_category != blank %}
     data-catalog data-store-root="{{ routes.root_url | escape }}" data-overall="{% if collection.handle == 'all' %}true{% else %}false{% endif %}" data-category="{{ catalog_category | escape }}"
   {% endif %}>
-  <h1 class="t-h1">{{ collection.title | escape }}</h1>
-  {% if collection.description != blank %}<div class="prose" data-editorial>{{ collection.description }}</div>{% endif %}
-  {% if collection.handle == 'all' or catalog_category != blank %}
-    <div class="catalog-controls" data-catalog-controls hidden>
-      <div class="catalog-actions" role="group" aria-label="{{ 'storefront.shopping_mode' | t }}">
-        <button type="button" class="btn btn-outline" data-mode="self" aria-pressed="false">{{ 'storefront.for_me' | t }}</button>
-        <button type="button" class="btn btn-outline" data-mode="other" aria-pressed="false" aria-haspopup="dialog">{{ 'storefront.for_someone_else' | t }}</button>
-        <button type="button" class="btn btn-outline" data-mode="all_attributed" aria-pressed="false">{{ 'storefront.all_five_element_pieces' | t }}</button>
-        <button type="button" class="btn btn-outline" data-mode="all_attributeless" aria-pressed="false">{{ 'storefront.all_pieces_without_an_element' | t }}</button>
-        <a href="{{ pages.reading.url | default: '/pages/reading' }}" data-catalog-reading hidden>{{ 'storefront.discover_my_elements' | t }}</a>
+  <nav class="container-page crumb" aria-label="{{ 'storefront.primary_navigation' | t }}">
+    <a href="{{ routes.root_url }}">{{ shop.name | escape }}</a>
+    <span class="sep" aria-hidden="true">—</span>
+    {% if collection.handle != 'all' %}
+      <a href="{{ routes.all_products_collection_url }}">{{ 'storefront.all_pieces' | t }}</a>
+      <span class="sep" aria-hidden="true">—</span>
+    {% endif %}
+    <span>{{ collection.title | escape }}</span>
+  </nav>
+  <header class="collection-head">
+    <div class="container-page collection-head-row">
+      <div>
+        <p class="editorial-eyebrow">{{ shop.name | escape }}{% if catalog_category != blank %} · {{ catalog_category | escape }}{% endif %}</p>
+        <h1 class="t-h1">{{ collection.title | escape }}</h1>
+        {% if collection.description != blank %}<div class="prose collection-intro" data-editorial>{{ collection.description }}</div>{% endif %}
       </div>
-      <div class="catalog-actions" data-period hidden role="group" aria-label="{{ 'storefront.reading_period' | t }}">
-        <button type="button" class="btn btn-outline" data-value="current" aria-pressed="false">{{ 'storefront.current' | t }}</button>
-        <button type="button" class="btn btn-outline" data-value="lifetime" aria-pressed="false">{{ 'storefront.lifetime' | t }}</button>
-        <span data-period-note hidden>{{ 'storefront.current_recommendations_aren_t_available_for_this_reading' | t }}</span>
-      </div>
-      <button type="button" class="btn btn-outline" data-open-dialog="catalog-options" aria-haspopup="dialog">{{ 'storefront.filters_sort_and_view' | t }}</button>
-      <div class="catalog-actions" data-catalog-chips></div>
+      {% if collection.products_count > 0 %}<p class="collection-count">{{ collection.products_count }}</p>{% endif %}
     </div>
-    <p class="catalog-status" data-catalog-status role="status"></p>
-    <div data-catalog-results hidden></div>
-    <nav class="catalog-pagination" data-catalog-pages aria-label="{{ 'storefront.piece_pages' | t }}"></nav>
+  </header>
+  {% if collection.handle == 'all' or catalog_category != blank %}
+    <div class="catalog-controls modebar" data-catalog-controls hidden>
+      <div class="container-page modebar-inner">
+        <div class="modebar-row">
+          <div class="catalog-actions mode-tabs" role="group" aria-label="{{ 'storefront.shopping_mode' | t }}">
+            <button type="button" class="btn btn-outline" data-mode="self" aria-pressed="false">{{ 'storefront.for_me' | t }}</button>
+            <button type="button" class="btn btn-outline" data-mode="other" aria-pressed="false" aria-haspopup="dialog">{{ 'storefront.for_someone_else' | t }}</button>
+            <button type="button" class="btn btn-outline" data-mode="all_attributed" aria-pressed="false">{{ 'storefront.all_five_element_pieces' | t }}</button>
+            <button type="button" class="btn btn-outline" data-mode="all_attributeless" aria-pressed="false">{{ 'storefront.all_pieces_without_an_element' | t }}</button>
+            <a class="text-link modebar-reading-link" href="{{ pages.reading.url | default: '/pages/reading' }}" data-catalog-reading hidden>{{ 'storefront.discover_my_elements' | t }}</a>
+          </div>
+          <div class="modebar-right">
+            <div class="catalog-actions period-seg" data-period hidden role="group" aria-label="{{ 'storefront.reading_period' | t }}">
+              <button type="button" class="btn btn-outline" data-value="current" aria-pressed="false">{{ 'storefront.current' | t }}</button>
+              <button type="button" class="btn btn-outline" data-value="lifetime" aria-pressed="false">{{ 'storefront.lifetime' | t }}</button>
+              <span class="period-note" data-period-note hidden>{{ 'storefront.current_recommendations_aren_t_available_for_this_reading' | t }}</span>
+            </div>
+            <button type="button" class="btn btn-outline" data-open-dialog="catalog-options" aria-haspopup="dialog">{{ 'storefront.filters_sort_and_view' | t }}</button>
+          </div>
+        </div>
+        <div class="catalog-actions" data-catalog-chips></div>
+        <p class="catalog-status" data-catalog-status role="status"></p>
+      </div>
+    </div>
+    <div class="container-page section-space">
+      <div data-catalog-results hidden></div>
+      <nav class="catalog-pagination" data-catalog-pages aria-label="{{ 'storefront.piece_pages' | t }}"></nav>
+    </div>
     <dialog id="catalog-options" class="drawer search-drawer" data-catalog-options aria-labelledby="catalog-options-title">
       <div class="drawer-bar"><h2 id="catalog-options-title" class="t-h2">{{ 'storefront.filters_sort_and_view' | t }}</h2>
         <button type="button" class="icon-button" data-close aria-label="{{ 'storefront.close_filters' | t }}">{% render 'icon', name: 'close' %}</button>
@@ -62,7 +87,7 @@
     </dialog>
     {% render 'shopping-people' %}
   {% endif %}
-  <div data-catalog-native>
+  <div class="container-page section-space" data-catalog-native>
     {% paginate collection.products by 24 %}
       {% if collection.products.size > 0 %}<div class="product-grid">
         {% for item in collection.products %}{% render 'product-card', card_product: item %}{% endfor %}

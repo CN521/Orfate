@@ -1,6 +1,7 @@
 import {pageLocale, t} from "../language";
 import {request, StorefrontError} from "../api";
 import {setThemeElement} from "../appearance";
+import {showToast} from "../toast";
 import {mutateBag, openBag, orfateBagEnabled} from "./bag-client";
 import {context, elementLabel, label, markerLabel, matched, people, personQuery, preparePeople, remember} from "./catalog-context";
 import type {Context, Person, ProductContext} from "./catalog-context";
@@ -203,6 +204,7 @@ export async function initProduct() {
       if (target === detail) {
         target.saved = answer.saved;
         showDetail(target);
+        showToast(answer.saved ? t("Saved to favorites") : t("Removed from favorites"));
       }
     } catch (error) {feedback.textContent = error instanceof StorefrontError ? error.message : t("Unable to update favorites.");}
     finally {save.disabled = false;}
@@ -216,6 +218,7 @@ export async function initProduct() {
       await request(`/products/${encodeURIComponent(code)}/waitlist`, {method:"PUT", body:{variant:choice.value}});
       target.waitlisted_variants.push(choice.value);
       feedback.textContent = t("You’re on the restock list.");
+      showToast(t("You’re on the restock list."));
     } catch (error) {feedback.textContent = error instanceof StorefrontError ? error.message : t("Unable to join the restock list.");}
     finally {showVariant();}
   };
@@ -235,6 +238,7 @@ export async function initProduct() {
     try {
       await mutateBag("POST", {product_code:code,variant_id:choice.value,quantity:1,profile_id:selected?.id ?? null});
       feedback.textContent = t("Added to your bag.");
+      showToast(t("Added to your bag."));
       openBag(add ?? undefined);
     } catch (error) {
       feedback.textContent = error instanceof StorefrontError ? error.message : t("Unable to add this piece to your bag.");

@@ -29,16 +29,15 @@
           <input id="CheckoutLine1" name="line1" autocomplete="shipping address-line1" maxlength="120" required>
           <label for="CheckoutLine2">{{ 'storefront.apartment_suite_or_unit' | t }}</label>
           <input id="CheckoutLine2" name="line2" autocomplete="shipping address-line2" maxlength="120">
-          <label for="CheckoutCity">{{ 'storefront.city' | t }}</label>
-          <input id="CheckoutCity" name="city" autocomplete="shipping address-level2" maxlength="100" required>
-          <label for="CheckoutState">{{ 'storefront.state_or_province' | t }}</label>
-          <input id="CheckoutState" name="state" autocomplete="shipping address-level1" maxlength="100">
-          <label for="CheckoutZip">{{ 'storefront.zip_or_postal_code' | t }}</label>
-          <input id="CheckoutZip" name="postal_code" autocomplete="shipping postal-code" maxlength="20" required>
-          <label for="CheckoutCountry">{{ 'storefront.country_code' | t }}</label>
-          <input id="CheckoutCountry" name="country" autocomplete="shipping country" value="US" maxlength="2" pattern="[A-Za-z]{2}" autocapitalize="characters" required>
-          <label for="CheckoutPhone">{{ 'storefront.phone' | t }}</label>
-          <input id="CheckoutPhone" name="phone" type="tel" autocomplete="shipping tel" maxlength="30">
+          <div class="checkout-row-3">
+            <div><label for="CheckoutCity">{{ 'storefront.city' | t }}</label><input id="CheckoutCity" name="city" autocomplete="shipping address-level2" maxlength="100" required></div>
+            <div><label for="CheckoutState">{{ 'storefront.state_or_province' | t }}</label><input id="CheckoutState" name="state" autocomplete="shipping address-level1" maxlength="100"></div>
+            <div><label for="CheckoutZip">{{ 'storefront.zip_or_postal_code' | t }}</label><input id="CheckoutZip" name="postal_code" autocomplete="shipping postal-code" maxlength="20" required></div>
+          </div>
+          <div class="checkout-row-2">
+            <div><label for="CheckoutCountry">{{ 'storefront.country_code' | t }}</label><input id="CheckoutCountry" name="country" autocomplete="shipping country" value="US" maxlength="2" pattern="[A-Za-z]{2}" autocapitalize="characters" required></div>
+            <div><label for="CheckoutPhone">{{ 'storefront.phone' | t }}</label><input id="CheckoutPhone" name="phone" type="tel" autocomplete="shipping tel" maxlength="30"></div>
+          </div>
         </fieldset>
         <div class="checkout-actions">
           <button type="button" class="btn btn-outline" data-checkout-back="contact">{{ 'storefront.back' | t }}</button>

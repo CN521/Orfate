@@ -45,6 +45,7 @@ export function initReading() {
   const select = (name: string) => form.elements.namedItem(name) as HTMLSelectElement;
   const intro = node("intro"), subjectStep = node("subject-step"), birthStep = node("birth-step");
   const feedback = node("feedback"), lookupFeedback = node("lookup-feedback");
+  const overlay = root.querySelector<HTMLElement>("[data-reading-overlay]");
   const resultHost = node("result");
   const modal = node<HTMLDialogElement>("dialog");
   const submit = node<HTMLButtonElement>("submit");
@@ -302,6 +303,7 @@ export function initReading() {
     const fingerprint = JSON.stringify([path, body]);
     if (lastSubmission?.fingerprint !== fingerprint) lastSubmission = {fingerprint,key:newRequestKey()};
     busy = true;
+    overlay?.classList.add("show");
     syncTime();
     form.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select").forEach(field => { field.disabled = true; });
     feedback.textContent = t("Calculating your reading…");
@@ -327,6 +329,7 @@ export function initReading() {
         errorText(error, feedback);
       }
     } finally {
+      overlay?.classList.remove("show");
       busy = false;
       form.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select").forEach(field => { field.disabled = false; });
       syncTime();

@@ -42,15 +42,15 @@
     </div></div>
   {% endif %}
   {% if section.blocks.size > 1 %}
+    <button class="hero-arrow hero-arrow-prev" type="button" data-slide-prev aria-label="{{ 'storefront.previous_slide' | t }}" hidden><span aria-hidden="true">‹</span></button>
+    <button class="hero-arrow hero-arrow-next" type="button" data-slide-next aria-label="{{ 'storefront.next_slide' | t }}" hidden><span aria-hidden="true">›</span></button>
     <div class="hero-controls" data-carousel-controls hidden>
-      <button class="icon-button" type="button" data-slide-prev aria-label="{{ 'storefront.previous_slide' | t }}">{% render 'icon', name: 'previous' %}</button>
       <div class="hero-dots" role="group" aria-label="{{ 'storefront.choose_a_slide' | t }}">
         {% for block in section.blocks %}
           <button type="button" data-slide-go="{{ forloop.index0 }}" aria-label="{{ 'storefront.slide_number' | t: number: forloop.index }}" aria-pressed="{{ forloop.first }}"></button>
         {% endfor %}
       </div>
       <button class="carousel-pause" type="button" data-slide-pause>{{ 'storefront.pause' | t }}</button>
-      <button class="icon-button" type="button" data-slide-next aria-label="{{ 'storefront.next_slide' | t }}">{% render 'icon', name: 'next' %}</button>
       <span class="sr" data-slide-status aria-live="polite"></span>
     </div>
   {% endif %}

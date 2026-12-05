@@ -1,4 +1,10 @@
 <section class="container-page section-space reading-workflow" data-reading-workflow data-reading-state="intro" data-catalog="{{ routes.all_products_collection_url }}" data-home="{{ routes.root_url }}">
+  <span class="reading-bgchar" aria-hidden="true">元</span>
+  <div class="reading-overlay" data-reading-overlay aria-hidden="true">
+    <div class="reading-overlay-big">元</div>
+    <div class="reading-overlay-five"><span>木</span><span>火</span><span>土</span><span>金</span><span>水</span></div>
+    <p class="reading-overlay-cap">{{ 'storefront.your_birth_information_helps_orfate_calculate_your_five_element_reading' | t }}</p>
+  </div>
   <div class="container-text">
     <a class="reading-exit" data-reading-exit href="{{ routes.root_url }}">{{ 'storefront.leave_reading' | t }}</a>
     <div data-reading-intro>
@@ -32,27 +38,39 @@
         <p class="reading-step" data-reading-progress>{{ 'storefront.step_2_of_2' | t }}</p>
         <h2 class="t-h2">{{ 'storefront.birth_details' | t }}</h2>
         <div class="reading-fields">
-          <label for="ReadingDate">{{ 'storefront.birth_date' | t }}</label><input id="ReadingDate" name="birth_date" type="date">
-          <label for="ReadingPrecision">{{ 'storefront.birth_time' | t }}</label>
-          <select id="ReadingPrecision" name="precision">
-            <option value="">{{ 'storefront.choose_time_accuracy' | t }}</option><option value="exact">{{ 'storefront.i_know_the_exact_time' | t }}</option><option value="approx">{{ 'storefront.i_know_about_what_time' | t }}</option><option value="hour">{{ 'storefront.i_only_know_the_hour' | t }}</option><option value="unknown">{{ 'storefront.i_don_t_know_the_time' | t }}</option>
-          </select>
-          <div class="reading-fields" data-reading-time hidden>
-            <label for="ReadingHour">{{ 'storefront.hour_0_23' | t }}</label><input id="ReadingHour" name="hour" type="number" min="0" max="23">
-            <div class="reading-fields" data-reading-minute hidden><label for="ReadingMinute">{{ 'storefront.minute_0_59' | t }}</label><input id="ReadingMinute" name="minute" type="number" min="0" max="59"></div>
+          <div class="reading-grid-2">
+            <div class="reading-field"><label for="ReadingDate">{{ 'storefront.birth_date' | t }}</label><input id="ReadingDate" name="birth_date" type="date"></div>
+            <div class="reading-field">
+              <label for="ReadingPrecision">{{ 'storefront.birth_time' | t }}</label>
+              <select id="ReadingPrecision" name="precision">
+                <option value="">{{ 'storefront.choose_time_accuracy' | t }}</option><option value="exact">{{ 'storefront.i_know_the_exact_time' | t }}</option><option value="approx">{{ 'storefront.i_know_about_what_time' | t }}</option><option value="hour">{{ 'storefront.i_only_know_the_hour' | t }}</option><option value="unknown">{{ 'storefront.i_don_t_know_the_time' | t }}</option>
+              </select>
+            </div>
+          </div>
+          <div class="reading-grid-2" data-reading-time hidden>
+            <div class="reading-field"><label for="ReadingHour">{{ 'storefront.hour_0_23' | t }}</label><input id="ReadingHour" name="hour" type="number" min="0" max="23"></div>
+            <div class="reading-field" data-reading-minute hidden><label for="ReadingMinute">{{ 'storefront.minute_0_59' | t }}</label><input id="ReadingMinute" name="minute" type="number" min="0" max="59"></div>
           </div>
           <p data-reading-unknown hidden>{{ 'storefront.choose_an_hour_to_calculate_your_reading_or' | t }} <a href="{{ routes.all_products_collection_url }}">{{ 'storefront.browse_all_pieces' | t }}</a>.</p>
-          <label for="ReadingCountry">{{ 'storefront.birth_country_or_region' | t }}</label>
-          <select id="ReadingCountry" name="country"><option value="">{{ 'storefront.choose_a_country_or_region' | t }}</option><option value="US">{{ 'storefront.united_states' | t }}</option><option value="GB">{{ 'storefront.united_kingdom' | t }}</option><option value="HK">{{ 'storefront.hong_kong' | t }}</option><option value="CN">{{ 'storefront.china' | t }}</option></select>
-          <label for="ReadingQuery">{{ 'storefront.find_a_city' | t }}</label><input id="ReadingQuery" type="search" maxlength="80" autocomplete="off">
-          <p>{{ 'storefront.choose_the_city_where_your_birthplace_is_located_on_today_s_map' | t }}</p>
-          <label for="ReadingCity">{{ 'storefront.birth_city' | t }}</label><select id="ReadingCity" name="city"><option value="">{{ 'storefront.choose_a_city' | t }}</option></select>
-          <div class="reading-fields" data-reading-district-row hidden>
-            <label for="ReadingDistrict">{{ 'storefront.district_optional' | t }}</label><select id="ReadingDistrict" name="district"><option value="">{{ 'storefront.use_the_city' | t }}</option></select>
+          <div class="reading-grid-2">
+            <div class="reading-field">
+              <label for="ReadingCountry">{{ 'storefront.birth_country_or_region' | t }}</label>
+              <select id="ReadingCountry" name="country"><option value="">{{ 'storefront.choose_a_country_or_region' | t }}</option><option value="US">{{ 'storefront.united_states' | t }}</option><option value="GB">{{ 'storefront.united_kingdom' | t }}</option><option value="HK">{{ 'storefront.hong_kong' | t }}</option><option value="CN">{{ 'storefront.china' | t }}</option></select>
+            </div>
+            <div class="reading-field"><label for="ReadingQuery">{{ 'storefront.find_a_city' | t }}</label><input id="ReadingQuery" type="search" maxlength="80" autocomplete="off"></div>
           </div>
-          <label for="ReadingGender">{{ 'storefront.sex_recorded_at_birth' | t }}</label>
-          <select id="ReadingGender" name="gender"><option value="">{{ 'storefront.prefer_not_to_say' | t }}</option><option value="female">{{ 'storefront.female' | t }}</option><option value="male">{{ 'storefront.male' | t }}</option></select>
-          <p>{{ 'storefront.this_affects_the_reading_for_your_current_period_you_can_still_see_your_lifetime_reading' | t }}</p>
+          <p class="reading-hint">{{ 'storefront.choose_the_city_where_your_birthplace_is_located_on_today_s_map' | t }}</p>
+          <div class="reading-grid-2">
+            <div class="reading-field"><label for="ReadingCity">{{ 'storefront.birth_city' | t }}</label><select id="ReadingCity" name="city"><option value="">{{ 'storefront.choose_a_city' | t }}</option></select></div>
+            <div class="reading-field" data-reading-district-row hidden>
+              <label for="ReadingDistrict">{{ 'storefront.district_optional' | t }}</label><select id="ReadingDistrict" name="district"><option value="">{{ 'storefront.use_the_city' | t }}</option></select>
+            </div>
+          </div>
+          <div class="reading-field">
+            <label for="ReadingGender">{{ 'storefront.sex_recorded_at_birth' | t }}</label>
+            <select id="ReadingGender" name="gender"><option value="">{{ 'storefront.prefer_not_to_say' | t }}</option><option value="female">{{ 'storefront.female' | t }}</option><option value="male">{{ 'storefront.male' | t }}</option></select>
+          </div>
+          <p class="reading-hint">{{ 'storefront.this_affects_the_reading_for_your_current_period_you_can_still_see_your_lifetime_reading' | t }}</p>
         </div>
         <div class="reading-actions">
           <button class="btn btn-primary" type="submit" data-reading-submit>{{ 'storefront.calculate_my_reading' | t }}</button>
