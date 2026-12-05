@@ -54,6 +54,15 @@ WRITE_FIELDS = {
     "product_code": {"target", "value"},
     "customer_id": {"target", "value"},
     "discount_disable": {"target", "value"},
+    "product_upsert": {
+        "target",
+        "product_id",
+        "title",
+        "description",
+        "tags",
+        "media_ids",
+        "variants",
+    },
 }
 
 
@@ -126,6 +135,25 @@ def mutation(action, payload, key):
         fields = fields - {"undo_expected", "undo_local"}
     if action not in WRITE_FIELDS or fields != WRITE_FIELDS[action]:
         raise ValueError("Invalid Shopify write fields")
+    if action == "product_upsert":
+        target = payload["target"]
+        if not isinstance(target, str) or not target.startswith("local:product:"):
+            raise ValueError("Invalid product_upsert target")
+        if type(payload["product_id"]) is not int or payload["product_id"] <= 0:
+            raise ValueError("Invalid product_upsert product_id")
+        if not isinstance(payload["title"], str) or not payload["title"].strip():
+            raise ValueError("Invalid product_upsert title")
+        if not isinstance(payload["description"], str):
+            raise ValueError("Invalid product_upsert description")
+        if not isinstance(payload["tags"], list) or not isinstance(
+            payload["media_ids"], list
+        ):
+            raise ValueError("Invalid product_upsert lists")
+        if any(type(mid) is not int or mid <= 0 for mid in payload["media_ids"]):
+            raise ValueError("Invalid product_upsert media_ids")
+        if not isinstance(payload["variants"], list):
+            raise ValueError("Invalid product_upsert variants")
+        return ("", {}, "productUpsert")
     if action == "discount_disable":
         target = gid(payload["target"], "DiscountNode")
         kind = DISCOUNT_TYPES.get(payload["value"])

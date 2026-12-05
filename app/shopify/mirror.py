@@ -186,6 +186,23 @@ def normalize_id(resource):
 def product_record(connection, product):
     remote = product["id"]
     number = normalize_id(remote)
+    meta_code = ((product.get("metafield") or {}).get("value") or "").strip()
+    if meta_code:
+        linked = (
+            connection.execute(
+                text("""
+            UPDATE products
+            SET shopify_product_id=:id, updated_at=now()
+            WHERE product_code=:code AND shopify_product_id IS NULL AND deleted_at IS NULL
+            RETURNING id,product_code,deleted_at,attributeless,composition_id
+        """),
+                {"id": remote, "code": meta_code},
+            )
+            .mappings()
+            .first()
+        )
+        if linked:
+            return linked, False
     created = (
         connection.execute(
             text("""
@@ -193,7 +210,7 @@ def product_record(connection, product):
         VALUES (:code,:id,false,false) ON CONFLICT(shopify_product_id) DO NOTHING
         RETURNING id,product_code,attributeless,composition_id
     """),
-            {"code": f"OF-P{number}", "id": remote},
+            {"code": meta_code or f"OF-P{number}", "id": remote},
         )
         .mappings()
         .first()

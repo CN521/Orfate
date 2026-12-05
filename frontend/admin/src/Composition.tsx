@@ -311,9 +311,10 @@ export function CompositionPanel({ revision, onAction, initialPending = false, i
                   <Space wrap>
                     <label className="composition-field">部件位<Input disabled={readOnly} value={part.slot} onChange={(event) => updatePart(i, {slot: event.target.value})} /></label>
                     <label className="composition-field">配件<Select showSearch optionFilterProp="label" disabled={readOnly} value={part.component || undefined}
-                      placeholder="请选择天然石配件"
+                      placeholder="请选择天然石配件" style={{minWidth: 230}}
                       options={options.components.filter((item) => !item.disabled || item.component_no === part.component).map((item) => ({
-                        value: item.component_no, label: item.name + (item.disabled ? "（已停用）" : ""),
+                        value: item.component_no,
+                        label: `${item.name} · ${item.component_no.slice(-6)}（${item.dimensions.join("/")}）` + (item.disabled ? "（已停用）" : ""),
                       }))} onChange={(value) => updatePart(i, {component: value, dims: defaultDimsForComponent(value), material: undefined})} /></label>
                     <label className="composition-field">占比<InputNumber disabled={readOnly} min={0} max={100} value={part.share} onChange={(value) => updatePart(i, {share: value ?? 0})} /></label>
                     <Checkbox disabled={readOnly} checked={part.include} onChange={(event) => updatePart(i, {include: event.target.checked})}>计入</Checkbox>
@@ -332,6 +333,8 @@ export function CompositionPanel({ revision, onAction, initialPending = false, i
                   </Space>
                   <Space wrap style={{marginTop: 8}}>
                     <label className="composition-field">物料<Select<number> allowClear disabled={readOnly} value={part.material}
+                      placeholder="选择库存规格（选填）"
+                      notFoundContent="该配件暂无库存规格，请先去「配件库 → 配件库存」新建"
                       options={options.materials.filter((item) => item.component_no === part.component).map((item) => ({
                         value: item.id, label: `#${item.id} · ${Object.values(item.specification).join(" / ")}`,
                       }))} onChange={(value) => updatePart(i, {material: value})} /></label>
@@ -367,7 +370,14 @@ export function CompositionPanel({ revision, onAction, initialPending = false, i
               {calculated?.info.direction_validation && <p>{calculated.info.direction_validation}</p>}
               {calculated?.info.notice && <Alert type="warning" message={calculated.info.notice} />}
               {calculated && design.keep && <><p>截断前</p><Bars value={calculated.record.untruncated_composition} /></>}
-              {!readOnly && <Button style={{marginTop: 12}} type="primary" disabled={!calculated || loading} onClick={saveDesign}>预览保存改动</Button>}
+              {!readOnly && <>
+                <Button style={{marginTop: 12}} type="primary" disabled={!calculated || loading} onClick={saveDesign}>预览保存改动</Button>
+                {!loading && !calculated && <Typography.Text type="secondary" style={{display: "block", marginTop: 6, fontSize: 12}}>
+                  {!design.parts.length ? "请先点击左侧「添加部件」至少添加一个天然石部件。" :
+                    design.parts.some((p) => !p.component) ? "请为所有部件选择对应的「配件」后即可自动重算并保存。" :
+                    "请检查左侧各部件维度比例是否有效。"}
+                </Typography.Text>}
+              </>}
             </Card>
             {calculated && <>
               {calculated.precheck && <Precheck result={calculated.precheck} />}

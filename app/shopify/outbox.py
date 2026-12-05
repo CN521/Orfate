@@ -69,7 +69,12 @@ def enqueue(connection, batch_key, steps):
                     "Inventory item is not associated with a local product"
                 )
             targets.add(owner)
-        elif action in {"product_code", "product_status", "publication"}:
+        elif action in {
+            "product_code",
+            "product_status",
+            "publication",
+            "product_upsert",
+        }:
             targets.add(payload["target"])
     advisory(connection, f"shopify-batch:{batch_key}")
     fingerprint = hashlib.sha256(
@@ -298,6 +303,10 @@ def flush_one(engine, client, *, shop, count_service=None, on_count_stale=None):
                 with connection.begin_nested():
                     finish_count(connection, row, count, count_service)
                     value = execute_mutation(client, action, payload, stable_key)
+            elif action == "product_upsert":
+                from app.shopify.product_sync import execute_product_upsert
+
+                value = execute_product_upsert(connection, client, payload)
             else:
                 value = execute_mutation(client, action, payload, stable_key)
         except ShopifyError as error:

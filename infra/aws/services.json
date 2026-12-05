@@ -573,7 +573,11 @@
                   "arn:${AWS::Partition}:s3:::${Bucket}/intake/piece-photos/*",
                   {"Bucket": {"Fn::ImportValue": {"Fn::Sub": "${FoundationStack}-MediaBucket"}}}
                 ]}},
-                {"Effect": "Allow", "Action": "kms:Decrypt", "Resource": {"Ref": "IntakeMediaKeyArn"},
+                {"Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject"], "Resource": {"Fn::Sub": [
+                  "arn:${AWS::Partition}:s3:::${Bucket}/catalog-uploads/*",
+                  {"Bucket": {"Fn::ImportValue": {"Fn::Sub": "${FoundationStack}-MediaBucket"}}}
+                ]}},
+                {"Effect": "Allow", "Action": ["kms:Decrypt", "kms:GenerateDataKey"], "Resource": {"Ref": "IntakeMediaKeyArn"},
                  "Condition": {
                    "StringEquals": {"kms:ViaService": {"Fn::Sub": "s3.${AWS::Region}.amazonaws.com"}},
                    "StringLike": {"kms:EncryptionContext:aws:s3:arn": {"Fn::Sub": [
@@ -1170,7 +1174,12 @@
                 {"Bucket": {"Fn::ImportValue": {"Fn::Sub": "${FoundationStack}-MediaBucket"}}}
               ]}
             },{
-              "Effect": "Allow", "Action": "kms:GenerateDataKey", "Resource": {"Ref": "IntakeMediaKeyArn"}, "Condition": {
+              "Effect": "Allow", "Action": "s3:GetObject", "Resource": {"Fn::Sub": [
+                "arn:${AWS::Partition}:s3:::${Bucket}/catalog-uploads/*",
+                {"Bucket": {"Fn::ImportValue": {"Fn::Sub": "${FoundationStack}-MediaBucket"}}}
+              ]}
+            },{
+              "Effect": "Allow", "Action": ["kms:GenerateDataKey", "kms:Decrypt"], "Resource": {"Ref": "IntakeMediaKeyArn"}, "Condition": {
                 "StringEquals": {"kms:ViaService": {"Fn::Sub": "s3.${AWS::Region}.amazonaws.com"}},
                 "StringLike": {"kms:EncryptionContext:aws:s3:arn": {"Fn::Sub": [
                   "arn:${AWS::Partition}:s3:::${Bucket}*",
