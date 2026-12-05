@@ -5,7 +5,7 @@
 ## 当前环境
 
 - AWS `us-east-1` 的 7 套测试栈已全部就绪：`orfate-test-network`、`orfate-test-tailscale`、`orfate-test-foundation-prerequisites`、`orfate-test-foundation-v3`、`orfate-test-application-key`、`orfate-test-services` 和 `orfate-test-operations`（`CREATE_COMPLETE`，11 个资源，`BackupScheduleState=DISABLED`、`StorefrontProbeUrl=""`，3 条 CloudWatch 告警就绪，占位密钥 `orfate/test/ecs/backup` 由存储 KMS 密钥加密）。RDS 已迁移至 `0029`，测试自动备份保留 1 天。Redis、内外 ALB、ACM 和 Tailscale 私网通路已验证。
-- `orfate-test-services`（32 个资源）于 2026-12-04 晚经 `Orfate AWS release`（Run `47365726702`）滚动更新至 `1311f7f` 镜像并验证 5 服务 / 3 ALB 健康后，按用户确认经变更集 `scale-down-staging-0-tasks` 达到 `UPDATE_COMPLETE` 缩容省费：`ActivateServices=false`（五个 ECS 服务均为 `desired=0 / running=0 / pending=0`，原模板、镜像摘要、其余业务参数及栈级标签 `Project=Orfate` / `Environment=test` 全部保留）。下次联调前将 `ActivateServices` 切回 `true` 或直接触发 `Orfate AWS release` 即可一键恢复（在线计算费约 USD 0.123/小时）。`StorefrontAccountsEnabled=true`、`StorefrontCommerceEnabled=true`、`ShopifyIdentityProbe=false`、`ShopifyLocationId=gid://shopify/Location/90572259518`、`ShopifyPublicationId=gid://shopify/Publication/219110736062`。
+- `orfate-test-services` 沿用 GitHub `Orfate AWS release`（Run `47365726702`）发布的 `1311f7f` 镜像。2026-12-04 夜间缩容后，于 2026-12-05 通过专用变更集恢复 `ActivateServices=true`，五个 ECS 服务各 1 期望、1 运行、0 等待，三组 ALB 目标均健康。已验证保留原模板、镜像、其他参数和栈级标签。`StorefrontAccountsEnabled=true`、`StorefrontCommerceEnabled=true`、`ShopifyIdentityProbe=false`、`ShopifyLocationId=gid://shopify/Location/90572259518`、`ShopifyPublicationId=gid://shopify/Publication/219110736062`。[恢复记录](#2026-12-05-测试服务恢复)
 - 六份 ECS 运行配置保存于 AWS Secrets Manager `orfate/test/ecs/`。Storefront 和 Worker 的 Shopify 凭据已写入和回读核验，配对的是 `Orfate Dev` 应用和开发店 `orfate-dev-bpug5ck1.myshopify.com`。后台的 `ORFATE_ADMIN_DATABASE_URL` 已改为 `postgresql://` 并经实测生效；`storefront`、`worker`、`admin` 三份测试密钥均已写入同源测试专用 32 字节 `ORFATE_LOCAL_READING_KEY`。测试域名解析已就绪（私网走 Route 53 私有托管区 + Tailscale Split DNS，公网 `api-test` 走 Cloudflare DNS only）；开发店 `orfate-dev-10`（13 项权限已授权）的 App Proxy 指向 `https://api-test.zhonghaohao.win/proxy` 并通过 V10a/V10b 实测与访客测算落库回读，旧 ngrok Webhook 已删除，开发店现仅保留 6 条指向 `https://api-test.zhonghaohao.win/webhooks/shopify` 的 Webhook 订阅；生产环境配置尚未切换。
 - 服务栈当前运行 `1311f7f` 经 GitHub Actions CI/CD 自动发布的测试应用镜像，摘要为 `sha256:fcb866e8de5dd6410882bf87b58952e9641a99fd8b75ff107a67eba0bd428273`。备份镜像摘要为 `sha256:c1db328a72d32a1fc31bcc5a465099fb93e0213c2ed47a55b659f2579b5e57c3`。镜像在 `orfate-test-foundation-v3` 输出的 ECR。
 - **交接注意事项**：`infra/aws/release.py` 已内置 `compact_template()`（自动压缩 `services.json` 至 28,969 字节 < 51,200 上限）与 `stack_tags()`（自动透传现有栈级 `--tags`，防止清空标签）。GitHub Actions OIDC 测试发布角色为 `arn:aws:iam::045878926067:role/orfate-test-release`（信任策略严格限定不可变 ID `repo:CN521@50309542/Orfate@1478791413:environment:test`）；GitHub `test` 环境已锁定仅允许 `main` 分支部署（策略 ID `69513975`）。私有免费仓库的 `main` 分支保护返回 HTTP 403，正式上线前需升级 GitHub 计划启用分支保护与 `production` 审批人。
@@ -77,8 +77,12 @@
 - **Shopify 开发店状态**：
   - `Orfate Dev` 当前版本 `orfate-dev-10`（ID `1279259213825`，13 项权限已授权），App Proxy 指向 `https://api-test.zhonghaohao.win/proxy`，6 条 Webhook 指向 `https://api-test.zhonghaohao.win/webhooks/shopify`；草稿主题 `Orfate v2.7.5`（`160807059646`）保留售后开关与中英文切换，已发布主题仍为 Horizon。
 
+## 2026-12-05 测试服务恢复
+
+已按用户确认经变更集 `resume-staging-5-tasks-20261205052706` 将 `ActivateServices` 切回 `true`。五个 ECS 服务和三个 ALB 目标组均健康，镜像、其余参数及标签与缩容时一致。后台、录入和 Shopify App Proxy 冒烟通过。产品经理独立账号、Tailscale 接入和真实素材录入仍待确认范围。[F3 恢复验收](F3-acceptance.md#aws-测试环境启动核验)
+
 ## 下一班建议推进顺序（均需按范围先与用户确认）
 
-1. **产品经理自助体验 & 真实素材录入端到端**：先将 `orfate-test-services` 拉起（`ActivateServices=true`），确认产品经理 Tailscale 设备接入与独立后台账号，在 `https://admin-test.zhonghaohao.win/` 与本机录入工具 `intake/` 完成真实后台/录入闭环验收。
+1. **产品经理自助体验与真实素材录入**。确认产品经理 Tailscale 设备接入、独立后台账号和体验时间，再在测试后台与本机录入工具 `intake/` 完成端到端验收。
 2. **SNS 告警邮箱订阅与异地备份演练**：`StorageKey` 已对 CloudWatch 告警开放加密 SNS 权限；待用户确认接收邮箱后订阅 `Urgent` / `Important` 两个 SNS 主题并实测投递；待确认异地对象锁存储服务商与凭据后填入 `orfate/test/ecs/backup`，开启 `BackupScheduleState=ENABLED` 完成备份与恢复演练。
 3. **发布回退实测（F4）与生产上线门槛收口（F5）**：按 [F4 回退](F4-rollback.md) 补全测试环境受控回退演练证据；正式生产前升级 GitHub 计划启用 `main` 分支保护与 `production` 审批人，并逐项关闭 [F5 上线门槛](F5-launch.md#上线关口)（法务/隐私、正式域名/照片/文案、真实承运商与生产独立 AWS 账号）。

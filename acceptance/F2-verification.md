@@ -176,6 +176,8 @@ GitHub `test` 环境已核实六项发布变量，但 `deployment_branch_policy=
 | V9a · 托管组网锁、套餐及价格（D20） | **部分核实**。Tailscale 公开文档说明 Tailnet Lock 依赖可信节点签名，并列于 Personal 与 Enterprise。商用适用套餐、报价及对本账户的权限待采购核对。 | 网络安全与采购负责人核对实际套餐、ACL、设备批准、撤销和应急访问，以演练和书面报价为证。 | Codex · 2026-11-24 | [Tailnet Lock](https://tailscale.com/docs/features/tailnet-lock) · [定价](https://tailscale.com/pricing) · [卷 4 §2.2][vendors] |
 | V9b · 云密钥导入和保管（D23） | **部分核实**。AWS KMS 支持用 `EXTERNAL` 来源导入密钥材料。KMS 对导入材料的轮换和失效有专门限制，离线分持及双人恢复属于项目流程验收。 | 安全负责人用隔离环境与合成密钥材料演练导入、恢复、轮换策略、材料过期及一人不能独立恢复。保留过程记录。 | Codex · 2026-11-24 | [创建无材料的密钥](https://docs.aws.amazon.com/kms/latest/developerguide/importing-keys-create-cmk.html) · [导入与有效期](https://docs.aws.amazon.com/kms/latest/developerguide/importing-keys-import-key-material.html) · [卷 4 §2.2][vendors] |
 
+2026-12-05 经用户确认恢复测试联调。CloudFormation 变更集 `resume-staging-5-tasks-20261205052706` 将 `orfate-test-services` 的 `ActivateServices` 切回 `true`。预览仅包含五个 ECS 服务的 `DesiredCount` 从 0 到 1，均原地更新；执行后栈为 `UPDATE_COMPLETE`，镜像、其余参数和标签与执行前一致。五个任务及容器健康，三个 ALB 目标组各有一个健康目标。未运行发布工作流或迁移。[F3 恢复验收](F3-acceptance.md#aws-测试环境启动核验)
+
 ## 各卷其余核实项
 
 | 编号与事项 | 状态与结论 | 项目验收条件与负责角色 | 核实人及日期 | 出处 |
