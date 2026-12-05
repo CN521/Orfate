@@ -3,25 +3,33 @@
     <div class="footer-grid">
       {% for block in section.blocks %}
         <div {{ block.shopify_attributes }}>
-          <h2>{% case block.settings.heading %}
-            {% when 'Brand' %}{{ 'storefront.brand' | t }}
-            {% when 'Shop' %}{{ 'storefront.shop' | t }}
-            {% when 'Learn' %}{{ 'storefront.learn' | t }}
-            {% when 'Service' %}{{ 'storefront.service' | t }}
-            {% else %}{{ block.settings.heading | escape }}
-          {% endcase %}</h2>
-          {% if block.settings.menu.links.size > 0 %}{% render 'menu-links', links: block.settings.menu.links %}
-          {% elsif block.settings.heading == 'Brand' %}<a href="{{ routes.root_url }}">{{ shop.name | escape }}</a>
-          {% elsif block.settings.heading == 'Shop' %}<a href="{{ routes.all_products_collection_url }}">{{ 'storefront.all_pieces' | t }}</a>
-          {% elsif block.settings.heading == 'Learn' and pages['how-it-works'] != blank %}<a href="{{ pages['how-it-works'].url }}">{{ 'storefront.how_it_works' | t }}</a>
-          {% elsif block.settings.heading == 'Service' and pages.faq != blank %}<a href="{{ pages.faq.url }}">{{ 'storefront.frequently_asked_questions' | t }}</a>{% endif %}
-          {% if block.settings.heading == 'Service' and block.settings.menu.links.size == 0 and pages.verify != blank %}
-            <a href="{{ pages.verify.url }}">{{ 'storefront.verify_a_piece' | t }}</a>
-          {% endif %}
-          {% if block.settings.heading == 'Service' and settings.orfate_orders_enabled and pages['order-lookup'] != blank %}
-            {% unless block.settings.menu.links.size > 0 %}
-              <a href="{{ pages['order-lookup'].url | escape }}">{{ 'storefront.find_an_order' | t }}</a>
-            {% endunless %}
+          {% if block.settings.heading == 'Brand' %}
+            <div class="footer-brand-logo">{{ shop.name | escape }}</div>
+            {% if block.settings.menu.links.size > 0 %}{% render 'menu-links', links: block.settings.menu.links %}
+            {% else %}<p class="footer-tagline">{{ 'storefront.your_birth_information_helps_orfate_calculate_your_five_element_reading' | t }}</p>{% endif %}
+          {% else %}
+            <h2>{% case block.settings.heading %}
+              {% when 'Shop' %}{{ 'storefront.shop' | t }}
+              {% when 'Learn' %}{{ 'storefront.learn' | t }}
+              {% when 'Service' %}{{ 'storefront.service' | t }}
+              {% else %}{{ block.settings.heading | escape }}
+            {% endcase %}</h2>
+            {% if block.settings.menu.links.size > 0 %}{% render 'menu-links', links: block.settings.menu.links %}
+            {% elsif block.settings.heading == 'Shop' %}
+              <a href="{{ routes.all_products_collection_url }}">{{ 'storefront.all_pieces' | t }}</a>
+              {% if pages.reading != blank %}<a href="{{ pages.reading.url }}">{{ 'storefront.discover_my_elements' | t }}</a>{% endif %}
+            {% elsif block.settings.heading == 'Learn' %}
+              {% if pages['how-it-works'] != blank %}<a href="{{ pages['how-it-works'].url }}">{{ 'storefront.how_it_works' | t }}</a>{% endif %}
+              {% if pages.about != blank %}<a href="{{ pages.about.url }}">{{ pages.about.title | escape }}</a>{% endif %}
+              {% if pages['our-world'] != blank %}<a href="{{ pages['our-world'].url }}">{{ pages['our-world'].title | escape }}</a>{% endif %}
+              {% if blogs.journal != blank %}<a href="{{ blogs.journal.url }}">{{ blogs.journal.title | escape }}</a>{% endif %}
+              {% if pages.faq != blank %}<a href="{{ pages.faq.url }}">{{ 'storefront.frequently_asked_questions' | t }}</a>{% endif %}
+            {% elsif block.settings.heading == 'Service' %}
+              {% if settings.orfate_orders_enabled and pages['order-lookup'] != blank %}<a href="{{ pages['order-lookup'].url | escape }}">{{ 'storefront.find_an_order' | t }}</a>{% endif %}
+              {% if pages.verify != blank %}<a href="{{ pages.verify.url }}">{{ 'storefront.verify_a_piece' | t }}</a>{% endif %}
+              {% if shop.customer_accounts_enabled %}<a href="{{ pages['my-home'].url | default: routes.account_url }}">{{ 'storefront.my_account' | t }}</a>{% endif %}
+              {% if pages.faq != blank %}<a href="{{ pages.faq.url }}">{{ 'storefront.frequently_asked_questions' | t }}</a>{% endif %}
+            {% endif %}
           {% endif %}
         </div>
       {% endfor %}

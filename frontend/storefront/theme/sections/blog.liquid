@@ -1,8 +1,20 @@
-<section class="container-page section-space">
-  <h1 class="t-h1">{{ blog.title | escape }}</h1>
-  {% paginate blog.articles by 6 %}
-    {% render 'article-row', articles: blog.articles %}
-    {% render 'pagination', paginate: paginate %}
-  {% endpaginate %}
+<section class="journal-page">
+  <nav class="container-page crumb" aria-label="Breadcrumb">
+    <a href="{{ routes.root_url }}">{{ shop.name | escape }}</a>
+    <span class="sep" aria-hidden="true">—</span>
+    <span>{{ blog.title | escape }}</span>
+  </nav>
+  <header class="collection-head">
+    <div class="container-page">
+      <p class="editorial-eyebrow">{{ shop.name | escape }}</p>
+      <h1 class="t-h1">{{ blog.title | escape }}</h1>
+    </div>
+  </header>
+  <div class="container-page section-space">
+    {% paginate blog.articles by 6 %}
+      {% render 'article-row', articles: blog.articles %}
+      {% render 'pagination', paginate: paginate %}
+    {% endpaginate %}
+  </div>
 </section>
 {% schema %}{"name":"Journal"}{% endschema %}

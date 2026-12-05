@@ -1,5 +1,5 @@
 {% assign active_variant = product.selected_or_first_available_variant | default: product.variants.first %}
-<nav class="container-page crumb" aria-label="{{ 'storefront.primary_navigation' | t }}">
+<nav class="container-page crumb" aria-label="Breadcrumb">
   <a href="{{ routes.root_url }}">{{ shop.name | escape }}</a>
   <span class="sep" aria-hidden="true">—</span>
   <a href="{{ routes.all_products_collection_url }}">{{ 'storefront.all_pieces' | t }}</a>

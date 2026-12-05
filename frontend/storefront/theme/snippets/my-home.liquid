@@ -26,7 +26,7 @@
     <div class="home-heading">
       <h2 class="t-h2">{{ 'storefront.five_element_profiles' | t }}</h2>
       <div class="home-actions">
-        <a class="btn" data-add-profile href="{{ reading_page }}">{{ 'storefront.add_a_profile' | t }}</a>
+        <a class="btn btn-primary" data-add-profile href="{{ reading_page }}">{{ 'storefront.add_a_profile' | t }}</a>
         <button type="button" class="btn btn-outline" data-open-groups>{{ 'storefront.organize' | t }}</button>
       </div>
     </div>
@@ -54,7 +54,7 @@
         </fieldset>
       {% endfor %}
       <p>{{ 'storefront.order_and_account_notifications_are_always_on' | t }}</p>
-      <div><button type="submit" class="btn">{{ 'storefront.save_notification_preferences' | t }}</button></div>
+      <div><button type="submit" class="btn btn-primary">{{ 'storefront.save_notification_preferences' | t }}</button></div>
     </form>
   </section>
   <section data-home-panel="display" hidden class="home-pane">
@@ -66,7 +66,7 @@
       <select id="HomeAppearance" name="appearance"><option value="system">{{ 'storefront.follow_device' | t }}</option><option value="light">{{ 'storefront.light' | t }}</option><option value="dark">{{ 'storefront.dark' | t }}</option></select>
       <label for="HomeView">{{ 'storefront.product_listing_view' | t }}</label>
       <select id="HomeView" name="view"><option value="grid">{{ 'storefront.grid' | t }}</option><option value="list">{{ 'storefront.list' | t }}</option></select>
-      <div><button type="submit" class="btn">{{ 'storefront.save_display_preferences' | t }}</button></div>
+      <div><button type="submit" class="btn btn-primary">{{ 'storefront.save_display_preferences' | t }}</button></div>
     </form>
   </section>
 

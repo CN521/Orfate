@@ -13,14 +13,39 @@
 {% elsif page.handle == 'aftersales' and template.suffix == blank %}
   {% render 'aftersales-page' %}
 {% else %}
-  <article class="container-page section-space">
-    <div class="container-text">
-      <h1 class="t-h1">{{ page.title | escape }}</h1>
-      {% if page.content != blank %}<div class="prose" data-editorial>{{ page.content }}</div>{% endif %}
-      {% if template.suffix == 'policy' and section.settings.effective_date != blank %}
-        <p class="effective-date">{{ 'storefront.effective' | t }} {{ section.settings.effective_date | escape }}</p>
-      {% endif %}
-    </div>
+  <article class="info-page">
+    <nav class="container-page crumb" aria-label="Breadcrumb">
+      <a href="{{ routes.root_url }}">{{ shop.name | escape }}</a>
+      <span class="sep" aria-hidden="true">—</span>
+      <span>{{ page.title | escape }}</span>
+    </nav>
+    <header class="collection-head">
+      <div class="container-page">
+        <p class="editorial-eyebrow">{{ shop.name | escape }}</p>
+        <h1 class="t-h1">{{ page.title | escape }}</h1>
+      </div>
+    </header>
+    {% if page.content != blank or template.suffix == 'policy' %}
+      <div class="container-page section-space">
+        <div class="container-text">
+          {% if page.content != blank %}<div class="prose" data-editorial>{{ page.content }}</div>{% endif %}
+          {% if template.suffix == 'policy' and section.settings.effective_date != blank %}
+            <p class="effective-date">{{ 'storefront.effective' | t }} {{ section.settings.effective_date | escape }}</p>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+    {% if template.suffix == 'how-it-works' %}
+      <section class="section-space container-page">
+        <div class="five-grid">
+          <div class="five-card"><span class="element-dot wood" aria-hidden="true"></span><h2 class="t-h2">{{ 'storefront.wood' | t }}</h2></div>
+          <div class="five-card"><span class="element-dot fire" aria-hidden="true"></span><h2 class="t-h2">{{ 'storefront.fire' | t }}</h2></div>
+          <div class="five-card"><span class="element-dot earth" aria-hidden="true"></span><h2 class="t-h2">{{ 'storefront.earth' | t }}</h2></div>
+          <div class="five-card"><span class="element-dot metal" aria-hidden="true"></span><h2 class="t-h2">{{ 'storefront.metal' | t }}</h2></div>
+          <div class="five-card"><span class="element-dot water" aria-hidden="true"></span><h2 class="t-h2">{{ 'storefront.water' | t }}</h2></div>
+        </div>
+      </section>
+    {% endif %}
   </article>
 {% endif %}
 {% schema %}

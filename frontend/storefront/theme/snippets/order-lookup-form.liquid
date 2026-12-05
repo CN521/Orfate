@@ -7,7 +7,7 @@
         <input id="OrderLookupNumber" name="order_no" autocomplete="off" autocapitalize="characters" maxlength="35" pattern="[Oo][Ff]-[A-Fa-f0-9]{32}" required>
         <label for="OrderLookupEmail">{{ 'storefront.email_used_at_checkout' | t }}</label>
         <input id="OrderLookupEmail" name="email" type="email" autocomplete="email" maxlength="254" required>
-        <div><button class="btn" type="submit">{{ 'storefront.find_order' | t }}</button></div>
+        <div><button class="btn btn-primary" type="submit">{{ 'storefront.find_order' | t }}</button></div>
       </form>
       <p data-order-status role="status"></p>
       <div data-order-content class="home-stack"></div>

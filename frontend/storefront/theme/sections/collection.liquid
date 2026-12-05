@@ -3,7 +3,7 @@
   {% if collection.handle == 'all' or catalog_category != blank %}
     data-catalog data-store-root="{{ routes.root_url | escape }}" data-overall="{% if collection.handle == 'all' %}true{% else %}false{% endif %}" data-category="{{ catalog_category | escape }}"
   {% endif %}>
-  <nav class="container-page crumb" aria-label="{{ 'storefront.primary_navigation' | t }}">
+  <nav class="container-page crumb" aria-label="Breadcrumb">
     <a href="{{ routes.root_url }}">{{ shop.name | escape }}</a>
     <span class="sep" aria-hidden="true">—</span>
     {% if collection.handle != 'all' %}
