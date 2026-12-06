@@ -5,9 +5,16 @@ from app.shopify.mutations import gid
 EMAIL_CONSENT = "customers_email_marketing_consent/update"
 ORDERS_PAID = "orders/paid"
 FULFILLMENT_UPDATE = "fulfillments/update"
+CUSTOMERS_DATA_REQUEST = "customers/data_request"
+CUSTOMERS_REDACT = "customers/redact"
+SHOP_REDACT = "shop/redact"
+COMPLIANCE_TOPICS = frozenset((CUSTOMERS_DATA_REQUEST, CUSTOMERS_REDACT, SHOP_REDACT))
 TOPICS = {
     ORDERS_PAID: ("Order", "id"),
     FULFILLMENT_UPDATE: ("Fulfillment", "id"),
+    CUSTOMERS_DATA_REQUEST: ("Customer", "customer"),
+    CUSTOMERS_REDACT: ("Customer", "customer"),
+    SHOP_REDACT: ("Shop", "shop_id"),
     **{
         f"products/{verb}": ("Product", "id") for verb in ("create", "update", "delete")
     },
@@ -31,6 +38,16 @@ def resource(topic, body):
     if topic not in TOPICS:
         return None
     kind, key = TOPICS[topic]
+    if topic in (CUSTOMERS_DATA_REQUEST, CUSTOMERS_REDACT):
+        customer = body.get("customer")
+        identifier = (
+            customer.get("id")
+            if isinstance(customer, dict)
+            else body.get("customer_id")
+        )
+        return gid(f"gid://shopify/{kind}/{identifier}", kind)
+    if topic == SHOP_REDACT:
+        return gid(f"gid://shopify/{kind}/{body.get('shop_id')}", kind)
     primary = body.get("admin_graphql_api_id") if key == "id" else None
     if kind == "DiscountNode" and isinstance(primary, str):
         value = primary.rsplit("/", 1)[-1]

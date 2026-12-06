@@ -15,7 +15,7 @@ from app.core.crypto import Envelope
 from app.shopify.client import ShopifyError, configured_client
 from app.shopify.mutations import SELLABLE_STATUSES, gid, money
 from app.shopify.outbox import advisory, alert, enqueue, set_expected
-from app.shopify.topics import EMAIL_CONSENT
+from app.shopify.topics import COMPLIANCE_TOPICS, CUSTOMERS_REDACT, EMAIL_CONSENT
 
 PRODUCT = """query ProductMirror($id: ID!) {
  shop { currencyCode }
@@ -540,9 +540,50 @@ def mirror_image(connection, image, product_gid, *, download):
     mirror_json(connection, "shopify_mirror_images", image["id"], payload)
 
 
+def handle_compliance(connection, topic, resource):
+    advisory(connection, f"shopify-compliance:{topic}:{resource}")
+    if topic == CUSTOMERS_REDACT:
+        owner = connection.scalar(
+            text(
+                "SELECT id FROM customers WHERE shopify_customer_id=:gid AND deleted_at IS NULL"
+            ),
+            {"gid": resource},
+        )
+        if owner is not None:
+            connection.execute(
+                text("""
+                INSERT INTO consents(customer_id,channel,type,granted,recorded_at,source,text_version)
+                VALUES (:owner,'email','marketing',false,now(),'shopify_compliance_redact','v11b-redact')
+            """),
+                {"owner": owner},
+            )
+            connection.execute(
+                text(
+                    "UPDATE outreach_contacts SET synced_at=NULL WHERE customer_id=:owner"
+                ),
+                {"owner": owner},
+            )
+    kind = "shopify_compliance_" + topic.replace("/", "_")
+    content = (
+        f"Shopify compliance request {topic} received for {resource}. "
+        "Complete review under statutory retention rules."
+    )
+    existing = connection.scalar(
+        text(
+            "SELECT 1 FROM alerts WHERE type=:kind AND content=:content AND status='open' LIMIT 1"
+        ),
+        {"kind": kind, "content": content},
+    )
+    if not existing:
+        alert(connection, kind, content)
+    return "processed"
+
+
 def handle_event(connection, topic, resource):
     if not resource:
         return "deferred"
+    if topic in COMPLIANCE_TOPICS:
+        return handle_compliance(connection, topic, resource)
     kind = "customers" if topic == EMAIL_CONSENT else topic.split("/", 1)[0]
     handler = {
         "products": mirror_product,
