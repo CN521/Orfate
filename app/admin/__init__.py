@@ -7,12 +7,15 @@ from app.admin.aftersale_routes import router as aftersale_router
 from app.admin.ai_routes import router as ai_router
 from app.admin.catalog_routes import router as catalog_router
 from app.admin.composition_routes import router as composition_router
+from app.admin.customer_routes import router as customer_router
 from app.admin.governance_routes import router as governance_router
 from app.admin.inventory_routes import router as inventory_router
 from app.admin.library_routes import router as library_router
 from app.admin.piece_routes import router as piece_router
 from app.admin.procurement_routes import router as procurement_router
 from app.admin.routes import router
+from app.admin.sales_routes import router as sales_router
+from app.admin.settings_routes import router as settings_router
 from app.admin.shipping_routes import router as shipping_router
 from app.admin.shopify_routes import router as shopify_router
 from app.core.http import create_api
@@ -30,6 +33,9 @@ app.include_router(inventory_router)
 app.include_router(piece_router)
 app.include_router(shipping_router)
 app.include_router(aftersale_router)
+app.include_router(customer_router)
+app.include_router(sales_router)
+app.include_router(settings_router)
 
 
 @app.middleware("http")

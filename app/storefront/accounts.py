@@ -2,7 +2,7 @@ import hashlib
 import os
 import re
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 
 import psycopg
@@ -211,3 +211,38 @@ def write_account(
                 raise ApiError("idempotency_conflict")
             result = previous["result"]
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+class DeleteAccountInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirm: Literal[True]
+
+
+@router.delete("/me")
+def delete_account(
+    customer: Annotated[str, Depends(signed_customer)],
+    body: DeleteAccountInput,
+    request_key: KEY,
+):
+    del body, request_key
+    with connect() as connection:
+        row = connection.execute(
+            """
+            SELECT id, status, deleted_at
+            FROM customers WHERE shopify_customer_id=%s FOR UPDATE
+            """,
+            (customer,),
+        ).fetchone()
+        if row is None or row["deleted_at"] is not None or row["status"] != "active":
+            raise ApiError("not_found")
+        retained = connection.execute(
+            "SELECT public.delete_customer_account(%s, 'customer', NULL, 'customer_self_delete')",
+            (row["id"],),
+        ).fetchone()
+        count = next(iter(retained.values()))
+        if count < 0:
+            raise ApiError("not_found")
+    return JSONResponse(
+        {"deleted": True, "orders_retained_anonymized": int(count)},
+        headers={"Cache-Control": "no-store"},
+    )

@@ -38,7 +38,13 @@ from app.core.errors import ApiError
 PASSWORDS = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
 SESSION_COOKIE = "__Host-orfate-admin"
 DEVICE_COOKIE = "__Host-orfate-admin-device"
-SECURITY_ALERTS = ("login_failures", "new_device", "unfamiliar_location")
+SECURITY_ALERTS = (
+    "login_failures",
+    "new_device",
+    "unfamiliar_location",
+    "sensitive_birth_view",
+    "sensitive_customer_delete",
+)
 CHALLENGE_TTL = timedelta(minutes=5)
 REAUTH_TTL = timedelta(minutes=5)
 ABSOLUTE_SESSION = timedelta(hours=8)

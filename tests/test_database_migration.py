@@ -7,7 +7,7 @@ def test_initial_schema(database):
     with psycopg.connect(database, user="postgres") as connection:
         assert connection.execute(
             "SELECT version_num FROM alembic_version"
-        ).fetchone() == ("0030",)
+        ).fetchone() == ("0031",)
         rows = connection.execute(
             """
             SELECT t.table_name, count(*) FILTER (
@@ -58,6 +58,7 @@ def test_roles_are_least_privilege(database):
         assert storefront.execute("SHOW statement_timeout").fetchone() == ("5s",)
         storefront.execute("SELECT id FROM customers")
         storefront.execute("SELECT public_settings FROM promo_rules")
+        storefront.execute("SELECT points_delta FROM points_ledger")
         for statement in (
             "SELECT unit_cost_minor FROM material_batches",
             "SELECT production_cost_minor FROM product_batches",
@@ -93,6 +94,7 @@ def test_roles_are_least_privilege(database):
 
     with psycopg.connect(database, user="role_readonly", autocommit=True) as readonly:
         readonly.execute("SELECT total_minor FROM orders")
+        readonly.execute("SELECT points_delta FROM points_ledger")
         for statement in (
             "SELECT checkout_email_hash FROM orders",
             "SELECT birth_enc FROM births",

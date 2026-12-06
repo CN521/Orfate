@@ -25,6 +25,9 @@ const InventoryPanel = lazy(() => import("./Inventory").then(({ InventoryPanel }
 const PiecesPanel = lazy(() => import("./Pieces").then(({ PiecesPanel }) => ({default: PiecesPanel})));
 const ShippingPanel = lazy(() => import("./Shipping").then(({ ShippingPanel }) => ({default: ShippingPanel})));
 const AfterSalesPanel = lazy(() => import("./AfterSales").then(({ AfterSalesPanel }) => ({default: AfterSalesPanel})));
+const CustomersPanel = lazy(() => import("./Customers").then(({ CustomersPanel }) => ({default: CustomersPanel})));
+const SalesPanel = lazy(() => import("./Sales").then(({ SalesPanel }) => ({default: SalesPanel})));
+const SystemSettings = lazy(() => import("./SystemSettings").then(({ SystemSettings }) => ({default: SystemSettings})));
 const reversalNames: Record<string, string> = {
   variant_price: "规格价格", product_status: "商品状态", publication: "发布渠道", inventory_adjust: "可售量调整",
 };
@@ -91,15 +94,17 @@ const moduleDescriptions: Record<string, string> = {
   pieces: "查看单件作品编号、绑定随机码卡与实拍图记录。",
   orders: "处理顾客订单拣货、绑卡、实拍核验与发货履约。",
   aftersales: "审核顾客提交的售后申请、附件证据与处理决定。",
+  customers: "查询客户、档案、持有与同意记录；按字段组脱敏并对完整出生信息与删户执行重验留痕。",
+  analytics: "查看订单与销售汇总列表（不含利润与毛利计算），用于与 Shopify 销售报表核对。",
   governance: "管理员工账号、模块与字段权限、权限模板及审批规则。",
   approvals: "处理待我审批、我发起的申请及冷静期预约事项。",
-  system: "核对 Shopify 同步批次、越界漂移以及 AI 解读提示词版本。",
+  system: "核对 Shopify 同步批次、越界漂移、AI 解读提示词版本及受控系统参数。",
 };
 
 const navGroups: { label: string; keys: string[] }[] = [
   { label: "商品与五行", keys: ["library", "composition", "products"] },
   { label: "采购与库存", keys: ["procurement", "inventory", "pieces"] },
-  { label: "订单与售后", keys: ["orders", "aftersales"] },
+  { label: "订单与客户", keys: ["orders", "aftersales", "customers", "analytics"] },
 ];
 
 function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void }) {
@@ -389,6 +394,10 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
             ? <Suspense fallback={<Spin />}><ShippingPanel /></Suspense>
             : page === "aftersales"
             ? <Suspense fallback={<Spin />}><AfterSalesPanel /></Suspense>
+            : page === "customers"
+            ? <Suspense fallback={<Spin />}><CustomersPanel revision={revision} onAction={openAction} /></Suspense>
+            : page === "analytics"
+            ? <Suspense fallback={<Spin />}><SalesPanel revision={revision} /></Suspense>
             : page === "system"
             ? <><Space style={{marginBottom: 14}}>
                 <Button onClick={() => setPanel("alerts")}>查看告警</Button>
@@ -396,6 +405,7 @@ function WorkspacePage({ user, onLogout }: { user: User; onLogout: () => void })
               </Space><Suspense fallback={<Spin />}><Tabs items={[
                 {key:"shopify", label:"Shopify 对账", children:<ShopifySync onAction={openAction} revision={revision} />},
                 {key:"reading-ai", label:"AI 接口与提示词版本", children:<ReadingAI onAction={openAction} revision={revision} />},
+                {key:"settings", label:"参数配置", children:<SystemSettings onAction={openAction} revision={revision} />},
               ]} /></Suspense></>
             : <Empty description="该模块将在后续阶段开放。" />}
         </>}

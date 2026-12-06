@@ -33,7 +33,7 @@
 
 ## 数据库和数据处理
 
-- PostgreSQL 16 保存业务与审计数据。迁移由 Alembic 管理，当前仓库 head 为 [`0030`](../alembic/versions/0030_reading_ai_openai.py)。使用独立角色区分顾客、后台、录入、Worker、迁移、只读及备份。初始化和授权脚本在 `tools/bootstrap_db_roles.sql`、`tools/bootstrap_backup_roles.sql`、`tools/grant_backup_access.sql`。PostgreSQL 云端连接使用 `sslmode=verify-full` 和镜像内 RDS CA，管理认证所用 Psycopg DSN 以 `postgresql://` 开头，Alembic 使用 `postgresql+psycopg://`。
+- PostgreSQL 16 保存业务与审计数据。迁移由 Alembic 管理，当前仓库 head 为 [`0031`](../alembic/versions/0031_first_release_phase2_grants.py)（在 `0030` 基础上补齐 `points_ledger` 只读授权、历史补录去重部分唯一索引及 `delete_customer_account` 安全删除函数）。使用独立角色区分顾客、后台、录入、Worker、迁移、只读及备份。初始化和授权脚本在 `tools/bootstrap_db_roles.sql`、`tools/bootstrap_backup_roles.sql`、`tools/grant_backup_access.sql`。PostgreSQL 云端连接使用 `sslmode=verify-full` 和镜像内 RDS CA，管理认证所用 Psycopg DSN 以 `postgresql://` 开头，Alembic 使用 `postgresql+psycopg://`。
 - 业务更新、历史和加密快照由事务服务层统一写入，关键更新使用版本检查。账本或审计中设为只追加的表由数据库约束。敏感字段以 AES-256-GCM 封装，带表、字段及记录标识的上下文。KMS 包装数据密钥，查找摘要使用独立 HMAC 密钥。交接文档只引用配置项名称。
 - Redis 是 Celery 消息代理，也保存部分运行状态缓存。紧急停止以 PostgreSQL 状态为准，Redis 保存副本。启用 TLS 的 AWS Redis 使用 `rediss://`。媒体、参考照片和 Shopify 原件使用私有 S3 媒体存储。
 - 单地址结账先生成本地报价和库存预留，再由 Worker 建立 Shopify 草稿。顾客从同一报价查询付款链接进度；支付后 Webhook 和补拉流程核对 Shopify 实收及关联订单，再推进本地状态、清除付款入口、写库存流水。草稿创建、删除、发货、退款和漏收回补有各自的状态及幂等策略，详细条件见 [AWS Shopify 接入说明](../infra/aws/README.md#shopify-草稿订单接入)。

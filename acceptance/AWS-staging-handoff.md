@@ -144,4 +144,10 @@
 ### 5. 工单 01 / 工单 02 增补：首期验收矩阵、决策签署包与待复核口径（2026-12-06）
 - 已在 [FIRST-RELEASE-MATRIX.md](FIRST-RELEASE-MATRIX.md) 建立逐条覆盖卷 6 §5 验收总表与 F2 商业/法务签署清单的**首期验收矩阵**（基于仓库提交 `a6168f0` 与交接包 V1.0.2 各卷最新版技术手册核对，未执行外部环境变更）。
 - 已在 [F2-DECISION-AND-SIGNOFF-PACK.md](F2-DECISION-AND-SIGNOFF-PACK.md) 起草工单 02《手册差异裁决与 F2 商业/法务签署启动包》（含 7 项手册差异裁决表与 9 大类商业/法务签字表，待项目负责人与各业务岗位拍板签署），并同步修正 [ARCHITECTURE.md](../docs/ARCHITECTURE.md#L36) 迁移 head 至 `0030`。
-- 已将三处待闭环口径单列为 `待验证` 并纳入后续工单（详见 [三处口径差异专项复核](FIRST-RELEASE-MATRIX.md#三三处口径差异专项复核)）：① 仓库/staging 迁移 `0030` vs 12-06 离线恢复样本 `0029`；② 上文第 3 节所载 `orfate-dev-12` `21` 项权限与 `PROJECT_STATUS.md`/`F3-acceptance.md` 所载 `17` 项权限不一致，待经开发店只读回读核实；③ F1 非库 8 项（`1da6fcf`）与数据库 9 项（`00950a1`）分属不同旧提交且仓库缺少原始报告，待同一候选提交统一复跑留证。
+- 已将三处待闭环口径单列为 `待验证` 并纳入后续工单（详见 [三处口径差异专项复核](FIRST-RELEASE-MATRIX.md#三三处口径差异专项复核)）：① 仓库迁移（现已推进至 `0031`）/staging `0030` vs 12-06 离线恢复样本 `0029`；② 上文第 3 节所载 `orfate-dev-12` `21` 项权限与 `PROJECT_STATUS.md`/`F3-acceptance.md` 所载 `17` 项权限不一致，待经开发店只读回读核实；③ F1 非库 8 项（`1da6fcf`）与数据库 9 项（`00950a1`）分属不同旧提交且仓库缺少原始报告，待同一候选提交统一复跑留证。
+
+### 2026-12-06 工单 02 裁决写回与工单 03 本地开发收口
+
+- 项目负责人已于 2026-12-06 在 [F2-DECISION-AND-SIGNOFF-PACK.md](F2-DECISION-AND-SIGNOFF-PACK.md) 批准全部 7 项手册差异裁决的**方案 A**（F2 `S-01`–`S-09` 商业/法务签署仍保持开放）。
+- 按裁决 03 与裁决 06 方案 A 已完成工单 03 本地开发、单测与管理台构建：新增可逆迁移 [`0031_first_release_phase2_grants.py`](../alembic/versions/0031_first_release_phase2_grants.py)（`points_ledger` 四角色 `SELECT` 授权、`uq_points_ledger_historical_backfill` 部分唯一索引、`public.delete_customer_account` 安全删除函数）、后台客户与档案（`customer_routes.py` + `Customers.tsx`）、首期订单与销售汇总（`sales_routes.py` + `Sales.tsx`，严格零利润计算）、受控系统参数（`settings_routes.py` + `SystemSettings.tsx`）以及店铺自助删户 `DELETE /proxy/v1/me`（`accounts.py`）。
+- 本阶段未触碰 AWS staging、Shopify 开发店或任何外部环境；staging 5 个 ECS 仍保持缩容至 `0/0`（`ActivateServices=false`），待用户明确审批后执行工单 04（拉起 staging、部署 `0031`、只读回读 `orfate-dev-12` 权限、拉取新 B2 备份完成隔离恢复与统一候选提交 F1 预检）。
