@@ -9,7 +9,7 @@ from psycopg.rows import dict_row
 
 from app.core.errors import ApiError
 from app.core.reading_crypto import configured_crypto
-from app.reading_ai.inputs import fallback_copy, reading_inputs
+from app.reading_ai.inputs import fallback_copy, normalize_lang, reading_inputs
 from app.reading_ai.provider import FixtureProvider, OpenAIProvider
 
 DEADLINE_SECONDS = 30
@@ -38,11 +38,14 @@ def current_version(connection):
     """).fetchone()
 
 
-def prepare(connection, crypto, row, result, *, for_self=True, historical=False):
+def prepare(
+    connection, crypto, row, result, *, for_self=True, historical=False, lang="en"
+):
+    target_lang = normalize_lang(lang)
     copy = current_version(connection)
     if copy is None:
         raise ApiError("service_paused")
-    fallback = fallback_copy(copy["fallback_copy"], result)
+    fallback = fallback_copy(copy["fallback_copy"], result, lang=target_lang)
     runnable = enabled() and not historical and copy["provider"] in LIVE_PROVIDERS
     payload = None
     if runnable:
@@ -51,15 +54,15 @@ def prepare(connection, crypto, row, result, *, for_self=True, historical=False)
             "reading_texts",
             "inputs_enc",
             row["public_id"],
-            reading_inputs(result, for_self=for_self),
+            reading_inputs(result, for_self=for_self, lang=target_lang),
         )
     connection.execute(
         """
         INSERT INTO reading_texts (
-            reading_id,status,body,model,prompt_version,copy_version_id,inputs_enc,
+            reading_id,lang,status,body,model,prompt_version,copy_version_id,inputs_enc,
             fallback_body,deadline_at,generated_at
         ) VALUES (
-            %s,%s,%s,%s,%s,%s,%s,%s,
+            %s,%s,%s,%s,%s,%s,%s,%s,%s,
             CASE WHEN %s THEN clock_timestamp() + %s * interval '1 second' END,
             CASE WHEN NOT %s THEN clock_timestamp() END
         )
@@ -67,6 +70,7 @@ def prepare(connection, crypto, row, result, *, for_self=True, historical=False)
     """,
         (
             row["id"],
+            target_lang,
             "queued" if runnable else "fallback",
             "" if runnable else fallback,
             copy["model"],
@@ -79,6 +83,7 @@ def prepare(connection, crypto, row, result, *, for_self=True, historical=False)
             runnable,
         ),
     )
+    return runnable
 
 
 def expire(connection, reading_id=None):
@@ -94,23 +99,39 @@ def expire(connection, reading_id=None):
     )
 
 
-def text_view(connection, crypto, row, after, generation):
+def text_view(connection, crypto, row, after, generation, *, lang="en"):
+    target_lang = normalize_lang(lang)
     reading_id = row["id"]
     query = """
         SELECT body,status,generation,deadline_at <= clock_timestamp() AS expired
-        FROM reading_texts WHERE reading_id=%s AND lang='en'
+        FROM reading_texts WHERE reading_id=%s AND lang=%s
     """
-    saved = connection.execute(query, (reading_id,)).fetchone()
+    saved = connection.execute(query, (reading_id, target_lang)).fetchone()
+    should_kick = False
     if saved is None or saved["body"] is None and saved["status"] not in IN_PROGRESS:
         result = crypto.decrypt(
             "reading", "readings", "result_enc", row["public_id"], row["result_enc"]
         )
         if saved is None:
-            prepare(connection, crypto, row, result, historical=True)
-            saved = connection.execute(query, (reading_id,)).fetchone()
+            has_other_lang = bool(
+                connection.execute(
+                    "SELECT 1 FROM reading_texts WHERE reading_id=%s LIMIT 1",
+                    (reading_id,),
+                ).fetchone()
+            )
+            on_demand = enabled() and (target_lang != "en" or has_other_lang)
+            should_kick = prepare(
+                connection,
+                crypto,
+                row,
+                result,
+                historical=not on_demand,
+                lang=target_lang,
+            )
+            saved = connection.execute(query, (reading_id, target_lang)).fetchone()
         if saved["body"] is None:
             copy = current_version(connection)
-            body = fallback_copy(copy["fallback_copy"], result)
+            body = fallback_copy(copy["fallback_copy"], result, lang=target_lang)
             return {
                 "text": body,
                 "status": "fallback",
@@ -120,18 +141,22 @@ def text_view(connection, crypto, row, after, generation):
             }
     if saved["status"] in IN_PROGRESS and saved["expired"]:
         expire(connection, reading_id)
-        saved = connection.execute(query, (reading_id,)).fetchone()
+        saved = connection.execute(query, (reading_id, target_lang)).fetchone()
     body = saved["body"] or ""
     reset = (
         generation is not None and generation != saved["generation"]
     ) or after > len(body)
-    return {
+    view = {
         "text": body[0 if reset else after :],
         "status": "writing" if saved["status"] in IN_PROGRESS else saved["status"],
         "reset": reset,
         "next_after": len(body),
         "generation": saved["generation"],
     }
+    if should_kick:
+        connection.commit()
+        kick()
+    return view
 
 
 @lru_cache(maxsize=2)

@@ -4,8 +4,9 @@ import json
 import httpx
 import pytest
 
+from app.reading_ai import inputs as reading_inputs_mod
 from app.reading_ai import workflow
-from app.reading_ai.provider import OpenAIProvider
+from app.reading_ai.provider import FixtureProvider, OpenAIProvider
 
 SAMPLE_INPUTS = {
     "pillars": {
@@ -137,3 +138,61 @@ def test_workflow_create_provider_supports_openai(monkeypatch):
         workflow.create_provider(
             {"provider": "unknown", "model": "x", "prompt": "Be concise."}
         )
+
+
+def test_bilingual_zh_prompt_fallback_and_fixture():
+    assert reading_inputs_mod.normalize_lang("zh-CN") == "zh"
+    assert reading_inputs_mod.normalize_lang("ZH") == "zh"
+    assert reading_inputs_mod.normalize_lang("en-US") == "en"
+    assert reading_inputs_mod.normalize_lang(None) == "en"
+
+    en_versions = {
+        "default": "Draft copy · default en",
+        "robust": "Draft copy · robust en",
+        "uncertain": "Draft copy · uncertain en",
+        "no_current": "Draft copy · no_current en",
+    }
+    res = {"no_recommendation": False, "current_demand": {"x": 1}, "mode": "accurate"}
+    zh_fb = reading_inputs_mod.fallback_copy(en_versions, res, lang="zh")
+    assert "解读参考" in zh_fb
+    assert (
+        reading_inputs_mod.fallback_copy(en_versions, res, lang="en")
+        == "Draft copy · default en"
+    )
+
+    seen_prompt = {}
+
+    def zh_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        seen_prompt["system"] = body["messages"][0]["content"]
+        sse = (
+            'data: {"choices":[{"delta":{"content":"此盘以水为用，"}}]}\n\n'
+            'data: {"choices":[{"delta":{"content":"温和承托。"}}]}\n\n'
+            "data: [DONE]\n\n"
+        )
+        return httpx.Response(200, content=sse.encode("utf-8"))
+
+    zh_inputs = dict(SAMPLE_INPUTS, language="zh")
+    provider = OpenAIProvider(
+        "deepseek-chat",
+        "Base prompt.",
+        api_key="openai-zh-fixture",
+        base_url="https://api.deepseek.com/v1",
+        transport=httpx.MockTransport(zh_handler),
+    )
+    parts = asyncio.run(_collect(provider.generate("reading", zh_inputs, stream=True)))
+    assert "".join(parts) == "此盘以水为用，温和承托。"
+    assert "Simplified Chinese" in seen_prompt["system"]
+
+    fx_parts = asyncio.run(
+        _collect(
+            FixtureProvider("local-v1", "p").generate(
+                "reading", zh_inputs, stream=False
+            )
+        )
+    )
+    assert "本地预览" in "".join(fx_parts)
+
+
+async def _collect(iterator):
+    return [part async for part in iterator]

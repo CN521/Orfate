@@ -17,7 +17,7 @@ type Birth = {
   year:number; month:number; day:number; time_precision:string; hour:number | null;
   minute:number | null; place_id:string; gender:string | null;
 };
-type Submission = {birth:Birth; subject:string; name?:string; relation?:string; authorized?:boolean; duplicate_action?:string; profile_id?:string};
+type Submission = {birth:Birth; subject:string; name?:string; relation?:string; authorized?:boolean; duplicate_action?:string; profile_id?:string; lang?:"en" | "zh"};
 type Choice = {label:string; action:() => void};
 const safeId = /^[a-zA-Z0-9_-]{1,80}$/;
 const uuid = /^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/;
@@ -607,7 +607,7 @@ export function initReading() {
       hour:Number(hourSelect.value), minute:select("precision").value === "hour" ? null : Number(minuteSelect.value),
       place_id:district.value || cityHidden.value, gender:genderInput.value || null,
     };
-    const payload: Submission = {birth, subject};
+    const payload: Submission = chinese ? {birth, subject, lang:"zh"} : {birth, subject};
     if (subject === "other") {
       payload.name = input("name").value.trim();
       payload.authorized = input("authorized").checked;

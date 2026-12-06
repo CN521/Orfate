@@ -129,6 +129,7 @@ class ReadingInput(BaseModel):
     authorized: bool = False
     duplicate_action: Literal["view", "update", "create"] | None = None
     profile_id: Text | None = None
+    lang: Literal["en", "zh"] = "en"
 
     @model_validator(mode="after")
     def validate_subject(self):

@@ -1,4 +1,4 @@
-import {t} from "../language";
+import {pageLocale, t} from "../language";
 import { request } from "../api";
 
 type TextChunk = {
@@ -29,10 +29,12 @@ export async function pollInterpretation(host: HTMLElement, id: string, guestCod
   let generation: number | undefined;
   let retries = 0;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const chinese = /^zh(?:-|$)/i.test(pageLocale());
   while (!signal.aborted) {
     try {
       const query = new URLSearchParams({after:String(after)});
       if (generation !== undefined) query.set("generation", String(generation));
+      if (chinese) query.set("lang", "zh");
       const result = await request<TextChunk>(`/readings/${id}/text?${query}`, {guestCode, signal, redirectOnLogin:false});
       if (signal.aborted) return;
       if (typeof result.text !== "string" || !["writing","ready","fallback"].includes(result.status)) throw new Error("Invalid reading text response");

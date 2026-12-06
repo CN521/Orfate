@@ -231,7 +231,9 @@ def validity(value):
     return datetime.fromisoformat(value) if isinstance(value, str) else value
 
 
-def store_reading(connection, crypto, result, profile, now, *, for_self, when=None):
+def store_reading(
+    connection, crypto, result, profile, now, *, for_self, when=None, lang="en"
+):
     public_id = uuid4()
     current = result["current_demand"]
     encrypted = crypto.encrypt("reading", "readings", "result_enc", public_id, result)
@@ -260,7 +262,7 @@ def store_reading(connection, crypto, result, profile, now, *, for_self, when=No
             current["valid_until"] if current else None,
         ),
     ).fetchone()
-    prepare(connection, crypto, row, result, for_self=for_self)
+    prepare(connection, crypto, row, result, for_self=for_self, lang=lang)
     return row
 
 

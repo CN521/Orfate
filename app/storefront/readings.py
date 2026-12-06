@@ -177,7 +177,13 @@ def update(
     )
     store.retire_reading(connection, profile, now)
     row = store.store_reading(
-        connection, crypto, result, profile, now, for_self=profile["is_self"]
+        connection,
+        crypto,
+        result,
+        profile,
+        now,
+        for_self=profile["is_self"],
+        lang=submission.lang,
     )
     return store.view(
         crypto,
@@ -201,6 +207,7 @@ def create_reading(
                 None,
                 now,
                 for_self=item.subject == "self",
+                lang=item.lang,
             )
             return store.register_guest(connection, crypto, row, item, inputs, now)
         matches = {
@@ -237,6 +244,7 @@ def create_reading(
                 profile,
                 now,
                 for_self=item.subject == "self",
+                lang=item.lang,
             ),
             profile_id=profile["profile_no"],
             recalc_remaining=store.MONTHLY_LIMIT,
@@ -302,6 +310,7 @@ def read_interpretation(
     reading_id: UUID,
     after: Annotated[int, Query(ge=0, le=interpretation.MAX_BODY)] = 0,
     generation: Annotated[int | None, Query(ge=1)] = None,
+    lang: Annotated[str, Query(max_length=16)] = "en",
     guest_code: GuestCode = None,
 ):
     crypto = ready()
@@ -311,7 +320,9 @@ def read_interpretation(
         row = store.accessible_reading(
             connection, crypto, reading_id, identity, guest_code, now
         )
-        result = interpretation.text_view(connection, crypto, row, after, generation)
+        result = interpretation.text_view(
+            connection, crypto, row, after, generation, lang=lang
+        )
     return response(result)
 
 

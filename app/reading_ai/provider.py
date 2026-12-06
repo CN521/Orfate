@@ -26,20 +26,50 @@ class FixtureProvider:
         if purpose != "reading" or not self.prompt or not self.model:
             raise ValueError("Unsupported interpretation configuration")
         tiers = inputs["tiers_display"]
-        element = next(
-            (name.capitalize() for name, tier in tiers.items() if tier == "yong"), None
-        )
-        subject = "you" if inputs["subject"] == "you" else "this person"
-        prose = [
-            "Local preview · ",
-            f"The reading points to {element} as a source of support for {subject}. "
-            if element
-            else "This reading leaves the source of support open. ",
-            "Begin by noticing how the elements show up in the composition. ",
-            "When a detail is uncertain, give more weight to the patterns that hold across the possible charts."
-            if inputs["robust"]
-            else "Let the composition guide your attention to the balance between the elements.",
-        ]
+        zh = inputs.get("language") == "zh"
+        if zh:
+            zh_names = {
+                "wood": "木",
+                "fire": "火",
+                "earth": "土",
+                "metal": "金",
+                "water": "水",
+            }
+            element = next(
+                (
+                    zh_names.get(name, name)
+                    for name, tier in tiers.items()
+                    if tier == "yong"
+                ),
+                None,
+            )
+            subject = "您" if inputs["subject"] == "you" else "对方"
+            prose = [
+                "本地预览 · ",
+                f"本次推演显示「{element}」行能量可为{subject}带来温和的承托与平衡。"
+                if element
+                else "本次推演的助益方向保持开放。",
+                "可以先从整体五行分布的疏密与冷暖去体察。",
+                "若出生时辰存在区间，优先关注在多种可能排盘中都稳定的走向。"
+                if inputs["robust"]
+                else "不妨顺着这份五行构成，感受日常色彩与天然材质带来的呼吸感。",
+            ]
+        else:
+            element = next(
+                (name.capitalize() for name, tier in tiers.items() if tier == "yong"),
+                None,
+            )
+            subject = "you" if inputs["subject"] == "you" else "this person"
+            prose = [
+                "Local preview · ",
+                f"The reading points to {element} as a source of support for {subject}. "
+                if element
+                else "This reading leaves the source of support open. ",
+                "Begin by noticing how the elements show up in the composition. ",
+                "When a detail is uncertain, give more weight to the patterns that hold across the possible charts."
+                if inputs["robust"]
+                else "Let the composition guide your attention to the balance between the elements.",
+            ]
         if not stream:
             yield "".join(prose)
             return
@@ -83,10 +113,19 @@ class OpenAIProvider:
         if not self.base_url.startswith("https://"):
             raise ValueError("AI provider base URL must use HTTPS")
 
+        system_prompt = self.prompt
+        if inputs.get("language") == "zh":
+            system_prompt = (
+                f"{self.prompt}\n\n"
+                "Language requirement: Write the entire interpretation in natural, warm, "
+                "concise Simplified Chinese (简体中文). Use traditional Five-Element names "
+                "(木、火、土、金、水). Do not output English."
+            )
+
         payload = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": self.prompt},
+                {"role": "system", "content": system_prompt},
                 {
                     "role": "user",
                     "content": json.dumps(
