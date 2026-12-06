@@ -93,3 +93,50 @@
 1. **产品经理自助体验与真实素材录入**。2026-12-05 已完成用户本人用独立普通员工账号的只读预演，验证商品、库存和订单可读及账号管理不可访问。下一步确认产品经理本人设备的 Tailscale 接入、独立后台账号和体验时间，另为录入负责人确认账号权限及获准上传的素材。[F3 预演记录](F3-acceptance.md#aws-测试环境启动核验)
 2. **SNS 告警邮箱订阅与异地备份演练**：`StorageKey` 已对 CloudWatch 告警开放加密 SNS 权限；待用户确认接收邮箱后订阅 `Urgent` / `Important` 两个 SNS 主题并实测投递；待确认异地对象锁存储服务商与凭据后填入 `orfate/test/ecs/backup`，开启 `BackupScheduleState=ENABLED` 完成备份与恢复演练。
 3. **发布回退实测（F4）与生产上线门槛收口（F5）**：按 [F4 回退](F4-rollback.md) 补全测试环境受控回退演练证据；正式生产前升级 GitHub 计划启用 `main` 分支保护与 `production` 审批人，并逐项关闭 [F5 上线门槛](F5-launch.md#上线关口)（法务/隐私、正式域名/照片/文案、真实承运商与生产独立 AWS 账号）。
+
+---
+
+## 2026-12-06 21:30 Antigravity 完结交班（供 Codex 接手）
+
+> **接手第一步**：先在仓库执行 `git fetch origin` 并确认 `feat/antigravity-continue` 与 `main` 对齐，阅读本节、[PROJECT_STATUS.md](../docs/PROJECT_STATUS.md) 与 [T1-AND-LAUNCH-CHECKLIST.md](../docs/T1-AND-LAUNCH-CHECKLIST.md)。**当前所有工程开发与 AWS staging 测试演练已 100% 闭环，测试 ECS 已应用户指令安全缩容至 0 省费。**
+
+### 1. Git 与分支状态
+- **仓库**：`CN521/Orfate`（私有库），`origin/feat/antigravity-continue` 与 `origin/main`（默认分支）同步推进，工作树干净（`git status --porcelain=v1 --untracked-files=all` 为空）。
+- **12-05 至 12-06 关键提交脉络**：
+  - `c46f3c4`：后台阶段 1 UI（`v4.7` 暖米石色 + 五行色系、结构化表单、色卡引导、超管运营字段权限修复）。
+  - `803879a`：后台阶段 2 新建/编辑商品 + S3 `catalog-uploads/*` 传图 + Shopify Staged Uploads 双向同步。
+  - `bab16bc` → `6d41048`：店铺前台主题阶段 3 全站 `v4.7` 1:1 视觉与控件对齐（含农历转公历、36 组 1,527 项设计变量、Theme Check 0/0、Playwright 31/31）。
+  - `6a9e601`：开发店全站零 404 + 全五行 5 款手串上线 + `product_sync.py` 异步媒体镜像回退修复 + SNS 双主题实投。
+  - `ed782bc` / `61367a1` / `1da6fcf`：Backblaze B2 `COMPLIANCE` 对象锁异地加密备份与离线恢复演练（`2.476s`）、AWS 实地 F4 回退/滚回演练（`197.13s` / `197.29s`）、F1 只读总检与 `ORFATE_ADMIN_DATA_KEY_ARN` 误报修复。
+  - `7b79e99` → `e0cd63d`：OpenAI 兼容中英文双语流式 AI 测算解读（Alembic `0030`，DeepSeek `deepseek-chat` 实测 EN/ZH 均流式输出至 `ready`）。
+  - `1617e2f`：修复中文 Shopify Unicode handle 卡片过滤与列表首屏闪烁（`catalog_data.py` + `collection.liquid` / `collection.ts`）。
+  - `e04e70a` / `00950a1`：后台 `ReadingAI.tsx` 升级（OpenAI 兼容接口 + 回落率 + 双语重试）、Shopify 隐私合规三项 Webhook（V11b）上线、F1 9 项数据库只读总检与旧孤儿品归档。
+  - `e6fb2de` → `79aa4d9`：实体作品卡查验 `/proxy/v1/verify` 与私有实拍图 `/proxy/v1/verify/photo` 接线（`StorefrontVerifyEnabled`、`ORFATE_LOCAL_PIECE_LOOKUP_KEY`、`StorefrontRuntimeRole` 最小权限 S3 `intake/piece-photos/*` + KMS 只读、`OrfateTestReleasePolicy` 增补 `StorefrontRuntimeRole-*` `PassRole`），CI（`47638864488`）与 OIDC Release（`47640111157`）全绿。
+  - `3de2144` → `df1f9a4`：F5 72 小时值守日报 staging 实地演练、历史回滚空资源退役清理、开发店 `zh-CN` 译文导入实测、后台阶段 2 建品传图推 Shopify 线上闭环及 [T1-AND-LAUNCH-CHECKLIST.md](../docs/T1-AND-LAUNCH-CHECKLIST.md)。
+
+### 2. AWS `us-east-1` 测试环境实时状态（Account `045878926067`）
+- **活跃栈清单（精确 7 套，零残留）**：`orfate-test-network`、`orfate-test-tailscale`、`orfate-test-foundation-prerequisites`、`orfate-test-foundation-v3`、`orfate-test-application-key`、`orfate-test-services`、`orfate-test-operations`。历史回滚栈 `orfate-test-foundation` / `orfate-test-foundation-v2` 及各自遗留空 S3 桶 / 空 ECR 仓库均已安全删除退役；无任何临时 Lambda、ALB 探针或私网 CloudShell 残留。
+- **`orfate-test-services`（当前已缩容省费）**：
+  - 变更集 `pause-staging-5-tasks-20261206` 已将 `ActivateServices` 设为 `false`（`UPDATE_COMPLETE`，仅原地修改 5 个 `AWS::ECS::Service`，其余 26 项参数与 2 项栈标签完整保留），5 个 ECS 服务当前均为 **`desired=0 / running=0 / pending=0`**。
+  - 在线模板与镜像对应提交 `79aa4d9`（Release Run `47640111157`），压缩模板 `32,071` 字节；业务参数保持 `StorefrontAccountsEnabled=true`、`StorefrontCommerceEnabled=true`、`ReadingAiEnabled=true`、`ReadingAiBaseUrl=https://api.deepseek.com/v1`、`StorefrontVerifyEnabled=true`、`ShopifyIdentityProbe=false`。
+  - **拉起恢复方法**：联调前创建变更集将 `ActivateServices` 切回 `true`（务必 `UsePreviousTemplate=True` 并保留全部其他 26 项参数与栈标签），约 2 分钟即可完整恢复 5 服务与 3 组 ALB 目标健康。
+- **RDS & Secrets Manager**：
+  - RDS PostgreSQL 16.16 已迁移至 **Alembic `0030`**；`ai_copy_versions` 激活 `id=2`（`provider='openai'`、`model='deepseek-chat'`）；所有临时实测作品/订单/媒体均已硬删归零。
+  - `orfate/test/ecs/storefront` 与 `orfate/test/ecs/admin` 已同步写入同源 32 字节 `ORFATE_LOCAL_PIECE_LOOKUP_KEY`；`orfate/test/ecs/worker` 已配置 `ORFATE_AI_API_KEY`。
+  - **安全备忘**：用户曾早先在对话中粘贴过测试 DeepSeek Key（未入库/未入日志），如用户后续轮换更新了 `orfate/test/ecs/worker` 中的 `ORFATE_AI_API_KEY`，拉起或重启 `WorkerService` 即生效。
+- **`orfate-test-operations`（持续护航）**：
+  - `BackupScheduleState=ENABLED`（Backblaze B2 `us-east-005` `COMPLIANCE` 对象锁私有桶 `orfate-test-offsite-backup`，离线 `age` 私钥仅存本机，不上传 AWS）；3 条 CloudWatch 告警（`PublicErrorRate`、`BackupFailureAlarm`、`BackupMissingAlarm`）均为 `OK`，SNS 双主题邮件订阅已确认。
+  - `StorefrontProbeUrl=""`（因 Shopify 开发店强制密码门，正式无密码生产店再启用）。
+
+### 3. Shopify 开发店状态（`orfate-dev-bpug5ck1.myshopify.com`）
+- **应用**：`Orfate Dev` 版本 `orfate-dev-12`（ID `1281575190529`，21 项权限已授权，含 `read_files`/`write_files`/`write_products`/`write_inventory`），App Proxy 指向 `https://api-test.zhonghaohao.win/proxy`，6 条 Webhook 指向 `https://api-test.zhonghaohao.win/webhooks/shopify`。
+- **商品与译文**：已归档 2 件早期孤儿品，精确保持 **5 款五行手串 `ACTIVE`**（木 `ORF-DEMO-WOOD-01`、火 `ORF-DEMO-FIRE-01`、土 `ORF-DEMO-EARTH-01`、金/水 `ORFATE-DEV-TEST-PIECE`、水 `ORF-DEMO-WATER-01`）；已通过 Shopify 原生 CSV 导齐 5 款活跃手串标题/描述（`PRODUCT` 9 条）与 16 个可见内页标题 + `About`/`How it works`/`World of Orfate` 正文（`PAGE` 19 条）的 `zh-CN` 简体中文译文，前台 `/zh` 均已实测生效。
+- **主题**：草稿主题 `Orfate v2.7.5`（`#160807059646`）已同步至最新构建（含 `v4.7`、双语 AI 解读与无闪烁目录）；已发布主题 `Horizon`（`#160759316670`）严禁改动。
+
+### 4. 给 Codex 的下一阶段接手顺序与边界
+- **全部工程与 staging 演练已清零，勿重复做已验收项**（F1 17 项、F2 技术项、F3、F4 回退与 B2 离线恢复、F5 日报演练、双语 AI、查验与实拍图、后台建品推 Shopify 均已留证归档）。
+- **接手待办详见 [T1-AND-LAUNCH-CHECKLIST.md](../docs/T1-AND-LAUNCH-CHECKLIST.md)**：
+  1. **T1 同事接入与真实录入验收**：先帮用户拉起 staging（`ActivateServices=true`），按清单给同事（`cn521.github`）配 Tailscale 最小权限 `grants`（443 + 53）、建独立后台员工账号与 Passkey，配合同事用真实 RAW 照片 + 色卡跑完 `intake.local` 录入与后台体验。
+  2. **F2 商业/内容/法务收口**：随业务提供正式商拍图、正式文案与法务/财务签署结论逐项更新 [F2-verification.md](F2-verification.md)。
+  3. **正式生产建栈与 F5 上线**：待用户升级 GitHub 计划（开启 `main` 分支保护与 `production` 人工审批人）并提供生产 AWS 账号/正式店信息后，按清单顺序部署生产 7 栈、跑生产候选 F1 预检并执行 F5 发布与 72 小时值守。
+- **操作红线**：未经用户明确批准，不碰生产 AWS、不碰正式 Shopify 店、不改开发店已发布主题 `Horizon`、不改动 `vendor/`、绝不打印/提交任何凭据或 PII。
