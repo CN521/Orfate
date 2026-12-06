@@ -38,6 +38,10 @@ class ActivationInput(ConfirmedAction):
     expected_active_id: int = Field(gt=0)
 
 
+class RetryInput(ConfirmedAction):
+    lang: Literal["en", "zh"] = "en"
+
+
 @router.get("")
 def dashboard(auth: Auth, user: Staff):
     grants = access(auth, user, "system")
@@ -47,7 +51,7 @@ def dashboard(auth: Auth, user: Staff):
             FROM ai_copy_versions ORDER BY id DESC
         """).fetchall()
         failures = connection.execute("""
-            SELECT r.public_id AS reading_id,t.model,t.copy_version_id,t.generated_at,
+            SELECT r.public_id AS reading_id,t.lang,t.model,t.copy_version_id,t.generated_at,
                 (t.inputs_enc IS NOT NULL AND NOT t.retry_used) AS can_retry
             FROM reading_texts t JOIN readings r ON r.id=t.reading_id
             WHERE t.status='fallback' AND t.deadline_at IS NOT NULL
@@ -116,7 +120,7 @@ def activate(
 
 @router.post("/readings/{reading_id}/retry", dependencies=WRITE)
 def retry_reading(
-    reading_id: UUID, body: ConfirmedAction, request: Request, auth: Auth, user: Staff
+    reading_id: UUID, body: RetryInput, request: Request, auth: Auth, user: Staff
 ):
     access(auth, user, "system", write=True)
     if not enabled():
@@ -131,9 +135,9 @@ def retry_reading(
                 text("""
             SELECT t.id,t.version,t.status,t.retry_used,t.generation,(t.inputs_enc IS NOT NULL) AS has_inputs
             FROM reading_texts t JOIN readings r ON r.id=t.reading_id
-            WHERE r.public_id=:reading AND t.lang='en' FOR UPDATE OF t
+            WHERE r.public_id=:reading AND t.lang=:lang FOR UPDATE OF t
         """),
-                {"reading": reading_id},
+                {"reading": reading_id, "lang": body.lang},
             )
             .mappings()
             .one_or_none()
