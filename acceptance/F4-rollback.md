@@ -94,7 +94,20 @@ Codex 于 2026-11-24（香港时间）使用 E7 的 `3930ce0` 作为旧版，F3 
 
 [计时及摘要][report] · [运行日志][run-log] · [旧主题 ZIP][previous-zip] · [候选主题 ZIP][candidate-zip]
 
-计时不含镜像构建和发布前备份制作。AWS ECS、RDS、备份镜像和 Shopify 开发店的实际切回待测试环境验收。异地备份的数据库与媒体恢复仍按卷 6 §4.7 单独演练。
+计时不含镜像构建和发布前备份制作。异地备份的数据库与媒体恢复见 [恢复演练记录](Recovery-drill.md)。
+
+## AWS 测试环境实地回退演练记录（2026-12-06）
+
+2026-12-06（台北时间）在 AWS `us-east-1` 测试账号（`045878926067`）对真实运行中的 `orfate-test-services` 与 `orfate-test-operations` 栈完成从当前版本 `6a9e601` 回退至上一已验证版本 `803879a`（同属 Alembic `0029` 兼容 schema），完成全 TLS 探活核验后平滑滚回 `6a9e601`。全程使用 `UsePreviousTemplate=True` 原地保留所有业务参数与栈标签，变更集审查仅允许不可变的 `AWS::ECS::TaskDefinition` 创建新修订，5 个 `AWS::ECS::Service` 与 `DailyBackupSchedule` 均为 `Replacement: False`。
+
+| 阶段 | 时间（UTC）与耗时 | 实测结果与证据 |
+| --- | --- | --- |
+| 基线与 RDS PITR 核对 | `04:38Z` | 确认 `orfate-test-services` 运行 `6a9e601`（`@sha256:066280f1...`）、`orfate-test-operations` 运行 `backup-6a9e601`（`@sha256:087d93f8...`），上一版 `803879a` 双镜像（`@sha256:53db556a...` / `@sha256:5a0ca4b4...`）均在 ECR 可用；测试 RDS `orfate-test-foundation-v3-database-l9dlyw7s8rqb` 自动备份可用（`BackupRetentionPeriod=1`，自动快照 `2026-12-04-05-45` 与 `2026-12-05-08-52` 为 `available`，`LatestRestorableTime = 2026-12-06 04:32:23Z`）。 |
+| **实地回退至 `803879a`** | `04:42:28Z → 04:45:45Z`<br>**总计 `197.13 秒`**（CFN `181.03s`） | 执行变更集 `f4-drill-rollback-services-803879a` 与 `f4-drill-rollback-ops-803879a`，双栈均达 `UPDATE_COMPLETE`。5 个 ECS 服务（`admin:8`、`beat:6`、`intake:6`、`storefront:9`、`worker:9`）均确认 `desired=1 / running=1 / pending=0`、容器 `HEALTHY` 且镜像切回 `803879a`；`orfate-test-operations-backup:6` 切回 `backup-803879a` 且 `BackupScheduleState=ENABLED`；3 组 ALB 目标组（`Admin` / `Intake` / `Storefront`）均 `healthy`。 |
+| 回退版端到端 TLS 探活 | `04:46Z` | Windows 本机经 Tailscale 与公网全 TLS 直连复测全部通过：`admin-test` `/` 200 & `/admin/v1/auth/session` 401、`intake-test` `/healthz` 200、`api-test` `/` 404 & `/proxy/v1/ping` 403。 |
+| **平滑滚回 `6a9e601`** | `04:48:19Z → 04:51:37Z`<br>**总计 `197.29 秒`**（CFN `181.06s`） | 执行变更集 `f4-drill-rollforward-services-6a9e601` 与 `f4-drill-rollforward-ops-6a9e601`，双栈均达 `UPDATE_COMPLETE`。5 个 ECS 服务（`admin:9`、`beat:7`、`intake:7`、`storefront:10`、`worker:10`）与 `orfate-test-operations-backup:7` 全部恢复至 `6a9e601` 且 `HEALTHY`，3 组 ALB 目标组均 `healthy`，`BackupScheduleState=ENABLED` 保持不变；Windows 全 TLS 复测通过。 |
+
+**测试环境边界说明**：本次已完成 AWS 服务端与备份镜像的真实回退/滚回计时（约 **3 分 17 秒**）及 RDS 连续时间点恢复窗口确认；开发店已发布主题仍为 `Horizon`（草稿主题 `#160807059646` 未发布，故本次未触碰已发布主题），正式店主题切换回退与生产 RDS PITR 建新库演练留待生产上线前签署。
 
 ## 重现本地演练
 

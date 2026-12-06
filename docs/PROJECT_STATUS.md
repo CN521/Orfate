@@ -12,7 +12,7 @@
 | 后台与录入 | 后台已具备账号权限、审批、库与采购、商品、库存、实拍图、发货和售后等模块的源码与本地验证。2026-12-05 已完成两阶段后台升级并上线 `https://admin-test.zhonghaohao.win/`：① 阶段 1 按 `Orfate_店铺预览_v4.7.html` 风格完成暖米石色 + 五行矿物色系 UI、4 组业务导航、中文结构化采购/配件表单、色卡测色引导入口及超管运营字段权限修复，并灌入天然石样例与有属性构成样品；② 阶段 2（`803879a`，CI Run `47501417714` + Release Run `47502333408`）上线后台直接新建/编辑商品、商品传图（经 S3 `catalog-uploads/*` + Shopify Staged Uploads）与一键推送 Shopify 双向同步，以及构成工作台下拉/保存引导与 Shopify 状态差异中文文案优化。AWS 测试后台已在 Chrome 经 Tailscale 使用测试超管登录并绑定 WebAuthn Passkey。录入工具拥有本地页面，AWS 录入 API 可经 Tailscale 访问，已验证 `/healthz`；真实素材的完整录入流程待验收。 |
 | 测试基础设施 | AWS `us-east-1` 共 7 个测试栈已部署。测试库为 PostgreSQL 16.16、Alembic `0029`。2026-12-05 经变更集恢复 `ActivateServices=true`，五个 ECS 服务各 1 期望、1 运行、0 等待，五个容器和三组 ALB 目标均健康。镜像、其他参数和标签已回读一致。后台、录入与开发店 App Proxy 已验证可用。 |
 | Shopify 联调 | Orfate Dev 应用最近记录为 `orfate-dev-12`（ID `1281575190529`，17 项权限已授权，新增 `read_files`/`write_files`/`write_products`/`write_inventory`），开发店为 `orfate-dev-bpug5ck1.myshopify.com`。App Proxy 指向 AWS 测试入口，六条开发店 Webhook 指向 AWS。2026-12-06 已补齐开发店全部内页（`about` 可见 + `how-it-works`/`our-world`/`faq`/`verify`/`wishlist`/`my-pieces` 与 `journal` 博客），并经真实 S3 `catalog-uploads/*` + ECS Worker `product_upsert` 同步上架 4 款五行天然石手串（木 `ORF-DEMO-WOOD-01`、火 `ORF-DEMO-FIRE-01`、土 `ORF-DEMO-EARTH-01`、水 `ORF-DEMO-WATER-01`），配合既有金/水样品 `ORFATE-DEV-TEST-PIECE` 已在开发店实现木/火/土/金/水全五行 `ACTIVE` 覆盖。验证码、Passkey、访问凭据和付款链接都由所属系统管理。 |
-| 发布与运维准备 | 远端 `main` 已建立并设为默认分支，GitHub `test` 环境已锁定仅允许 `main` 部署（策略 ID `69513975`）。`Orfate CI` 与 `Orfate AWS release` OIDC `test` 发布已多次端到端验证通过（最近 `6a9e601` Run `47604247008`，`production` 作业安全阻断于审批）。2026-12-06 已完成 SNS 双主题邮件告警确认、Backblaze B2 `COMPLIANCE` 对象锁异地加密备份上线、`BackupScheduleState=ENABLED` 开启每日定时备份，以及本机离线 `age` 解密 + 空库 `postgres:16` 恢复演练（解密 + 恢复 `2.476s`）。`StorefrontProbeUrl` 仍留待正式公开探测配置。 |
+| 发布与运维准备 | 远端 `main` 已建立并设为默认分支，GitHub `test` 环境已锁定仅允许 `main` 部署（策略 ID `69513975`）。`Orfate CI` 与 `Orfate AWS release` OIDC `test` 发布已多次端到端验证通过（最近 `6a9e601` Run `47604247008`，`production` 作业安全阻断于审批）。2026-12-06 已全部完成测试环境运维四项闭环：① SNS 双主题邮件告警确认；② Backblaze B2 `COMPLIANCE` 对象锁异地加密备份上线与 `BackupScheduleState=ENABLED` 每日定时备份；③ 本机离线 `age` 解密 + 空库 `postgres:16` 恢复演练（`2.476s`）；④ AWS 实地 F4 回退与滚回演练（`6a9e601` → `803879a` 回退 `197.13s`、滚回 `197.29s`，含 RDS PITR 窗口核验与全 TLS 探活）。`StorefrontProbeUrl` 仍留待正式公开探测配置。 |
 
 ## 正在推进与已知问题
 
@@ -25,8 +25,8 @@
 
 ## 下一阶段顺序
 
-1. 测试服务、告警通知与异地加密备份/恢复演练均已就绪。待同事上线后完成 Tailscale 最小权限接入与独立后台账号开通，再验收后台体验及真实素材录入闭环。
-2. 正式生产上线前升级 GitHub 计划以启用 `main` 分支保护及 `production` 环境审批人，并补全自动回退演练证据。
+1. 测试服务、告警通知、异地加密备份/恢复与 AWS F4 回退演练均已就绪。待同事上线后完成 Tailscale 最小权限接入与独立后台账号开通，再验收后台体验及真实素材录入闭环。
+2. 正式生产上线前升级 GitHub 计划以启用 `main` 分支保护及 `production` 环境审批人，并按需配置 `StorefrontProbeUrl` 主动探活。
 3. 补齐正式商品实拍照片、全站中英文业务文案及 Shopify 托管页译文复核。
 4. 按 [F5 上线门槛](../acceptance/F5-launch.md#上线关口) 关闭正式发布前的开放项。正式环境、生产数据、真实支付与生产切换均不在已验收范围内。
 
