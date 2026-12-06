@@ -3,7 +3,10 @@
 ## 开始工作
 
 - Orfate 是天然石手串店铺及其管理、录入和履约系统。先读 [项目状态](docs/PROJECT_STATUS.md) 与 [架构](docs/ARCHITECTURE.md)，再按任务查阅相关源码和验收记录。AWS 接力见 [测试环境交接](acceptance/AWS-staging-handoff.md)。[README](README.md) 包含模块操作说明，遇到云端状态的旧描述以更新的 F2/F3 证据为准。
-- Codex 与 Antigravity 轮班使用私有仓库 `CN521/Orfate` 的 `origin/feat/antigravity-continue`。开始先运行 `git status --short --branch`、`git fetch origin` 和 `git pull --ff-only`，再看 `git log -n 5 --stat` 以及 [F2](acceptance/F2-verification.md)、[F3](acceptance/F3-acceptance.md) 的最新记录。若有本地修改、分叉或远端变更，先核对并保留已有工作。避免强制重置、覆盖文件或强推。若默认 GitHub 身份有误，使用 CN521 账号。
+- **分工与轮班约定**：
+  - **Antigravity** 为默认主要执行者（负责代码实现、测试回归、AWS 测试环境与 Shopify 开发店操作及文档同步）。
+  - **Codex** 默认担任**产品经理与独立审核官**，侧重需求拆解、对照原技术手册/视觉源稿审阅代码与验收证据、输出分级审核结论（P0/P1/通过）及下一步指令；默认保持只读，**仅在用户本轮明确指令修改或执行时才动手改动文件、提交代码或操作外部环境**。
+- 双方共用私有仓库 `CN521/Orfate` 的 `origin/feat/antigravity-continue`（并与默认分支 `origin/main` 同步）。开始先运行 `git status --short --branch`、`git fetch origin` 和 `git pull --ff-only`，再看 `git log -n 5 --stat` 以及 [F2](acceptance/F2-verification.md)、[F3](acceptance/F3-acceptance.md) 的最新记录。若有本地修改、分叉或远端变更，先核对并保留已有工作。避免强制重置、覆盖文件或强推。若默认 GitHub 身份有误，使用 CN521 账号。
 - 交班前运行本轮相关检查，在 F2/F3 记录测试证据和外部环境变化，按用户授权提交并推送同一分支。交班摘要写明最新提交、本轮完成项、外部变更和下一步。需要并行开发时使用独立分支，避免同时改同一批文件。
 
 ## 技术栈与目录
