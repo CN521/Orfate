@@ -1,0 +1,22 @@
+<section class="wishlist-page" data-wishlist-page data-root="{{ routes.root_url | escape }}">
+  <nav class="container-page crumb" aria-label="Breadcrumb">
+    <a href="{{ routes.root_url }}">{{ shop.name | escape }}</a>
+    <span class="sep" aria-hidden="true">—</span>
+    <span>{{ 'storefront.favorites' | t }}</span>
+  </nav>
+  <header class="collection-head">
+    <div class="container-page">
+      <p class="editorial-eyebrow">{{ shop.name | escape }}</p>
+      <h1 class="t-h1">{{ 'storefront.favorites' | t }}</h1>
+    </div>
+  </header>
+  <div class="container-page section-space">
+    {% if settings.orfate_bag_enabled %}
+      <p class="bag-status" data-bag-status role="status">{{ 'storefront.loading_your_favorites' | t }}</p>
+      <div class="bag-groups" data-bag-items></div>
+    {% else %}
+      <p>{{ 'storefront.favorites_are_currently_unavailable' | t }}</p>
+    {% endif %}
+    <div style="margin-top:24px"><a class="btn btn-outline" href="{{ routes.all_products_collection_url }}">{{ 'storefront.continue_exploring' | t }}</a></div>
+  </div>
+</section>

@@ -1,13 +1,4 @@
-<section class="container-page section-space" data-wishlist-page data-root="{{ routes.root_url | escape }}">
-  <h1 class="t-h1">{{ 'storefront.favorites' | t }}</h1>
-  {% if settings.orfate_bag_enabled %}
-    <p class="bag-status" data-bag-status role="status">{{ 'storefront.loading_your_favorites' | t }}</p>
-    <div class="bag-groups" data-bag-items></div>
-  {% else %}
-    <p>{{ 'storefront.favorites_are_currently_unavailable' | t }}</p>
-  {% endif %}
-  <a class="btn" href="{{ routes.all_products_collection_url }}">{{ 'storefront.continue_exploring' | t }}</a>
-</section>
+{% render 'wishlist-content' %}
 {% schema %}
 {"name":"Favorites"}
 {% endschema %}

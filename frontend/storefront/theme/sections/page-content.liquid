@@ -12,6 +12,14 @@
   {% render 'orders-page', enabled: settings.orfate_orders_enabled, aftersales_enabled: settings.orfate_aftersales_enabled, aftersales_url: pages.aftersales.url, account_url: pages['my-home'].url %}
 {% elsif page.handle == 'aftersales' and template.suffix == blank %}
   {% render 'aftersales-page' %}
+{% elsif page.handle == 'verify' and template.suffix == blank %}
+  {% render 'verify-piece-content' %}
+{% elsif page.handle == 'wishlist' and template.suffix == blank %}
+  {% render 'wishlist-content' %}
+{% elsif page.handle == 'my-pieces' and template.suffix == blank %}
+  {% render 'my-pieces-content' %}
+{% elsif page.handle == 'faq' and template.suffix == blank %}
+  {% render 'faq-default' %}
 {% else %}
   <article class="info-page">
     <nav class="container-page crumb" aria-label="Breadcrumb">
@@ -35,7 +43,7 @@
         </div>
       </div>
     {% endif %}
-    {% if template.suffix == 'how-it-works' %}
+    {% if template.suffix == 'how-it-works' or page.handle == 'how-it-works' %}
       <section class="section-space container-page">
         <div class="five-grid">
           <div class="five-card"><span class="element-dot wood" aria-hidden="true"></span><h2 class="t-h2">{{ 'storefront.wood' | t }}</h2></div>

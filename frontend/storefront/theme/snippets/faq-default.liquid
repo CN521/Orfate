@@ -1,0 +1,54 @@
+{% assign is_zh = false %}
+{% assign lang_code = localization.language.iso_code | downcase %}
+{% if lang_code contains 'zh' %}{% assign is_zh = true %}{% endif %}
+<section class="faq-page" data-faq-page>
+  <header class="faq-hero">
+    <div class="container-page">
+      <h1 class="t-h1">{{ 'storefront.faq_hero_title' | t }}</h1>
+      <p class="faq-hero-sub">{{ 'storefront.faq_hero_sub' | t }}</p>
+    </div>
+  </header>
+  <div class="faq-tabbar">
+    <div class="container-page faq-tabs" role="tablist" aria-label="{{ 'storefront.frequently_asked_questions' | t }}">
+      <button type="button" class="faq-tab" role="tab" data-faq-tab="0" aria-selected="true">{% if is_zh %}测算{% else %}Reading{% endif %}</button>
+      <button type="button" class="faq-tab" role="tab" data-faq-tab="1" aria-selected="false">{% if is_zh %}作品{% else %}Pieces{% endif %}</button>
+      <button type="button" class="faq-tab" role="tab" data-faq-tab="2" aria-selected="false">{% if is_zh %}订单与配送{% else %}Orders &amp; Shipping{% endif %}</button>
+      <button type="button" class="faq-tab" role="tab" data-faq-tab="3" aria-selected="false">{% if is_zh %}退换与售后{% else %}Returns &amp; Care{% endif %}</button>
+      <button type="button" class="faq-tab" role="tab" data-faq-tab="4" aria-selected="false">{% if is_zh %}账户与数据{% else %}Account &amp; Privacy{% endif %}</button>
+    </div>
+  </div>
+  <div class="container-page section-space">
+    <div class="faq-container">
+      <div class="faq-groups">
+        <details class="faq-item" data-faq-group="0" open>
+          <summary><span>{% if is_zh %}我的解读告诉了我什么？{% else %}What does my reading show me?{% endif %}</span></summary>
+          <div class="prose faq-answer">{% if is_zh %}两件事：你生来的五行构成（各有多少），以及此刻最值得留在你身边的那一面，并分出底色需要与此刻需要。它不预测任何事。{% else %}Two things: your innate five-element balance, and what is most supportive to keep close right now — separated into lifetime and current needs. It never predicts events.{% endif %}</div>
+        </details>
+        <details class="faq-item" data-faq-group="0">
+          <summary><span>{% if is_zh %}不知道准确的出生时间可以测算吗？{% else %}Can I take a reading without knowing my exact birth time?{% endif %}</span></summary>
+          <div class="prose faq-answer">{% if is_zh %}可以。你可以选择只填小时、时间段或选择「不确定」，系统会按稳健口径输出在所有可能时辰中一致成立的结论。{% else %}Yes. You can choose an hour, a time range, or mark it unknown. Orfate evaluates across the full range and only shows what holds consistently.{% endif %}</div>
+        </details>
+        <details class="faq-item" data-faq-group="0">
+          <summary><span>{% if is_zh %}为什么要问出生登记性别？{% else %}Why do you ask for sex recorded at birth?{% endif %}</span></summary>
+          <div class="prose faq-answer">{% if is_zh %}这只用于计算元素如何随时间（当期）变化，为选填项；不填仍然可以得到完整的本命解读，且不会向任何亲友展示。{% else %}It is optional and used solely to compute how elements shift over time (current period). Leaving it blank still gives you a complete lifetime reading.{% endif %}</div>
+        </details>
+        <details class="faq-item" data-faq-group="1" hidden>
+          <summary><span>{% if is_zh %}天然石作品每一件都一样吗？{% else %}Is every natural stone piece identical?{% endif %}</span></summary>
+          <div class="prose faq-answer">{% if is_zh %}天然矿石的纹理、冰裂与色泽天然各异，每件出库作品均有唯一编号与实拍留档，可在「查验作品」页面核验。{% else %}Every natural stone has its own grain and subtle shade. Each finished piece carries an engraved number and verification card you can check on our Verify page.{% endif %}</div>
+        </details>
+        <details class="faq-item" data-faq-group="2" hidden>
+          <summary><span>{% if is_zh %}不登录可以查询订单吗？{% else %}Can I look up an order without signing in?{% endif %}</span></summary>
+          <div class="prose faq-answer">{% if is_zh %}可以。进入页脚或菜单中的「查询订单」，输入订单号与下单邮箱即可查看最新订单状态。{% else %}Yes. Visit Find an order from the menu or footer and enter your order number and email address to view your status.{% endif %}</div>
+        </details>
+        <details class="faq-item" data-faq-group="3" hidden>
+          <summary><span>{% if is_zh %}如何申请退换或维修服务？{% else %}How do I request a return or repair?{% endif %}</span></summary>
+          <div class="prose faq-answer">{% if is_zh %}登录「我的主页」后打开对应订单详情即可提交退换、运输问题或维修申请，并上传照片或视频凭证。{% else %}Sign in to My Home, open your order detail, and submit a return, shipping support, or repair request with photo or video evidence.{% endif %}</div>
+        </details>
+        <details class="faq-item" data-faq-group="4" hidden>
+          <summary><span>{% if is_zh %}我的出生信息会被分享或出售吗？{% else %}Is my birth information ever shared or sold?{% endif %}</span></summary>
+          <div class="prose faq-answer">{% if is_zh %}不会。出生信息加密存储并仅用于计算你的五行结果，不会用于广告投放，也不会出售或分享给第三方。{% else %}Never. Your birth details are encrypted and used exclusively to calculate your five-element reading — never sold or shared with third parties.{% endif %}</div>
+        </details>
+      </div>
+    </div>
+  </div>
+</section>
