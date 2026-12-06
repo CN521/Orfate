@@ -5,6 +5,7 @@ type ElementName = typeof ELEMENTS[number];
 type Mode = "light" | "dark" | "system";
 export type DisplayPreferences = {appearance:Mode; palette:"element" | "original"; view:"grid" | "list"};
 const KEY = "orfate.display.v1";
+const CONTEXT_ELEMENT_KEY = "orfate.context-element.v1";
 let mode: Mode = "system";
 let original = false;
 let view: DisplayPreferences["view"] = "grid";
@@ -22,6 +23,13 @@ function storedPreferences() {
     original = settings.original === true;
     if (settings.view === "list") view = "list";
   } catch { /* Storage can be unavailable in embedded browsers. */ }
+  try {
+    if (document.body.dataset.themeScope === "context") {
+      const remembered = sessionStorage.getItem(CONTEXT_ELEMENT_KEY);
+      const matched = ELEMENTS.find(element => remembered === element);
+      if (matched) context = matched;
+    }
+  } catch { /* Session storage can be unavailable in embedded browsers. */ }
 }
 
 function persist() {
@@ -41,6 +49,12 @@ function apply() {
 
 export function setThemeElement(value: unknown) {
   context = ELEMENTS.find(element => value === element);
+  try {
+    if (document.body.dataset.themeScope === "context" || document.querySelector("[data-reading-workflow]")) {
+      if (context) sessionStorage.setItem(CONTEXT_ELEMENT_KEY, context);
+      else sessionStorage.removeItem(CONTEXT_ELEMENT_KEY);
+    }
+  } catch { /* Ignore storage failures in embedded browsers. */ }
   apply();
 }
 

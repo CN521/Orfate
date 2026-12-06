@@ -181,7 +181,7 @@ export async function initCollection() {
       if (part.disclosure) {
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "catalog-divider text-link";
+        button.className = "catalog-divider btn btn-outline catalog-disclosure-btn";
         button.setAttribute("aria-expanded", String(expanded));
         button.textContent = expanded ? t("Hide other pieces") : t("Browse other pieces");
         button.onclick = async () => {
@@ -309,6 +309,7 @@ export async function initCollection() {
     const controller = new AbortController();
     listingRequest = controller;
     page = 0;
+    if (!result) host.setAttribute("data-catalog-loading", "");
     status.textContent = t("Loading pieces…");
     const query = personQuery(current);
     query.set("sort", sort);
@@ -317,6 +318,7 @@ export async function initCollection() {
     try {
       const reply = await request<Listing>(`/listing?${query}`, {redirectOnLogin:false, signal:controller.signal});
       if (controller.signal.aborted) return;
+      host.removeAttribute("data-catalog-loading");
       result = reply;
       current.period = reply.period;
       resultContext = {...current};
@@ -324,11 +326,19 @@ export async function initCollection() {
       controls.hidden = false;
       fallback.hidden = true;
       output.hidden = false;
+      const hasPrimary = Boolean(
+        reply.sections.pieces?.length ||
+        reply.sections.recommended?.length ||
+        reply.sections.attributeless?.length,
+      );
+      const hasUnmatchedOnly = matched(current.mode) && reply.reading_available && !hasPrimary && Boolean(reply.sections.unmatched?.length);
       status.textContent = reply.no_recommendation
         ? t("This birth-time range is too broad for reliable recommendations. You can still explore pieces without an element.")
         : matched(current.mode) && !reply.reading_available
           ? t("Create a reading to see pieces for you.")
-          : Object.values(reply.sections).some(items => items.length) ? "" : t("No pieces match these filters.");
+          : hasUnmatchedOnly
+            ? t("No pieces in the current catalog match this reading yet. You can browse other pieces below or view all five-element pieces.")
+            : Object.values(reply.sections).some(items => items.length) ? "" : t("No pieces match these filters.");
       const readingLink = controls.querySelector<HTMLElement>("[data-catalog-reading]");
       if (readingLink) readingLink.hidden = !matched(current.mode) || reply.reading_available;
       for (const button of modeButtons) button.setAttribute("aria-pressed", String(button.dataset.mode === current.mode));
@@ -351,6 +361,7 @@ export async function initCollection() {
       await render();
     } catch (error) {
       if (controller.signal.aborted) return;
+      host.removeAttribute("data-catalog-loading");
       status.textContent = result
         ? error instanceof StorefrontError ? error.message : t("Pieces are temporarily unavailable.")
         : "";

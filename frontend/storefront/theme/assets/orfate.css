@@ -1163,6 +1163,10 @@ body:has([data-reading-state="lookup"]) .nav-dropdown>.menu-links{background:#F5
 .pdp-support-row .text-link{font-size:.75rem;color:var(--color-text-secondary);border:0;background:none;padding:0;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
 .pdp-desc{padding-top:10px;border-top:1px solid var(--rl-cline)}
 .collection-page .section-space:has(>[data-catalog-results][hidden]){padding-block:0}
+body[data-theme-scope="context"],body[data-theme-scope="context"] :is(.store-header,.store-footer,.collection-head,.modebar){transition:background-color 600ms var(--ease-out),color 600ms var(--ease-out),border-color 600ms var(--ease-out)}
+[data-catalog-loading] [data-catalog-native]{opacity:0;pointer-events:none}
+.catalog-status:not(:empty){padding:14px 18px;margin-top:8px;background:var(--rl-cbg);border:1px solid var(--rl-cline);color:var(--color-text-secondary);font-size:.875rem;line-height:1.6}
+.catalog-disclosure-btn{margin-top:16px;min-height:42px;padding:8px 20px;font-size:.8125rem;letter-spacing:.04em}
 
 /* My Home v4.7: centered guest sign-in gate + left-sidebar workspace */
 .home-guest-gate:not([hidden]){max-width:420px;margin:clamp(40px,8vw,92px) auto;display:grid;gap:14px}

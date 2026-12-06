@@ -427,5 +427,6 @@
   "You’re on the restock list.": "你已订阅到货通知。",
   "You’ve used all three changes for this field this year.": "此字段今年的三次修改机会已用完。",
   "Zoom in": "放大",
-  "and": "和"
+  "and": "和",
+  "No pieces in the current catalog match this reading yet. You can browse other pieces below or view all five-element pieces.": "当前上架作品中暂未找到与此五行匹配的推荐款，你可以点击下方浏览其他作品，或切换「全部五行饰品」查看。"
 }
