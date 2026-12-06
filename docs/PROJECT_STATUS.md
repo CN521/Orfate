@@ -1,6 +1,6 @@
 # Orfate 项目状态
 
-本页更新至 2026-12-05（台北时间）AWS 测试环境恢复。接力分支为 `origin/feat/antigravity-continue`，与 `origin/main` 的共同交接基线为 `8641e5c`。AWS、Shopify 和 GitHub 外部状态来自 [F2 最新复核](../acceptance/F2-verification.md#法务网络和灾备) 和 [F3 实测](../acceptance/F3-acceptance.md#aws-测试环境启动核验)。继续联调前以实时查询为准。
+本页更新至 2026-12-06（台北时间）测试环境告警、异地加密备份与离线恢复演练闭环。接力分支为 `origin/feat/antigravity-continue`，与 `origin/main` 同步推进。AWS、Shopify 和 GitHub 外部状态来自 [F2 最新复核](../acceptance/F2-verification.md#法务网络和灾备) 和 [F3 实测](../acceptance/F3-acceptance.md#aws-测试环境启动核验)。继续联调前以实时查询为准。
 
 ## 已完成和已验收
 
@@ -12,22 +12,22 @@
 | 后台与录入 | 后台已具备账号权限、审批、库与采购、商品、库存、实拍图、发货和售后等模块的源码与本地验证。2026-12-05 已完成两阶段后台升级并上线 `https://admin-test.zhonghaohao.win/`：① 阶段 1 按 `Orfate_店铺预览_v4.7.html` 风格完成暖米石色 + 五行矿物色系 UI、4 组业务导航、中文结构化采购/配件表单、色卡测色引导入口及超管运营字段权限修复，并灌入天然石样例与有属性构成样品；② 阶段 2（`803879a`，CI Run `47501417714` + Release Run `47502333408`）上线后台直接新建/编辑商品、商品传图（经 S3 `catalog-uploads/*` + Shopify Staged Uploads）与一键推送 Shopify 双向同步，以及构成工作台下拉/保存引导与 Shopify 状态差异中文文案优化。AWS 测试后台已在 Chrome 经 Tailscale 使用测试超管登录并绑定 WebAuthn Passkey。录入工具拥有本地页面，AWS 录入 API 可经 Tailscale 访问，已验证 `/healthz`；真实素材的完整录入流程待验收。 |
 | 测试基础设施 | AWS `us-east-1` 共 7 个测试栈已部署。测试库为 PostgreSQL 16.16、Alembic `0029`。2026-12-05 经变更集恢复 `ActivateServices=true`，五个 ECS 服务各 1 期望、1 运行、0 等待，五个容器和三组 ALB 目标均健康。镜像、其他参数和标签已回读一致。后台、录入与开发店 App Proxy 已验证可用。 |
 | Shopify 联调 | Orfate Dev 应用最近记录为 `orfate-dev-12`（ID `1281575190529`，17 项权限已授权，新增 `read_files`/`write_files`/`write_products`/`write_inventory`），开发店为 `orfate-dev-bpug5ck1.myshopify.com`。App Proxy 指向 AWS 测试入口，六条开发店 Webhook 指向 AWS。2026-12-06 已补齐开发店全部内页（`about` 可见 + `how-it-works`/`our-world`/`faq`/`verify`/`wishlist`/`my-pieces` 与 `journal` 博客），并经真实 S3 `catalog-uploads/*` + ECS Worker `product_upsert` 同步上架 4 款五行天然石手串（木 `ORF-DEMO-WOOD-01`、火 `ORF-DEMO-FIRE-01`、土 `ORF-DEMO-EARTH-01`、水 `ORF-DEMO-WATER-01`），配合既有金/水样品 `ORFATE-DEV-TEST-PIECE` 已在开发店实现木/火/土/金/水全五行 `ACTIVE` 覆盖。验证码、Passkey、访问凭据和付款链接都由所属系统管理。 |
-| 发布与运维准备 | 远端 `main` 已建立并设为默认分支，GitHub `test` 环境已锁定仅允许 `main` 部署（策略 ID `69513975`）。2026-12-04 首次端到端跑通 `Orfate CI`（Run `47364610718` 全绿）与 `Orfate AWS release` OIDC `test` 发布（Run `47365726702`，推送 `1311f7f` 应用/备份双镜像、完成迁移、`orfate-test-services` 5 服务 / 3 ALB 健康冒烟及 `orfate-test-operations` 更新；`production` 作业于审批检查安全阻断）。异地备份调度仍为 `DISABLED`，`StorefrontProbeUrl` 为空。 |
+| 发布与运维准备 | 远端 `main` 已建立并设为默认分支，GitHub `test` 环境已锁定仅允许 `main` 部署（策略 ID `69513975`）。`Orfate CI` 与 `Orfate AWS release` OIDC `test` 发布已多次端到端验证通过（最近 `6a9e601` Run `47604247008`，`production` 作业安全阻断于审批）。2026-12-06 已完成 SNS 双主题邮件告警确认、Backblaze B2 `COMPLIANCE` 对象锁异地加密备份上线、`BackupScheduleState=ENABLED` 开启每日定时备份，以及本机离线 `age` 解密 + 空库 `postgres:16` 恢复演练（解密 + 恢复 `2.476s`）。`StorefrontProbeUrl` 仍留待正式公开探测配置。 |
 
 ## 正在推进与已知问题
 
 - **产品经理自助体验**已完成独立只读账号预演。用户在已接入 Tailscale 的设备上完成首次登录和两步验证，用普通员工账号读取了测试商品、库存和订单，账号管理接口拒绝访问。产品经理本人在其设备和独立账号上的体验、真实素材录入仍待验收。[测试后台](https://admin-test.zhonghaohao.win/) · [F3 预演记录](../acceptance/F3-acceptance.md#aws-测试环境启动核验)
 - **自动发布安全与可用性（测试环境已闭环；生产侧待升级 GitHub 计划）**。2026-12-04 已通过 `Orfate CI`（`47364610718`）与 `Orfate AWS release`（`47365726702`）端到端实测验证 `test` 自动发布：`orfate-test-release` 信任策略严格锁定 GitHub 不可变 ID `sub`（`repo:CN521@50309542/Orfate@1478791413:environment:test`），`OrfateTestReleasePolicy` 保持最小权限（`ecs:RunTask` 限定测试迁移任务 + `ecs:cluster` 条件、`iam:PassRole` 按服务拆分、`iam:PutRolePolicy` 仅限 `BackupSchedulerRole-*`、对自身及 `orfate-test-services-*` 经模拟确认拒绝）；`release.py` 已补齐 `compact_template()` 与 `stack_tags()`。私有免费仓库调用 `branches/main/protection` 返回 HTTP 403，正式生产发布前需升级 GitHub Pro/Team 以开启 `main` 分支保护与 `production` 人工审批人。[AWS 交接复核](../acceptance/AWS-staging-handoff.md#codex-接班复核)
-- **告警和异地备份**。2026-12-06 已完成测试环境两个 KMS 加密 SNS 主题（`Urgent`、`Important`）的邮件订阅确认与可控测试告警实投（`MessageId` `8f4ab80f...` / `7ce2a5a7...`），并核对 3 条 CloudWatch 告警（`PublicErrorRate` → `Urgent`、`BackupFailureAlarm` & `BackupMissingAlarm` → `Important`）已正确绑定；当前 `BackupMissingAlarm` 因 `BackupScheduleState=DISABLED` 处于预期 `ALARM`。下一步待确认支持 S3 Object Lock（`COMPLIANCE`）的异地服务商（推荐 Backblaze B2 或独立 AWS 账号 S3 桶）、凭据、接收方公钥后开启备份并做恢复演练。现有测试 RDS 自动备份保留 1 天。
+- **告警和异地备份（测试环境已闭环）**。2026-12-06 已完成：① 两个 KMS 加密 SNS 主题（`Urgent`、`Important`）邮件订阅确认与可控测试告警实投（`MessageId` `8f4ab80f...` / `7ce2a5a7...`）；② Backblaze B2 `us-east-005` 私有加密 + `COMPLIANCE` 对象锁桶 `orfate-test-offsite-backup` 接入，ECS `BackupTask`（`2cc75c74...`）首次实跑 `backup_success` 并落盘 7 个 `COMPLIANCE` 锁定对象（DB 保留 30 天、媒体及清单保留 730 天），CloudWatch 记入 `BackupSucceeded = 1.0`，且已通过变更集 `enable-staging-backup-schedule` 开启每日定时备份（`BackupScheduleState=ENABLED`）；③ 本机以 `pull_backup.py` 拉取校验并用离线 `age` 私钥完成内存解密与 `postgres:16` 空库 `pg_restore` 恢复验证（总耗时 `2.476s`，核对 `alembic_version=0029`、5 款五行手串及 5 条媒体清单记录）。现有测试 RDS 自动备份保留 1 天；正式环境异地桶、正式离线密钥托管与 RDS PITR 留待生产上线前签署。[恢复演练记录](../acceptance/Recovery-drill.md#测试环境异地加密备份与离线恢复实测2026-12-06)
 - **V10c 上传、延迟、流式播放与付款轮询（已完成闭环）**。开发店草稿主题经 App Proxy 和 AWS 测试环境已完成 2 MiB 照片、12 MiB 视频及 16 MiB 混合附件上传（混合附件首试中断后同键重试 200、24.51 秒），12 MiB 视频重载后可播完并拖动（HTTP 206 及匹配 `Content-Range`）；实测通过付款轮询 6 次耗尽、`Check payment status` 离线中断降级（`ERR_INTERNET_DISCONNECTED`，不重复下单）及恢复网络后手动找回付款链接；并经临时测试探针配对实测确认 Shopify App Proxy 0–55 秒延迟全部返回 200、65 秒返回 504（直连公网 ALB 65 秒仍返回 200），实证代理超时上限约 60 秒（临时探针已全量拆除并确认恢复 404）。[完整实测数据](../acceptance/F2-verification.md#上传与响应延迟)
 - **已修复的历史故障**。后台会话的 500 由 Psycopg 连接串前缀不兼容引起，测试后台换为 `postgresql://` 后未登录返回 401。Worker 原健康检查总超时 4 秒，低配 Fargate 上导入耗时约 7.45 秒；模板改为 20 秒并已在 AWS 验证健康。当前没有确认的这两项复发证据。
 - **模板体积（已解决发布传输余量）**。`infra/aws/services.json` 原始文件为 51,136 字节，2026-12-04 已在 `infra/aws/release.py` 增加 `compact_template()` 自动以紧凑 JSON 传参（实测压缩后 28,969 字节，距 CloudFormation 51,200 字节上限保留 22 KB+ 余量，同时仓库源文件保持易读）。
 
 ## 下一阶段顺序
 
-1. 测试服务已恢复在线。确认产品经理的 Tailscale 接入范围、独立后台账号和体验时间，再验收后台体验及真实素材录入闭环。
-2. 核对告警接收人与备份服务商，接通 SNS 邮箱订阅并实测投递（CloudWatch → KMS 策略已就绪），随后做异地备份及恢复演练。
-3. 正式生产上线前升级 GitHub 计划以启用 `main` 分支保护及 `production` 环境审批人，并补全自动回退演练证据。
+1. 测试服务、告警通知与异地加密备份/恢复演练均已就绪。待同事上线后完成 Tailscale 最小权限接入与独立后台账号开通，再验收后台体验及真实素材录入闭环。
+2. 正式生产上线前升级 GitHub 计划以启用 `main` 分支保护及 `production` 环境审批人，并补全自动回退演练证据。
+3. 补齐正式商品实拍照片、全站中英文业务文案及 Shopify 托管页译文复核。
 4. 按 [F5 上线门槛](../acceptance/F5-launch.md#上线关口) 关闭正式发布前的开放项。正式环境、生产数据、真实支付与生产切换均不在已验收范围内。
 
 ## Git 与仍需确认的资料

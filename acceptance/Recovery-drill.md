@@ -31,7 +31,19 @@ docker build -f infra/aws/backup.Dockerfile -t $BackupImage infra/aws
 
 脚本只在本地 Docker 引擎创建临时资源。运行结束时清理本轮网络、容器及临时密钥。[演练脚本](../tools/rehearse_restore.py)
 
-## 测试环境签署
+## 测试环境异地加密备份与离线恢复实测（2026-12-06）
+
+2026-12-06（台北时间）在 AWS `us-east-1` 测试环境完成真实异地加密备份与本机离线解密恢复闭环（全程私钥保存在本机离线路径，未上传 AWS、未写入 Git）：
+
+| 核验项 | 结果与证据 |
+| --- | --- |
+| 异地桶与对象锁 | Backblaze B2 `us-east-005` 私有加密桶 `orfate-test-offsite-backup`（endpoint `https://s3.us-east-005.backblazeb2.com`），已开启 S3 Object Lock（无桶级默认保留，由备份程序按对象分别写入 `COMPLIANCE` 保留期），绑定单桶最小权限 Application Key。 |
+| 首次真实 ECS 备份 | 为测试 RDS 初始化 `role_backup`（只读导出）与 `role_backup_report`（仅 `settings`/`alerts` 状态回写），将 8 项配置写入 Secrets Manager `orfate/test/ecs/backup`（临时私网 CloudShell `orfate-test-backup-init` 用毕删除清零）。手动触发 `orfate-test-operations-backup:5`（任务 `2cc75c7487b24042b30ff24090673287`）退出码 `0`，日志输出 `backup_success`，CloudWatch 收到 `Orfate/orfate-test-operations` / `BackupSucceeded = 1.0`（`2026-12-06T04:22Z`）。 |
+| 异地落盘与 `COMPLIANCE` 校验 | Backblaze B2 确认落盘 **7 个 `COMPLIANCE` 锁定 + SHA-256 校验**密文对象：数据库归档 `database/daily/2026-12-06/042132.dump.age`（`29,257,015` 字节，保留至 `2027-01-05`，SHA-256 `eb2261dbd279cbbe69fda9ab7b5e6a59c35dbb166816d247a997ad699ccdf8c3`），以及 5 个加密媒体对象与 `media/2026-12-06/042132/manifest.age`（`2,030` 字节，保留至 `2028-12-05`，SHA-256 `2b1310207e95401bcb80403850fb13d83cbe3ba32266e95a1b4a8664b2049a57`）。 |
+| 每日定时调度 | CloudFormation 变更集 `enable-staging-backup-schedule` 更新 `orfate-test-operations` 至 `UPDATE_COMPLETE`（`BackupScheduleState=ENABLED`，无资源替换）。 |
+| `pull_backup.py` 拉取与离线解密恢复 | 本机通过 `infra/aws/pull_backup.py` 直连 Backblaze B2 校验 `COMPLIANCE` 锁与 SHA-256 并拉取两份密文；在隔离 Docker 网络内以离线 `age` 私钥（只读挂载、内存解密不落明文）解密数据库归档（`0.222s`，明文 `29,249,679` 字节）并通过 `pg_restore --no-owner --exit-on-error --single-transaction` 恢复至空 `postgres:16-alpine` 容器，耗时 **`2.254s`**（解密 + 恢复合计 **`2.476s`**）。核验 `alembic_version = 0029`、`products = 6`（含全部 5 款已同步 Shopify 的五行手串 `ORFATE-DEV-TEST-PIECE` / `ORF-DEMO-WOOD-01` / `ORF-DEMO-FIRE-01` / `ORF-DEMO-EARTH-01` / `ORF-DEMO-WATER-01`）、`readings = 3`、`guest_readings = 1`、`orders = 3`、`media_files = 4`、`settings = 1`；解密媒体清单（`0.005s`）核验 5 条有效对象记录（`catalog-uploads/` 及 4 张天然石样图）与 `0` 条删除标记。演练后临时容器、网络及拉取密文已全部清理。 |
+
+## 测试环境签署（剩余生产前项）
 
 1. 从获批异地桶读取锁定归档并校验密文摘要。用隔离账户的空库及私有版本化桶恢复。按清单核对附件版本、删除标记和实际对象访问，抽检数据库加密字段能用历史密钥解密。[异地备份流程](../infra/aws/README.md#备份与告警) · [S3 版本列表][s3-versions]
 2. 启动五个服务，核对签名、数据边界、幂等与业务探测。运行卷 2 验收用例，再复核告警通知、对象锁和跨供应商传输。
