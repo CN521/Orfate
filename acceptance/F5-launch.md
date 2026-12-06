@@ -71,6 +71,15 @@ if ($LASTEXITCODE) { throw 'Daily summary failed' }
 
 使用临时 PostgreSQL 和合成数据，验证只读聚合的日期边界、告警与对账记录计数，以及 AI 已完成、失败、超时、待完成的区别。合成日报得到店铺错误率 2%、AI 回落比例 50%。验证缺失数据返回空值，拒绝 5xx 次数超过请求数等矛盾计数。后端回归 114 项通过。F1 在本地无报表数据库的情况下复查，1 项通过、16 项待核实。实际 72 小时报告从正式发布后开始。[合成日报][sample] · [汇总核验日志][summary-log] · [后端回归][backend-log] · [本地预检][local-preflight]
 
+## AWS 测试环境日报实地演练（2026-12-06）
+
+2026-12-06 在 AWS `us-east-1` 测试环境对真实 24 小时完整 UTC 窗口（`2026-12-05T10:00:00+00:00` 至 `2026-12-06T10:00:00+00:00`）实地验证 F5 值守采集与日报生成链路（零 PII、零凭据输出）：
+
+- **CloudWatch ALB 与告警**：公网 Storefront ALB（`app/orfate-Publi-nBGu6Ejvjsp0/0fdad7415b1f8d69`）统计 `alb_requests = 538`、`alb_target_5xx = 1`（对应查验开关接线前的受控 `503 service_paused` 探测）；`orfate-test-operations` 3 条告警在窗口内共记入 `cloudwatch_alarm_transitions = 1`（`PublicErrorRate` 触发 1 次并已恢复 `OK`，`BackupFailureAlarm` / `BackupMissingAlarm` 均为 `0` 且当前 3 条全部 `OK`）。
+- **CloudWatch Logs Insights**：对 Storefront 日志组执行 `filter @message like /algorithm[.]pool_timeout$/ | stats count(*) as engine_timeouts`，查询状态 `Complete`，结果 `engine_timeouts = 0`。
+- **RDS `role_admin` 只读聚合**：通过一次性 `AdminTask`（`orfate-test-services-admin:16`，任务 `b0fb2edbc6d549a4ab8be4cd06462293`，退出码 `0`）在 `BEGIN READ ONLY` + `SET LOCAL statement_timeout = '15s'` 内执行 [launch_daily_counts.sql](../tools/launch_daily_counts.sql) 原文查询，验证线上 `role_admin` 权限无缺失：`application_alerts = 13`、`shopify_drift_opened = 4`、`shopify_sync_completed = 24`、`ai_ready = 5`、`ai_failed = 0`、`ai_timed_out = 0`、`ai_in_progress = 0`。
+- **日报汇总输出**：经 `python -m tools.launch_summary --released-at 2026-12-05T10:00:00+00:00 --day 1` 汇总生成无错误（退出码 `0`），算出 `alb_target_5xx_pct = 0.1859%`、`ai_finished_attempts = 5`、`ai_fallbacks = 0`、`ai_fallback_pct = 0.0%`。同日亦验证 `WorkerService` 强制滚动重部署（`--force-new-deployment`，新任务 `e716b9c6...` 达到 `COMPLETED`/`HEALTHY`）与线上中文 DeepSeek 流式生成（`reading_id=8694f776-6b52-48ee-b0c5-23364f449686`，`ready`，196 字，10.81 秒）。正式 72 小时值守报告仍自生产发布时刻起算。
+
 [phase-f]: <../../Orfate系统建设技术交接包V1.0.2/C.Orfate 系统AI实施指令/Orfate_系统实施指令_阶段F_v1.0.3.md#3-任务>
 [vol6]: <../../Orfate系统建设技术交接包V1.0.2/A.Orfate 系统技术手册/Orfate_系统技术手册_卷6_实施与运维_v1.0.3.html#s6-1>
 [alb]: https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html
