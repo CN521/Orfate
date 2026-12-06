@@ -341,6 +341,11 @@ export async function initCollection() {
             : Object.values(reply.sections).some(items => items.length) ? "" : t("No pieces match these filters.");
       const readingLink = controls.querySelector<HTMLElement>("[data-catalog-reading]");
       if (readingLink) readingLink.hidden = !matched(current.mode) || reply.reading_available;
+      const countEl = host.querySelector<HTMLElement>("[data-collection-count]");
+      if (countEl) {
+        const visibleCount = Object.values(reply.sections).reduce((sum, items) => sum + items.length, 0);
+        countEl.textContent = String(visibleCount);
+      }
       for (const button of modeButtons) button.setAttribute("aria-pressed", String(button.dataset.mode === current.mode));
       period.hidden = !matched(current.mode) || !reply.reading_available;
       for (const button of periodButtons) {

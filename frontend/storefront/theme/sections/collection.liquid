@@ -1,7 +1,7 @@
 {% assign catalog_category = collection.metafields.orfate.category_name.value %}
 <section class="collection-page"
   {% if collection.handle == 'all' or catalog_category != blank %}
-    data-catalog data-store-root="{{ routes.root_url | escape }}" data-overall="{% if collection.handle == 'all' %}true{% else %}false{% endif %}" data-category="{{ catalog_category | escape }}"
+    data-catalog data-catalog-loading data-store-root="{{ routes.root_url | escape }}" data-overall="{% if collection.handle == 'all' %}true{% else %}false{% endif %}" data-category="{{ catalog_category | escape }}"
   {% endif %}>
   <nav class="container-page crumb" aria-label="Breadcrumb">
     <a href="{{ routes.root_url }}">{{ shop.name | escape }}</a>
@@ -27,6 +27,7 @@
     </div>
   </header>
   {% if collection.handle == 'all' or catalog_category != blank %}
+    <noscript><style>[data-catalog-loading] [data-catalog-native]{opacity:1;pointer-events:auto}</style></noscript>
     <div class="catalog-controls modebar" data-catalog-controls>
       <div class="container-page modebar-inner">
         <div class="modebar-row">

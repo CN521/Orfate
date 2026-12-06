@@ -7,7 +7,7 @@ from app.algorithms.engine_adapter import ELEMENTS
 from app.storefront.catalog_order import attributes, composition, usable_rules
 
 logger = logging.getLogger(__name__)
-SHOPIFY_HANDLE = re.compile(r"[a-z0-9][a-z0-9-]*")
+SHOPIFY_HANDLE = re.compile(r"(?!\.)(?!.*\.\.)[^\s/?#%\\\x00-\x1f\x7f]{1,255}")
 
 PRODUCTS = """
 SELECT p.id,p.product_code,p.attributeless,p.created_at,c.name AS category,

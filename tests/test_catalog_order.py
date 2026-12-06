@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+from app.storefront.catalog_data import SHOPIFY_HANDLE
 from app.storefront.catalog_order import sections
 
 
@@ -52,3 +53,28 @@ def test_catalog_sort_preserves_fit_cohorts_and_engine_exclusion_order():
         "attributeless": ["neutral"],
         "unmatched": [],
     }
+
+
+def test_shopify_handle_accepts_unicode_and_rejects_path_injection():
+    for valid in (
+        "orfate-test-piece",
+        "chumu-green-phantom-bracelet-初木-绿幽灵手串",
+        "zhishui-obsidian-bracelet-止水-黑曜石手串",
+    ):
+        assert SHOPIFY_HANDLE.fullmatch(valid), valid
+
+    for invalid in (
+        "",
+        ".",
+        "..",
+        "../admin",
+        "foo..bar",
+        "a/b",
+        "a\\b",
+        "a?b=1",
+        "a#frag",
+        "a%2fb",
+        "has space",
+        "bad\nchar",
+    ):
+        assert not SHOPIFY_HANDLE.fullmatch(invalid), invalid
