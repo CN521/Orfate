@@ -74,6 +74,7 @@ def test_storefront_feature_flags_default_off_and_guard_reading_key():
         "StorefrontAccountsEnabled",
         "StorefrontCommerceEnabled",
         "ReadingAiEnabled",
+        "StorefrontVerifyEnabled",
     ):
         assert doc["Parameters"][key]["Default"] == "false"
         assert doc["Parameters"][key]["AllowedValues"] == ["true", "false"]
@@ -104,6 +105,20 @@ def test_storefront_feature_flags_default_off_and_guard_reading_key():
         and item["Fn::If"][2] == {"Ref": "AWS::NoValue"}
     ]
     assert len(ai_guarded) == 1
+    for task in ("StorefrontTask", "AdminTask"):
+        task_secrets = doc["Resources"][task]["Properties"]["ContainerDefinitions"][0][
+            "Secrets"
+        ]
+        verify_guarded = [
+            item
+            for item in task_secrets
+            if isinstance(item, dict)
+            and "Fn::If" in item
+            and item["Fn::If"][0] == "StorefrontVerify"
+            and item["Fn::If"][1]["Name"] == "ORFATE_LOCAL_PIECE_LOOKUP_KEY"
+            and item["Fn::If"][2] == {"Ref": "AWS::NoValue"}
+        ]
+        assert len(verify_guarded) == 1
 
 
 def test_storage_key_allows_cloudwatch_alarms_for_encrypted_sns():

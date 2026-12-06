@@ -61,6 +61,12 @@
       "Default": "https://api.openai.com/v1",
       "AllowedPattern": "https://.+"
     },
+    "StorefrontVerifyEnabled": {
+      "Type": "String",
+      "Description": "Enable storefront piece code verification and inject shared 32-byte piece lookup key into Storefront and Admin",
+      "Default": "false",
+      "AllowedValues": ["true", "false"]
+    },
     "ShopifyLocationId": {
       "Type": "String",
       "Default": "",
@@ -140,6 +146,14 @@
       "Fn::Equals": [
         {
           "Ref": "ReadingAiEnabled"
+        },
+        "true"
+      ]
+    },
+    "StorefrontVerify": {
+      "Fn::Equals": [
+        {
+          "Ref": "StorefrontVerifyEnabled"
         },
         "true"
       ]
@@ -333,6 +347,12 @@
                 "Value": {
                   "Ref": "ReadingAiEnabled"
                 }
+              },
+              {
+                "Name": "ORFATE_STOREFRONT_VERIFY_ENABLED",
+                "Value": {
+                  "Ref": "StorefrontVerifyEnabled"
+                }
               }
             ],
             "Secrets": [
@@ -367,6 +387,20 @@
                     "Name": "ORFATE_LOCAL_READING_KEY",
                     "ValueFrom": {
                       "Fn::Sub": "${StorefrontSecretArn}:ORFATE_LOCAL_READING_KEY::"
+                    }
+                  },
+                  {
+                    "Ref": "AWS::NoValue"
+                  }
+                ]
+              },
+              {
+                "Fn::If": [
+                  "StorefrontVerify",
+                  {
+                    "Name": "ORFATE_LOCAL_PIECE_LOOKUP_KEY",
+                    "ValueFrom": {
+                      "Fn::Sub": "${StorefrontSecretArn}:ORFATE_LOCAL_PIECE_LOOKUP_KEY::"
                     }
                   },
                   {
@@ -701,6 +735,16 @@
                   {
                     "Name": "ORFATE_LOCAL_READING_KEY",
                     "ValueFrom": {"Fn::Sub": "${AdminSecretArn}:ORFATE_LOCAL_READING_KEY::"}
+                  },
+                  {"Ref": "AWS::NoValue"}
+                ]
+              },
+              {
+                "Fn::If": [
+                  "StorefrontVerify",
+                  {
+                    "Name": "ORFATE_LOCAL_PIECE_LOOKUP_KEY",
+                    "ValueFrom": {"Fn::Sub": "${AdminSecretArn}:ORFATE_LOCAL_PIECE_LOOKUP_KEY::"}
                   },
                   {"Ref": "AWS::NoValue"}
                 ]
