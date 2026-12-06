@@ -398,5 +398,10 @@ def execute_product_upsert(connection, client, payload, *, upload_http=None):
         ),
         {"cache": json.dumps(cache, ensure_ascii=False), "id": product_id},
     )
-    mirror_product(connection, client, remote_id, images=True)
+    try:
+        mirror_product(connection, client, remote_id, images=True)
+    except ShopifyError as error:
+        if error.code != "shopify_image_origin":
+            raise
+        mirror_product(connection, client, remote_id, images=False)
     return {"shopify_product_id": remote_id, "uploaded_media": len(uploaded_ids)}
