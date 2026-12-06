@@ -179,7 +179,7 @@
 
 | 维度 | 记录版本 | 对应提交 / 证据位置 | 核实事实与差异成因 | 风险与关闭条件 |
 |---|---|---|---|---|
-| **仓库 Alembic 迁移** | `0030`（head） | [`alembic/versions/0030_reading_ai_openai.py`](../alembic/versions/0030_reading_ai_openai.py)（由 `7b79e99` 新增） | `0030` 仅扩展 `ai_copy_versions.provider` 检查约束，允许 `'openai'`（可逆 `downgrade` 回 `0029`）。**另发现文档滞后**：[`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#L36) 仍写“当前仓库 head 为 `0029`”。 | 低（代码与迁移一致，需同步修订 `docs/ARCHITECTURE.md`）。 |
+| **仓库 Alembic 迁移** | `0030`（head） | [`alembic/versions/0030_reading_ai_openai.py`](../alembic/versions/0030_reading_ai_openai.py)（由 `7b79e99` 新增） | `0030` 仅扩展 `ai_copy_versions.provider` 检查约束，允许 `'openai'`（可逆 `downgrade` 回 `0029`）。原滞后标注 `0029` 的 [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#L36) 已随工单 02 同步修正为 `0030`。 | 已闭环（代码、迁移与架构文档一致）。 |
 | **AWS Staging RDS（交班记录）** | `0030` | [AWS 交班](AWS-staging-handoff.md#L124)；[项目状态](../docs/PROJECT_STATUS.md#L13)；[F3 12-06 记录](F3-acceptance.md#aws-测试环境启动核验) | 2026-12-06 `Orfate AWS release` Run `47612373217`（提交 `7b79e99`）执行 `alembic upgrade head` 升至 `0030`，随后成功激活 `ai_copy_versions` `id=2`（`provider='openai'`、`model='deepseek-chat'`）并跑通 EN/ZH 流式解读。当前 staging ECS 已缩容至 0，未再回读线上 `alembic_version`。 | 依赖交班与发布日志，下次拉起 staging 跑 F1 时顺带复核 `alembic current = 0030`。 |
 | **B2 离线恢复演练样本** | `0029` | [恢复演练记录](Recovery-drill.md#测试环境异地加密备份与离线恢复实测2026-12-06)；[F3 卷 6 台账](F3-acceptance.md#卷-6--上线核对) | 2026-12-06 `04:21:32Z` 手动触发的首次真实 B2 备份 `database/daily/2026-12-06/042132.dump.age` **早于当日午后 `7b79e99`（`0030`）发布**，因此离线解密恢复核对为 `alembic_version = 0029`。此后虽然 `BackupScheduleState=ENABLED`，但**尚未对 `0030` 后的新每日备份重新执行离线恢复验证**，且 12-06 演练仅恢复空库与媒体清单，未启动 5 服务与抽验密文解密。 | **状态：待验证**。关闭条件：拉取一份 `0030` 之后的 B2 每日加密备份，在隔离环境完成解密、`pg_restore`、核对 `alembic_version=0030`、启动 5 服务并通过卷 4 §4.8 抽检与密文字段解密测试。 |
 
@@ -277,6 +277,7 @@
 > 凡涉及 AWS staging、Shopify 开发店、外部服务、账号、权限或测试数据的工单，执行前必须先向用户提交精确目标、操作范围、验证方式与清理计划并获明确批准。
 
 ### 工单 02（建议最优先执行）｜项目负责人裁决手册差异与 F2 商业/法务签署启动包
+- **交付启动包**：已起草 [F2-DECISION-AND-SIGNOFF-PACK.md](F2-DECISION-AND-SIGNOFF-PACK.md)（含 7 项裁决推荐/备选与 9 大类签字表，待项目负责人及各业务岗位拍板签字），并已同步修正 [ARCHITECTURE.md](../docs/ARCHITECTURE.md#L36) 迁移 head 滞后描述。
 - **优先级**：P0（最高，解除后续返工风险）
 - **前置依赖**：工单 01（本文件）经产品经理审核通过
 - **目标环境与授权范围**：纯仓库文档与决策材料（零外部环境操作，无需云/店铺授权）
