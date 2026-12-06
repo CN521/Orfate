@@ -70,7 +70,11 @@ def test_worker_health_check_allows_celery_import_on_fargate():
 
 def test_storefront_feature_flags_default_off_and_guard_reading_key():
     doc = json.loads((AWS / "services.json").read_text(encoding="utf-8"))
-    for key in ("StorefrontAccountsEnabled", "StorefrontCommerceEnabled"):
+    for key in (
+        "StorefrontAccountsEnabled",
+        "StorefrontCommerceEnabled",
+        "ReadingAiEnabled",
+    ):
         assert doc["Parameters"][key]["Default"] == "false"
         assert doc["Parameters"][key]["AllowedValues"] == ["true", "false"]
     for task in ("StorefrontTask", "AdminTask", "WorkerTask"):
@@ -87,6 +91,19 @@ def test_storefront_feature_flags_default_off_and_guard_reading_key():
             and item["Fn::If"][2] == {"Ref": "AWS::NoValue"}
         ]
         assert len(guarded) == 1
+    worker_secrets = doc["Resources"]["WorkerTask"]["Properties"][
+        "ContainerDefinitions"
+    ][0]["Secrets"]
+    ai_guarded = [
+        item
+        for item in worker_secrets
+        if isinstance(item, dict)
+        and "Fn::If" in item
+        and item["Fn::If"][0] == "ReadingAi"
+        and item["Fn::If"][1]["Name"] == "ORFATE_AI_API_KEY"
+        and item["Fn::If"][2] == {"Ref": "AWS::NoValue"}
+    ]
+    assert len(ai_guarded) == 1
 
 
 def test_storage_key_allows_cloudwatch_alarms_for_encrypted_sns():

@@ -10,12 +10,13 @@ from psycopg.rows import dict_row
 from app.core.errors import ApiError
 from app.core.reading_crypto import configured_crypto
 from app.reading_ai.inputs import fallback_copy, reading_inputs
-from app.reading_ai.provider import FixtureProvider
+from app.reading_ai.provider import FixtureProvider, OpenAIProvider
 
 DEADLINE_SECONDS = 30
 MAX_BODY = 8000
 TASK_NAME = "app.tasks.interpret_reading"
 IN_PROGRESS = ("queued", "writing")
+LIVE_PROVIDERS = ("fixture", "openai")
 
 
 def enabled():
@@ -42,7 +43,7 @@ def prepare(connection, crypto, row, result, *, for_self=True, historical=False)
     if copy is None:
         raise ApiError("service_paused")
     fallback = fallback_copy(copy["fallback_copy"], result)
-    runnable = enabled() and not historical and copy["provider"] == "fixture"
+    runnable = enabled() and not historical and copy["provider"] in LIVE_PROVIDERS
     payload = None
     if runnable:
         payload = crypto.encrypt(
@@ -197,6 +198,8 @@ def claim_job(connect):
 def create_provider(row):
     if row["provider"] == "fixture":
         return FixtureProvider(row["model"], row["prompt"])
+    if row["provider"] == "openai":
+        return OpenAIProvider(row["model"], row["prompt"])
     raise ValueError("No interpretation provider is configured")
 
 

@@ -28,8 +28,8 @@ class FallbackCopy(BaseModel):
 
 
 class CopyInput(ConfirmedAction):
-    provider: Literal["fixture", "fallback"]
-    model: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9._-]{1,64}$")]
+    provider: Literal["fixture", "fallback", "openai"]
+    model: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9._:/-]{1,128}$")]
     prompt: Draft
     fallback_copy: FallbackCopy
 
