@@ -40,7 +40,11 @@ def evidence():
                 "Versions": [{"VersionStages": ["AWSCURRENT"]}],
             },
             "injection": {
-                "environment_names": ["ORFATE_ENVIRONMENT"],
+                "environment_names": (
+                    ["ORFATE_ENVIRONMENT", "ORFATE_ADMIN_DATA_KEY_ARN"]
+                    if group in ("admin", "intake", "worker")
+                    else ["ORFATE_ENVIRONMENT"]
+                ),
                 "secrets": [
                     {"name": key, "valueFrom": arn + ":" + key + "::"} for key in keys
                 ],

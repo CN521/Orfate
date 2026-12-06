@@ -67,6 +67,7 @@ SENSITIVE_NAME = re.compile(
     r"(?:^|_)(?:SECRET|PASSWORD|TOKEN|KEYS?|DSN)(?:_|$)|DATABASE_(?:URL|URI)$|BROKER_URL$",
     re.IGNORECASE,
 )
+NON_SECRET_ENV_NAMES = frozenset(("ORFATE_ADMIN_DATA_KEY_ARN",))
 RECOVERY_CHECKS = ("database", "media", "services", "decrypted_fields", "smoke_tests")
 
 
@@ -253,7 +254,9 @@ def secret_metadata(items):
             or listed.get("NextToken")
             or current != 1
             or any(
-                SENSITIVE_NAME.search(key) or key in SECRET_KEYS[name] for key in plain
+                (key not in NON_SECRET_ENV_NAMES and SENSITIVE_NAME.search(key))
+                or key in SECRET_KEYS[name]
+                for key in plain
             )
             or any(
                 not isinstance(bindings.get(key), str)
