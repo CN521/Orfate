@@ -109,7 +109,7 @@
 
 第二次尝试 `orfate-test-foundation-v2` 的两个 SNS 策略通过资源配置检查，RDS 拒绝了免费计划下的 14 天自动备份保留期。后续测试栈使用 1 天保留，保留其他环境的模板默认值。已改为仅在资源初建失败回滚时清理新建的媒体桶和镜像库，正常删除栈或资源替换时保留已有资源。
 
-前两次测试底座栈均已到达 `ROLLBACK_COMPLETE`。第二次尝试创建的 Redis 已随回滚删除。旧模板每次均保留 1 个 S3 媒体桶和 1 个 ECR 镜像库，已核对两桶的当前对象和两个仓库的活跃镜像列表均为空。所保留资源待统一安排退役。
+前两次测试底座栈均已到达 `ROLLBACK_COMPLETE`。第二次尝试创建的 Redis 已随回滚删除。旧模板每次均保留 1 个 S3 媒体桶和 1 个 ECR 镜像库，已核对两桶的当前对象和两个仓库的活跃镜像列表均为空。2026-12-06 已逐一复核确认对象/版本/删除标记与镜像数均为 0 且无活跃栈引用后安全退役删除：`orfate-test-foundation`（空桶 `orfate-test-foundation-media-y45vifarsa1n`、空 ECR `orfate-test-foundation-imagerepository-lv1wrq155kgs`）与 `orfate-test-foundation-v2`（空桶 `orfate-test-foundation-v2-media-mf2gsrj9bvv6`、空 ECR `orfate-test-foundation-v2-imagerepository-upo30fog2xx2`），测试账号现仅保留 7 套活跃栈、1 个活跃媒体桶（`orfate-test-foundation-v3-media-ehppnxgyf5ha`）与 1 个活跃 ECR 仓库（`orfate-test-foundation-v3-imagerepository-r673ov3vweuh`）。
 
 2026-12-04，使用 `266231b` 的模板创建 `orfate-test-foundation-v3`，栈、RDS PostgreSQL、ElastiCache Redis 及内外 ALB 均达到 `CREATE_COMPLETE`。RDS 控制台确认自动备份已启用，保留 1 天。已核对栈输出中的数据库、缓存、媒体桶、ECR、ECS 集群及内外 ALB。从 Windows 将三个测试域名直接连接到对应 ALB，证书验证均通过，公网 API 和通过 Tailscale 的后台、录入入口均返回预期的固定 HTTP 404。测试绕过业务 DNS 解析；未变更 Cloudflare 流量记录，未启动 ECS 应用或切换 Shopify。
 
