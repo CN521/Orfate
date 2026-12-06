@@ -272,3 +272,20 @@ def test_region_mismatch_stops_before_aws(monkeypatch):
     )
     with pytest.raises(ValueError, match="United States"):
         release.release("prod", COMMIT)
+
+
+def test_storefront_runtime_role_is_read_only_for_piece_photos():
+    resources = template("services")
+    role = resources["StorefrontRuntimeRole"]["Properties"]
+    (policy,) = role["Policies"]
+    assert policy["PolicyName"] == "ReadPrivatePiecePhotos"
+    statements = policy["PolicyDocument"]["Statement"]
+    assert [item["Action"] for item in statements] == ["s3:GetObject", "kms:Decrypt"]
+    assert statements[0]["Resource"]["Fn::Sub"][0].endswith("/intake/piece-photos/*")
+    assert statements[1]["Resource"] == {"Ref": "IntakeMediaKeyArn"}
+    task = resources["StorefrontTask"]["Properties"]
+    assert task["TaskRoleArn"] == {"Fn::GetAtt": ["StorefrontRuntimeRole", "Arn"]}
+    env_names = {
+        item["Name"] for item in task["ContainerDefinitions"][0]["Environment"]
+    }
+    assert "ORFATE_INTAKE_MEDIA_BUCKET" in env_names

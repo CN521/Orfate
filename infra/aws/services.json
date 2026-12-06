@@ -219,6 +219,77 @@
         ]
       }
     },
+    "StorefrontRuntimeRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ReadPrivatePiecePhotos",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:GetObject",
+                  "Resource": {
+                    "Fn::Sub": [
+                      "arn:${AWS::Partition}:s3:::${Bucket}/intake/piece-photos/*",
+                      {
+                        "Bucket": {
+                          "Fn::ImportValue": {
+                            "Fn::Sub": "${FoundationStack}-MediaBucket"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Ref": "IntakeMediaKeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "s3.${AWS::Region}.amazonaws.com"
+                      }
+                    },
+                    "StringLike": {
+                      "kms:EncryptionContext:aws:s3:arn": {
+                        "Fn::Sub": [
+                          "arn:${AWS::Partition}:s3:::${Bucket}*",
+                          {
+                            "Bucket": {
+                              "Fn::ImportValue": {
+                                "Fn::Sub": "${FoundationStack}-MediaBucket"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
     "StorefrontTask": {
       "Type": "AWS::ECS::TaskDefinition",
       "Properties": {
@@ -234,6 +305,12 @@
         "ExecutionRoleArn": {
           "Fn::GetAtt": [
             "StorefrontExecutionRole",
+            "Arn"
+          ]
+        },
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "StorefrontRuntimeRole",
             "Arn"
           ]
         },
@@ -352,6 +429,14 @@
                 "Name": "ORFATE_STOREFRONT_VERIFY_ENABLED",
                 "Value": {
                   "Ref": "StorefrontVerifyEnabled"
+                }
+              },
+              {
+                "Name": "ORFATE_INTAKE_MEDIA_BUCKET",
+                "Value": {
+                  "Fn::ImportValue": {
+                    "Fn::Sub": "${FoundationStack}-MediaBucket"
+                  }
                 }
               }
             ],
