@@ -174,14 +174,25 @@ export async function initCheckout() {
   function switchTo(phase: Phase) {
     pendingQuote?.abort();
     current = phase;
-    for (const [step,form] of Object.entries(steps)) form.hidden = step !== phase;
+    steps[phase].hidden = false;
+    for (const [step,form] of Object.entries(steps)) {
+      if (step !== phase) form.hidden = true;
+    }
     progress.hidden = false;
     progress.querySelectorAll<HTMLElement>("[data-checkout-progress]").forEach(item => {
       if (item.dataset.checkoutProgress === phase) item.setAttribute("aria-current","step");
       else item.removeAttribute("aria-current");
     });
     status.replaceChildren();
-    steps[phase].querySelector("h2")?.focus();
+    const heading = steps[phase].querySelector<HTMLElement>("h2");
+    heading?.focus();
+    if (heading) {
+      window.setTimeout(() => {
+        if (current === phase && (document.activeElement === document.body || document.activeElement === null)) {
+          heading.focus();
+        }
+      }, 60);
+    }
   }
 
   function feedback(error: unknown) {

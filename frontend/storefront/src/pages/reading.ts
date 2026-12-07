@@ -237,6 +237,7 @@ export function initReading() {
   let districtRequest: AbortController | undefined;
   let searchTimer: number | undefined;
   let interpretation: AbortController | undefined;
+  let suppressCityOpen = false;
 
   function showPage(page: "intro" | "form" | "lookup" | "result") {
     interpretation?.abort();
@@ -291,9 +292,15 @@ export function initReading() {
   }
 
   function pickCity(place: Place) {
+    const returnFocus = comboWrap.contains(document.activeElement) && document.activeElement !== query;
     cityHidden.value = place.id;
     query.value = place.label;
     closeCityList();
+    if (returnFocus) {
+      suppressCityOpen = true;
+      query.focus();
+      suppressCityOpen = false;
+    }
     void districts();
   }
 
@@ -364,6 +371,7 @@ export function initReading() {
     void search(true);
   });
   query.addEventListener("focus", () => {
+    if (suppressCityOpen) return;
     if (country.value) {
       if (latestPlaces.length) renderCityList(latestPlaces, true);
       else void search(true);
@@ -383,6 +391,28 @@ export function initReading() {
     if (event.key === "ArrowDown" && !cityList.hidden) {
       event.preventDefault();
       cityList.querySelector<HTMLButtonElement>("button")?.focus();
+    }
+  });
+  cityList.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeCityList();
+      suppressCityOpen = true;
+      query.focus();
+      suppressCityOpen = false;
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const options = [...cityList.querySelectorAll<HTMLButtonElement>("button")];
+    const index = options.indexOf(document.activeElement as HTMLButtonElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const next = options[index + (event.key === "ArrowDown" ? 1 : -1)];
+    if (next) next.focus();
+    else if (event.key === "ArrowUp") {
+      suppressCityOpen = true;
+      query.focus();
+      suppressCityOpen = false;
     }
   });
   comboWrap.addEventListener("focusout", event => {

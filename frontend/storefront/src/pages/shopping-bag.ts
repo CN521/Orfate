@@ -100,6 +100,9 @@ function drawBag(root: HTMLElement, bag: Bag) {
   const items = root.querySelector<HTMLElement>("[data-bag-items]")!;
   const status = root.querySelector<HTMLElement>("[data-bag-status]")!;
   const summary = root.querySelector<HTMLElement>("[data-bag-summary]")!;
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const hadItemFocus = Boolean(active && items.contains(active));
+  const focusedItemId = hadItemFocus ? active?.closest<HTMLElement>("[data-bag-item-id]")?.dataset.bagItemId : undefined;
   items.replaceChildren();
   summary.replaceChildren();
   status.textContent = bag.count ? "" : t("Your bag is empty.");
@@ -119,10 +122,20 @@ function drawBag(root: HTMLElement, bag: Bag) {
   summary.hidden = !summary.childElementCount;
   const checkout = root.querySelector<HTMLElement>("[data-bag-checkout]");
   if (checkout) checkout.hidden = !bag.count;
+  if (hadItemFocus) {
+    const sameRow = focusedItemId
+      ? [...items.querySelectorAll<HTMLElement>("[data-bag-item-id]")].find(node => node.dataset.bagItemId === focusedItemId)
+      : undefined;
+    const target = sameRow?.querySelector<HTMLElement>("input[type=number],a,button")
+      ?? items.querySelector<HTMLElement>("a,button,input")
+      ?? root.querySelector<HTMLElement>("button[aria-label],a[href]");
+    target?.focus();
+  }
 }
 
 function drawBagItem(section: HTMLElement, root: HTMLElement, item: BagItem, status: HTMLElement, bag: Bag) {
   const {row,caption} = showItem(section,root,item,bag.recipients);
+  row.dataset.bagItemId = item.id;
   if (item.variant_title && item.variant_title !== "Default Title") add(caption,"p",item.variant_title);
   const price = money(item.quantity * item.price_minor,item.currency);
   if (price) add(caption,"p",price);
@@ -142,15 +155,36 @@ function drawBagItem(section: HTMLElement, root: HTMLElement, item: BagItem, sta
     event.preventDefault();
     const quantity = Number(amount.value);
     if (quantity === item.quantity) return;
-    void busy(update,status,async () => {await mutateBag("PATCH",{id:item.id,quantity});});
+    const hadFocus = root.contains(document.activeElement);
+    void busy(update,status,async () => {
+      await mutateBag("PATCH",{id:item.id,quantity});
+      status.textContent = t("Quantity updated.");
+      if (hadFocus) {
+        status.tabIndex = -1;
+        status.focus();
+      }
+    });
   };
   recipientEditor(row,item,bag.recipients,status,async (profile,units) => {
+    const hadFocus = root.contains(document.activeElement);
     await mutateBag("PATCH",{id:item.id,profile_id:profile,...(units ? {move_quantity:units} : {})});
     status.textContent = t("Recipient updated.");
+    if (hadFocus) {
+      status.tabIndex = -1;
+      status.focus();
+    }
   },item.quantity);
-  const remove = button(row,t("Remove"),() => void busy(remove,status,async () => {
-    await mutateBag("DELETE",{id:item.id});
-  }));
+  const remove = button(row,t("Remove"),() => {
+    const hadFocus = root.contains(document.activeElement);
+    void busy(remove,status,async () => {
+      const next = await mutateBag("DELETE",{id:item.id});
+      if (next.count) status.textContent = t("Item removed from bag.");
+      if (hadFocus) {
+        status.tabIndex = -1;
+        status.focus();
+      }
+    });
+  });
   remove.setAttribute("aria-label",t("Remove {0} from bag", item.title));
 }
 
