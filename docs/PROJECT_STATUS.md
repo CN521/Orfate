@@ -14,6 +14,13 @@
 | Shopify 联调 | Orfate Dev 应用最近记录为 `orfate-dev-12`（ID `1281575190529`，2026-12-07 经 Admin GraphQL `currentAppInstallation.accessScopes` 只读回读确认为 **21 项展开权限**，含 9 项 `write_*` + 9 项自动伴生 `read_*` + 3 项只读 `read_customers`/`read_discounts`/`read_locations`，对应 OAuth 最小去重集合 12 项），开发店为 `orfate-dev-bpug5ck1.myshopify.com`。App Proxy 指向 AWS 测试入口，六条开发店 Webhook 指向 AWS。2026-12-06 已补齐开发店全部内页（`about` 可见 + `how-it-works`/`our-world`/`faq`/`verify`/`wishlist`/`my-pieces` 与 `journal` 博客），经真实 S3 `catalog-uploads/*` + ECS Worker `product_upsert` 同步上架 4 款五行天然石手串（木 `ORF-DEMO-WOOD-01`、火 `ORF-DEMO-FIRE-01`、土 `ORF-DEMO-EARTH-01`、水 `ORF-DEMO-WATER-01`），配合既有金/水样品 `ORFATE-DEV-TEST-PIECE` 实现全五行 5/5 `ACTIVE` 覆盖；同步修复中文 Shopify Unicode handle 卡片过滤与列表首屏闪烁（`1617e2f`，Release Run `47618492043` + 草稿主题 `#160807059646`），线上 `/listing` 与 `/products/cards` 均完整返回全部 5 款手串。验证码、Passkey、访问凭据和付款链接都由所属系统管理。 |
 | 发布与运维准备 | 远端 `main` 已建立并设为默认分支，GitHub `test` 环境已锁定仅允许 `main` 部署（策略 ID `69513975`）。`Orfate CI` 与 `Orfate AWS release` OIDC `test` 发布已多次端到端验证通过（最近 `79aa4d9` Run `47640111157`，`production` 作业安全阻断于审批）。2026-12-06 已全部完成测试环境运维、预检与核心功能实测闭环：① SNS 双主题邮件告警确认与全部 3 条 CloudWatch 告警转 `OK`；② Backblaze B2 `COMPLIANCE` 对象锁异地加密备份上线与 `BackupScheduleState=ENABLED` 每日定时备份；③ 本机离线 `age` 解密 + 空库 `postgres:16` 恢复演练（`2.476s`）；④ AWS 实地 F4 回退与滚回演练（`197.13s` / `197.29s`，含 RDS PITR 核验与全 TLS 探活）；⑤ `tools/preflight` 测试环境 F1 全 17 项只读总检（云/网络/密钥/B2/主题 6 项 + 数据库 7 项全过，修复 `ORFATE_ADMIN_DATA_KEY_ARN` 误报）；⑥ DeepSeek 中英文双语流式 AI 解读实测上线；⑦ Shopify 隐私合规三项 Webhook（V11b）上线、F2 补充 02 并发库存幂等实测通过，开发店归档 2 件旧孤儿品并导入 25 条 `zh-CN` 商品/页面译文；⑧ 实体作品卡查验 `/proxy/v1/verify` 与私有实拍图 `/proxy/v1/verify/photo`（`StorefrontRuntimeRole` 最小权限 S3/KMS 只读）全链路实测闭环；⑨ 后台阶段 2 传图 S3 + 建品 + ECS Worker 推 Shopify 全链路实测闭环并零残留清理；⑩ F5 72 小时值守日报链路在测试环境真实 24 小时 UTC 窗口实地跑通，并退役清理 `orfate-test-foundation` / `orfate-test-foundation-v2` 全部回滚遗留空栈、空桶与空 ECR。`StorefrontProbeUrl` 因开发店密码门设计按预期留空，正式无密码生产店启用。 |
 
+### 首期推荐规则核验（2026-12-07）
+
+- **本地验收已关闭。** 隔离 PostgreSQL 16／Redis 上独立重跑 11/11 通过，覆盖默认排序、分区成员、利润率维度禁用、异常回落和告警。
+- **staging 配置回读通过。** 一次性 AdminTask 在只读事务中确认 `merch_rules` 0 行、两类开放目录告警 0 条。任务已退出。
+- **开发店排序待验证。** 未发布草稿和 App Proxy 列表请求遇到密码门，待有效草稿预览会话。五个 staging ECS 服务均保留 `0/0/0`，未启动服务。恢复后只需完成获准的目录请求和排序比对，有异常时按已批准范围记录告警。
+- **验收状态。** 卷 5 §4.12 计为部分覆盖。矩阵共 69 项，已通过 3、部分覆盖 46、待验证 4、待签署 9、二期 7。证据见 [F3 staging 核验](../acceptance/F3-acceptance.md#首期推荐规则-staging-核验2026-12-07) 和 [首期验收矩阵](../acceptance/FIRST-RELEASE-MATRIX.md)。
+
 ## 正在推进与已知问题
 
 - **产品经理自助体验**已完成独立只读账号预演。用户在已接入 Tailscale 的设备上完成首次登录和两步验证，用普通员工账号读取了测试商品、库存和订单，账号管理接口拒绝访问。产品经理本人在其设备和独立账号上的体验、真实素材录入仍待验收。[测试后台](https://admin-test.zhonghaohao.win/) · [F3 预演记录](../acceptance/F3-acceptance.md#aws-测试环境启动核验)
