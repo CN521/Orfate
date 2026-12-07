@@ -20,7 +20,7 @@
 | §2.7 需求引擎与适配 | Codex / 2026-11-24 | **本地通过已测项**。参考用例 311 条无差异。适配测试覆盖私有字段裁剪、无效输入、超时 worker 替换与优化模式拒绝，另有当期滚动测试。[原版验证][reference-log] · [适配测试](../tests/algorithms/test_adapters.py) · [当期滚动测试](../tests/test_element_email.py) |
 | §3.6 颜色计算与抽检 | Codex / 2026-11-24 | **本地通过已测项**。C1–C6、Q1–Q4 通过，同机适配与录入预览有测试。实拍色卡取样和生产测色设备待复核。[原版验证][reference-log] · [录入测试](../tests/test_intake.py) |
 | §4.7 产品构成 | Codex / 2026-11-24 | **部分覆盖**。默认容差模式 27 项通过。工作台测试覆盖同机一致性和批量撤销。固定 AVX-512 环境的严格模式另待执行和留证。[原版验证][reference-log] · [工作台测试](../tests/test_composition_workbench.py) |
-| §6.4 匹配与列表排序 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖顺序分区、排除顺序、推荐边界与签名接口裁剪。用完整上架样本复核缺料和规则集缺失时的告警、回落及空态。[排序测试](../tests/test_catalog_order.py) · [列表接口测试](../tests/test_reading_workflow.py) |
+| §6.4 匹配与列表排序 | Antigravity / 2026-12-07 | **部分覆盖（本地边界全过，待正式目录线上复核）**。在一次性隔离 PostgreSQL 16.16（Alembic `0032`）+ Redis 上通过店铺实际 `/proxy/v1/listing` 入口（`7b2dd20`）完整实测同符合度有货优先、售罄不跨组、零符合先于排除且排除保引擎顺序、无结论隐藏双区、筛选保序、3 次重复逐字节一致、零禁用数值泄漏、异常 `merch_rules` 回落与告警、坏构成退出匹配与告警；正式目录线上复核待后续执行。[本地首期推荐规则验收](#本地首期推荐规则验收2026-12-07) · [排序测试](../tests/test_catalog_order.py) · [推荐规则集成测试](../tests/test_first_release_recommendation_rules.py) · [列表接口测试](../tests/test_reading_workflow.py) |
 | §7.6 定制与实时面板 | Codex / 2026-11-24 | **二期**。参考计算 Q5–Q8 本地通过。正式定制流程和受阻状态留待二期验收。[原版验证][reference-log] |
 
 ## 卷 3 · 店铺 §9
@@ -70,7 +70,7 @@
 | §4.9 作品编号与持有 | Codex / 2026-11-24 | **部分覆盖**。本地有生命周期、唯一持有与换卡用例，实体打印和卡片扫码待验。[编号测试](../tests/test_pieces.py) · [持有测试](../tests/test_holdings.py) |
 | §4.10 售后 | Codex / 2026-11-24 | **部分覆盖**。本地涵盖首期退换、维修、运输问题与库存处置路径，验证维修保留卡和私有附件。Shopify 回写待联调，定制售后属二期。[售后测试](../tests/test_aftersales.py) |
 | §4.11 客户与档案 | Codex / 2026-11-24 | **部分覆盖**。本地覆盖权限、敏感搜索、重算和回收箱。删除后全链路、批量切换、真实字段权限与审计签署待补。[管理测试](../tests/test_admin_workspace.py) · [档案测试](../tests/test_reading_workflow.py) |
-| §4.12 推荐规则 | Codex / 2026-11-24 | **部分覆盖**。本地有规则锁定和顺序保持用例。真实样本的预览与店铺顺序需交叉核对。[规则测试](../tests/test_core_mechanisms.py) · [排序测试](../tests/test_catalog_order.py) |
+| §4.12 推荐规则 | Antigravity / 2026-12-07 | **本地验证通过，目标环境配置回读待验证**。一次性隔离库（Alembic `0032`）核实 `merch_rules` 默认 0 行且 `DIMENSIONS={"sales","new","featured","pinned"}` 严格禁用利润率维度；合成目录走真实 `/proxy/v1/listing` 验证权重变化保持分区成员不变、利润率/未知维度/负权重触发告警并按“有货→新品→编码”回落、坏构成退出匹配并告警；待在 staging／生产实际库执行只读配置回读与线上排序一致性复核。[本地首期推荐规则验收](#本地首期推荐规则验收2026-12-07) · [推荐规则集成测试](../tests/test_first_release_recommendation_rules.py) · [规则测试](../tests/test_core_mechanisms.py) · [排序测试](../tests/test_catalog_order.py) |
 | §4.13 促销和自动化 | Codex / 2026-11-24 | **二期**。元素变化提醒的首期部分见 §4.14。[首期范围][scope] |
 | §4.14 营销触达 | Codex / 2026-11-24 | **部分覆盖**。元素变化提醒的合并、频控、退订与当期轮转已在本地验证。Klaviyo 和实际邮件偏好待联调，其余触达属于二期。[提醒测试](../tests/test_element_email.py) |
 | §4.15 会员与积分 | Codex / 2026-11-24 | **二期**。首期历史订单资料核对见卷 6 §1.3。[首期范围][scope] |
@@ -255,6 +255,36 @@ Antigravity 于 2026-12-04 在 AWS `us-east-1` 使用 `92ad965` 的修复模板 
 - **2026-12-07 工单 06 E-2：开发店未发布草稿 `#160807059646` 原生 Shopify Inbox 实测通过**。执行 `npm run build && npm run check && npm test`（Theme Check 0 报错/0 警告、Node 单测 4/4 通过）后，使用 `shopify theme push --theme 160807059646 --nodelete --only config/settings_schema.json --only sections/footer.liquid --only sections/product.liquid --only "assets/*.js"` 精准推送工单 06 客服改动至开发店 `orfate-dev-bpug5ck1.myshopify.com` 未发布草稿 `Orfate v2.7.5`（`#160807059646`），只读核验已发布主题 `Horizon`（`#160759316670`，`live`）零改动。在草稿编辑器启用官方 Shopify Inbox App Embed（`shopify://apps/inbox/blocks/chat/841fc607-4181-4ad1-842d-e24d7f8bad6b`，只读拉取 `config/settings_data.json` 核实 `disabled=false` 与 `orfate_shopify_inbox_enabled=true`）后，于预览页（`?preview_theme_id=160807059646`）验证页脚/商品页客服入口可唤起原生 Shopify Inbox 浮窗、发送消息并进入 Shopify Inbox 人工收件箱回复；`frontend/storefront/src/support.ts` 确认仅执行原生按钮触发与 FAQ 回落，零出生/测算 PII 传递。实测同步记录开发店后台官方提示“Inbox 与市场驱动型发货不兼容”（Shopify Inbox 挂在销售渠道下），留供正式店发货与市场设置上线前复核。
 
 - **2026-12-07 工单 06 E-3：AWS staging + 独立 Klaviyo 测试账号全链路实网实测通过并完成清理回退**。经用户单独批准并通过本地盲输脚本将独立 Klaviyo 测试账号最小权限 Private API Key（仅 `Events`/`Profiles`/`Subscriptions`）加密写入 `orfate/test/ecs/worker:ORFATE_KLAVIYO_API_KEY`（全程未入聊天、日志或 Git）后，在 AWS 测试账号 `045878926067`（`us-east-1`）通过变更集 `e3-enable-klaviyo-1796632487` 临时开启 `KlaviyoOutreachEnabled=true`（`UPDATE_COMPLETE`）。开启期间实测公网 ALB 严格仅 2 路径（`GET /webhooks/klaviyo` `404`、`GET /admin/v1` `404`、`GET /healthz` `404`、`GET /proxy/v1/me` `403`、`POST /webhooks/shopify` `401`）。随后在真实 `WorkerTask:24`（`56ce3723ce5d40e6a8ca5ca9e5bb0afd`，`exitCode=0`）使用合成测试邮箱 `cus_e3_1796632482`（`example.com`）跑通全部 4 步：① `reminders.deliver` 经真实 `https://a.klaviyo.com/api` 完成 `profile-import`（规范 ID `01M97TH1...`）与 `events`（`Orfate Element Changes`，载荷仅含 `changes` 与 `https://orfate-dev-bpug5ck1.myshopify.com/...` 签名偏好链接，解密核验 `forbidden_hits=0` 零出生/评分 PII）；② 调用 `profile-suppression-bulk-create-jobs` 在 Klaviyo 侧执行退订抑制并回读确认生效；③ 执行真实 `reminders.sync_suppressions`（与 15 分钟 `klaviyo-suppression-poll` 任务同逻辑），成功拉取抑制并写入 `klaviyo_unsubscribe_receipts`、回写 `consents`（`granted=false, source=klaviyo_suppression_poll`）；④ 再次对该合成用户触发有效元素变化提醒，确认被取消跳过（`step_d_second_deliver=0`、`rem2_status=cancelled`、`total_sent_logs=1`）。测毕立即执行 `MigrationTask` 清理全部合成库记录（`50820e3aef4342db8cde91bd518a86f7`，`remaining=0`），经变更集 `e3-disable-klaviyo-1796632872` 将 `KlaviyoOutreachEnabled` 恢复为 `false`（`UPDATE_COMPLETE`），并从 Secrets Manager 移除临时 `ORFATE_KLAVIYO_API_KEY`。
+
+## 本地首期推荐规则验收（2026-12-07）
+
+按 [首期推荐规则验收工单](FIRST-RELEASE-RECOMMENDATION-WORK-ORDER.md)（依据卷 2 §6.4、卷 5 §4.12、卷 6 §5 及裁决 06 方案 A），于 2026-12-07 在本机一次性隔离 **PostgreSQL 16.16 (Homebrew)** + **Redis**（Alembic 迁移至 `0032`，固定时钟 `2026-12-07T12:00:00Z`）针对候选提交 **`7b2dd20`** 完成全三步本地验收，零缺陷，原始脱敏 JSON 证据位于本地 `intake/workspace/f3/first-release-recommendation-acceptance.json`：
+
+1. **步骤 1｜默认配置核对（项目默认数据 vs 测试合成规则严格区分）**：
+   - 在空库执行 `tools/bootstrap_db_roles.sql` 与 `alembic upgrade head`（版本 `0032`）后回读 `merch_rules`：**`0` 行**；另在独立库执行 `tools/seed_catalog_preview.py`（写入 6 款预览商品）后回读 `merch_rules`：仍为 **`0` 行**（项目当前无默认预置规则行；空表时 `app/storefront/catalog_data.py:rules()` 返回 `[]` 且不告警，`catalog_order.py:system_key()` 自动按“有货优先 → 新品 → 作品编码”排序）。
+   - 权限与维度边界：`role_storefront` 仅对 `merch_rules` 持有 `SELECT` 权限；[`app/storefront/catalog_order.py`](../app/storefront/catalog_order.py) 允许维度白名单固定为 `DIMENSIONS = {"sales", "new", "featured", "pinned"}`，**首期利润率维度不可用于排序**。
+2. **步骤 2｜合成目录走店铺真实 `/proxy/v1/listing` 入口（固定时钟，14 款合成商品）**：
+   - **默认空规则（`merch_rules = []`）**：
+     - 预期与实际 `recommended` 完全一致：`[P-FIT-HIGH-SOLD, P-TIE-B-NEW-PLAIN, P-TIE-C-MID-FEATURED, P-TIE-D-SAME-TIME-A, P-TIE-D-SAME-TIME-Z, P-TIE-A-OLD-SALES, P-TIE-E-SOLD-PINNED]`（高符合度售罄款 `P-FIT-HIGH-SOLD` 居首不跨组；同符合度内有货在先、售罄 `P-TIE-E-SOLD-PINNED` 居末；同上架时间刻意先插 `Z` 后插 `A`，返回仍严格 `A` 在 `Z` 前）。
+     - `attributeless`：`[P-NEUTRAL-NEW, P-NEUTRAL-OLD]`；`unmatched`：`[P-ZERO-NEW-STOCK, P-ZERO-OLD-STOCK, P-ZERO-SOLD-NEW, P-EXCL-2-LOW-JI, P-EXCL-1-HIGH-JI]`（零符合在前、排除在后且维持引擎顺序）。
+   - **合法合成权重 A（`sales = 10`）**：
+     - `recommended` 组内变化为 `[P-FIT-HIGH-SOLD, P-TIE-A-OLD-SALES, P-TIE-B-NEW-PLAIN, P-TIE-C-MID-FEATURED, P-TIE-D-SAME-TIME-A, P-TIE-D-SAME-TIME-Z, P-TIE-E-SOLD-PINNED]`；`unmatched` 零符合区 `P-ZERO-OLD-STOCK`（8 单）升至 `P-ZERO-NEW-STOCK` 之前，排除区维持 `[P-EXCL-2-LOW-JI, P-EXCL-1-HIGH-JI]`；**三区分区成员集合 100% 不变**。
+   - **合法合成权重 B（`featured = 10, new = 1`）**：
+     - `recommended` 组内变化为 `[P-FIT-HIGH-SOLD, P-TIE-C-MID-FEATURED, P-TIE-B-NEW-PLAIN, P-TIE-D-SAME-TIME-A, P-TIE-D-SAME-TIME-Z, P-TIE-A-OLD-SALES, P-TIE-E-SOLD-PINNED]`；**三区分区成员集合 100% 不变**，排除区维持 `[P-EXCL-2-LOW-JI, P-EXCL-1-HIGH-JI]`。
+   - **补充核验**：`no_recommendation = true` 档案返回 `recommended=[]`、`unmatched=[]`、`attributeless=[P-NEUTRAL-NEW, P-NEUTRAL-OLD]`；`in_stock=true` 与 `materials=Quartz` 筛选结果均为未筛选序列的严格保序子序列；相同输入连续请求 3 次响应逐字节全等；顾客响应零泄漏禁用字段（`fit`/`score`/`composition`/`natal_demand`/`margin`/`cost`/`weight` 均 0 出现）。
+3. **步骤 3｜异常回落与告警验证**：
+   - **无规则**：按“有货 → 新品 → 作品编码”排序，`alerts` 表 `storefront_catalog_*` 为 **0 条**。
+   - **不可用规则（依次注入 `profit_margin=10`、`unknown_dim=5`、`sales=-5`）**：全部被 `usable_rules()` 拒绝，排序 100% 精确回落至“有货 → 新品 → 作品编码”（与空规则逐项一致），匹配层保持 `HTTP 200` 可用，且在 `public.alerts` 写入并去重 1 条 `open` / `important` 告警：`type='storefront_catalog_merch_rules'`，`content='Unrecognized catalog rules. Using stock and recency.'`。
+   - **坏构成作品（新增 `P-BAD-COMP`，五行合计 `90 != 100`）**：`P-BAD-COMP` 彻底退出所有分区，其余 14 款商品分区与排序 100% 不受影响，且在 `public.alerts` 写入 `open` / `important` 告警：`type='storefront_catalog_composition'`，`content='Invalid composition for P-BAD-COMP'`。
+4. **可复跑命令（11 / 11 通过，1.15s）**：
+   - 在已配置 `ORFATE_TEST_POSTGRES_PORT` 与 `ORFATE_TEST_REDIS_PORT` 的一次性隔离 PostgreSQL 16 + Redis 环境下执行：
+     `python -m pytest -v tests/test_catalog_order.py tests/test_reading_workflow.py tests/test_first_release_recommendation_rules.py`
+5. **尚需在目标实际环境（staging／生产）核验的只读项目（保留待验证）**：
+   - 目标库只读回读 `merch_rules` 当前实际生效行，确认首期是否保持空表回落或已配置合法首期初始权重且不含利润率维度：
+     `SELECT id, dimension, weight, starts_at, ends_at, status, deleted_at FROM merch_rules ORDER BY id;`
+   - 目标库只读核查是否存在未关闭的目录排序／构成告警：
+     `SELECT id, type, severity, content, status, created_at FROM alerts WHERE type IN ('storefront_catalog_merch_rules','storefront_catalog_composition') AND status='open' ORDER BY id DESC LIMIT 20;`
+   - 正式目录（含售罄、无属性商品）上架后，以只读方式在目标店铺 `/proxy/v1/listing` 核对线上分区与排序与上述数据库配置一致。
 
 ## 本次运行与重现
 
