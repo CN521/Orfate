@@ -151,3 +151,9 @@
 - 项目负责人已于 2026-12-06 在 [F2-DECISION-AND-SIGNOFF-PACK.md](F2-DECISION-AND-SIGNOFF-PACK.md) 批准全部 7 项手册差异裁决的**方案 A**（F2 `S-01`–`S-09` 商业/法务签署仍保持开放）。
 - 按裁决 03 与裁决 06 方案 A 已完成工单 03 本地开发、单测与管理台构建：新增可逆迁移 [`0031_first_release_phase2_grants.py`](../alembic/versions/0031_first_release_phase2_grants.py)（`points_ledger` 四角色 `SELECT` 授权、`uq_points_ledger_historical_backfill` 部分唯一索引、`public.delete_customer_account` 安全删除函数）、后台客户与档案（`customer_routes.py` + `Customers.tsx`）、首期订单与销售汇总（`sales_routes.py` + `Sales.tsx`，严格零利润计算）、受控系统参数（`settings_routes.py` + `SystemSettings.tsx`）以及店铺自助删户 `DELETE /proxy/v1/me`（`accounts.py`）。
 - 本阶段未触碰 AWS staging、Shopify 开发店或任何外部环境；staging 5 个 ECS 仍保持缩容至 `0/0`（`ActivateServices=false`），待用户明确审批后执行工单 04（拉起 staging、部署 `0031`、只读回读 `orfate-dev-12` 权限、拉取新 B2 备份完成隔离恢复与统一候选提交 F1 预检）。
+
+### 2026-12-07 工单 04 收口（`0031` 上线、21 项权限回读与统一 F1 归档）
+
+- 经用户批准选 1：`804e315` 快进合并至 `main` 后通过 `Orfate CI`（Run `47673035720`，205/205 全绿）与 `Orfate AWS release`（Run `47725190537`，`test` 阶段 8m3s 成功，staging RDS 升级至 `0031`，5/5 ECS 与 3/3 ALB 目标健康；`production` 无审批自动拦停），公网 7 项与 Tailscale 私网 6 项探活全通过。
+- 三处历史口径差异已全部查清并闭环：① Shopify 开发店 GraphQL 只读回读确认 `orfate-dev-12` 实授 **21 项展开权限**（OAuth 最小去重 12 项）及 6 条业务 Webhook，已统一修正 `PROJECT_STATUS.md`、`F3-acceptance.md` 与本交接记录；② `BackupTask`（`3d127e3aa2464020a50384b4e589bca1`）落盘 `0031` B2 `COMPLIANCE` 归档并在本机隔离 PostgreSQL 16 + Redis 完成 5/5 全链路恢复演练（总 RTO `37.661s`）；③ 针对同一候选提交 `804e315` 完成 17 项统一 F1 只读预检（`14 pass / 3 staging 预期 fail / 0 unverified`），精确定位 12-04 合成数据记录。
+- 验毕已通过 CloudFormation 更新将 `orfate-test-services` 的 `ActivateServices` 缩回 `false`（5 个 ECS 均 `0/0`），保留全部测试栈配置与数据待命。

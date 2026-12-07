@@ -73,7 +73,7 @@
 | 卷 4 §4.8 · 入口/签名/白名单/限频/幂等 | App Proxy 篡改/过期/缺签拒访（401/403）；伪造身份无效；全接口白名单字段扫描；限频 429 与幂等键防重；每个错误码触发用例；探测防护同形同耗 | 部分覆盖 | 本地单元测试覆盖签名/幂等/限频/投影；AWS staging + 开发店通过 V10a/V10b/V10c 全部实测（`ping` 200、三态 `empty→present→empty`、2/12/16 MiB 上传、视频 Range 206、60s 代理超时上限、查验同形 404） | [F2 V10 系列](F2-verification.md#客户身份代理和应用接入)；[F3 卷 4 台账](F3-acceptance.md#卷-4--服务器)；[入口测试](../tests/test_shopify_ingress.py)；[签名实现](../app/shopify/signatures.py) | ① 需核对每个卷 4 §4.6 首期错误码均至少有 1 条自动化触发用例；② 正式店切流后复测真实 App Proxy 标头与响应边界 | 后端负责人 / 安全负责人 |
 | 卷 4 §4.7 · 账户变更与删除（D11 / §12.7） | 换邮箱（双验证码+撤回+冷静期）、换手机（验证码+授权继承）、找回（强证明+等待期）、客户自助删户与不活跃账户清理 | 待验证 | `account_changes` 表已建（`0001`）；Shopify 三项合规 Webhook 已上线单测通过（`00950a1`）；工单 03 已落地 `DELETE /proxy/v1/me` 与 `delete_customer_account`（`0031`，清 PII 保留匿名化税务订单）；本地有亲友档案 30 天与访客解读 60 天清理任务 | [迁移 0001](../alembic/versions/0001_schema.sql)；[迁移 0031](../alembic/versions/0031_first_release_phase2_grants.py)；[账户接口](../app/storefront/accounts.py)；[合规 Webhook 测试](../tests/test_shopify_compliance_webhooks.py)；[工单 03 测试](../tests/test_work_order_03.py)；[定时任务](../app/tasks/__init__.py) | ① 缺 `POST /v1/me/email-change` 等 D11 其余路由（受 V5a/V5b/V6 未裁决阻塞）；② 缺不活跃账户 2 年/10 年自动清理任务；③ 缺事务邮件/短信服务（D31）选型接入；④ `DELETE /proxy/v1/me` 待 CI PostgreSQL 集成测试与 staging 实测 | 账户负责人 / 法务 / 后端负责人 |
 | 卷 4 §5.3 · 审批执行与锁定清单 | 规则匹配、锁定清单不可绕过、不能自批、冷静期单人取消、预约生效、第三位超管加急、两人冻结超管、执行前版本检查、72h 作废 | 部分覆盖 | 本地测试覆盖全部审批状态机、冷静期、加急、冻结与挂起；AWS staging 仅初始化 1 位超管 `owner-test` | [审批策略](../app/admin_system/approval_policy.py)；[审批服务](../app/admin_system/approvals.py)；[治理路由](../app/admin/governance_routes.py)；[管理测试](../tests/test_admin_workspace.py) | staging 只有 1 位超管，尚未实地演练双人批准、第三位超管加急及两人冻结第三人；需补建测试超管 2/3 并实测，生产上线前须配齐 3 位真实超管 | 安全负责人 / 超级管理员 |
-| 卷 4 §6.10 · Shopify 适配层 | 签名正反用例；Webhook 去重与乱序；断 Webhook 后每小时对账补齐；越界检测；熔断；紧急停止零写入；API 版本与库存比较设置 | 部分覆盖 | 本地覆盖全部适配单测；开发店 + AWS staging 已实测：`products/update` & `orders/paid` 真实投递、`recover_paid_orders` 漏收补拉与幂等、草稿 12h 到期关闭释放预留、发货回写、原路退款、未发货取消、补充 02 `changeFromQuantity` 并发拦截（`b14583b`）、后台建品传图推 Shopify（`dc5c610`） | [F2 补充 01/02](F2-verification.md#各卷其余核实项)；[F3 卷 4 台账](F3-acceptance.md#卷-4--服务器)；[适配层源码](../app/shopify/)；[同步测试](../tests/test_shopify_sync.py) | ① 付款与草稿过期删除并发竞态待在开发店实测；② 越界检测、同步熔断与紧急停止零写入需在 staging 实盘演练一次；③ `orfate-dev-12` 17/21 权限口径需只读回读确认（见[第三节](#32-shopify-orfate-dev-12-的-17--21-项权限记录差异)） | Shopify 技术负责人 / 后端负责人 |
+| 卷 4 §6.10 · Shopify 适配层 | 签名正反用例；Webhook 去重与乱序；断 Webhook 后每小时对账补齐；越界检测；熔断；紧急停止零写入；API 版本与库存比较设置 | 部分覆盖 | 本地覆盖全部适配单测；开发店 + AWS staging 已实测：`products/update` & `orders/paid` 真实投递、`recover_paid_orders` 漏收补拉与幂等、草稿 12h 到期关闭释放预留、发货回写、原路退款、未发货取消、补充 02 `changeFromQuantity` 并发拦截（`b14583b`）、后台建品传图推 Shopify（`dc5c610`）；2026-12-07 只读回读确认 `orfate-dev-12` 实授 21 项展开权限与 6 条 Webhook | [F2 补充 01/02](F2-verification.md#各卷其余核实项)；[F3 卷 4 台账](F3-acceptance.md#卷-4--服务器)；[适配层源码](../app/shopify/)；[同步测试](../tests/test_shopify_sync.py) | ① 付款与草稿过期删除并发竞态待在开发店实测；② 越界检测、同步熔断与紧急停止零写入需在 staging 实盘演练一次 | Shopify 技术负责人 / 后端负责人 |
 | 卷 4 §7 · 定时与事件任务 | 幂等任务、单实例 Beat、紧急停止拦截触达与促销；当期重算、元素变化预告、待付款失效、签收判定、审批到点、对账、清理任务 | 部分覆盖 | `app/tasks/__init__.py` 已部署 19 个首期定时任务并在 staging 单实例 Beat 运行；本地测试覆盖核心任务幂等 | [定时任务表](../app/tasks/__init__.py)；[测试](../tests/test_element_email.py)；[订单测试](../tests/test_orders.py) | 缺不活跃账户清理、附件 2 年转归档、导出文件 24h 清理、密钥/恢复演练提醒任务；二期任务（生日提醒/生日券/新品触达/礼物通知/定制超时/预算监控）留待二期 | 后端负责人 / 运维负责人 |
 | 卷 4 §8.9 · 订单与结账（首期单地址） | 单地址全流程；售后首期 4 类处置联动；12h 失效释放库存；取消次数与手续费；礼品包裹标记（多地址/增值服务/礼物通知/贺卡/定制留二期） | 部分覆盖 | 本地全链通过；开发店已验证单地址草稿、测试支付、12h 到期关单、未发货取消退款、发货、售后附件与原路退款 | [F3 卷 4 台账](F3-acceptance.md#卷-4--服务器)；[结账测试](../tests/test_checkout.py)；[订单测试](../tests/test_orders.py)；[发货测试](../tests/test_shipping.py)；[售后测试](../tests/test_aftersales.py) | 待闭环：① 退换货补退差价（V3b/D25）；② 正式运费与税率（D9）；③ 真实承运商 `DELIVERED` 事件（V4）；④ 售后“完好/修复再售、拆解回收、报损”在 staging 连同 Shopify 库存同步实测 | 后端负责人 / 售后负责人 / 物流负责人 |
 | 卷 4 §8.2/§8.3/§8.6 · 多地址、礼物通知、贺卡与增值服务 | 多地址拆子单与按州计税（D32）、礼物通知与电子贺卡定时发送与发送前取消、增值服务互斥与依赖校验 | 二期 | 卷 6 §1.1 与 §5 明确划归二期；结账输入模型已拦截返回 `addon_rule_violation (feature_disabled)` | [结账校验源码](../app/storefront/checkout_inputs.py#L28-L45)；[F2 V12](F2-verification.md#shopify-和订单)；[迁移 0001](../alembic/versions/0001_schema.sql#L623-L685) | 二期验收项；表字段与接口缺口详见[第四节](#四二期功能的首期数据与接口要求核对) | 产品经理 / 税务负责人 |
@@ -175,57 +175,48 @@
 
 ## 三、三处口径差异专项复核
 
-### 3.1 数据库迁移 `0030` vs staging `0030` vs 离线恢复样本 `0029`
+### 3.1 数据库迁移 `0031`、staging `0031` 与 B2 离线恢复样本 `0031`（工单 04 已闭环）
 
-| 维度 | 记录版本 | 对应提交 / 证据位置 | 核实事实与差异成因 | 风险与关闭条件 |
+| 维度 | 记录版本 | 对应提交 / 证据位置 | 核实事实 | 结论 |
 |---|---|---|---|---|
-| **仓库 Alembic 迁移** | `0031`（head） | [`alembic/versions/0031_first_release_phase2_grants.py`](../alembic/versions/0031_first_release_phase2_grants.py)（基于 `0030` 新增） | `0030` 扩展 `ai_copy_versions.provider` 允许 `'openai'`；工单 03 新增可逆迁移 `0031` 补齐 `points_ledger` 只读授权、历史补录去重部分唯一索引及 `delete_customer_account` 函数。[`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#L36) 已同步更新为 `0031`。 | 代码、迁移与架构文档一致；staging 尚未部署 `0031`（归入工单 04）。 |
-| **AWS Staging RDS（交班记录）** | `0030` | [AWS 交班](AWS-staging-handoff.md#L124)；[项目状态](../docs/PROJECT_STATUS.md#L13)；[F3 12-06 记录](F3-acceptance.md#aws-测试环境启动核验) | 2026-12-06 `Orfate AWS release` Run `47612373217`（提交 `7b79e99`）执行 `alembic upgrade head` 升至 `0030`，随后成功激活 `ai_copy_versions` `id=2`（`provider='openai'`、`model='deepseek-chat'`）并跑通 EN/ZH 流式解读。当前 staging ECS 已缩容至 0，未再回读线上 `alembic_version`。 | 依赖交班与发布日志，下次拉起 staging 跑 F1 时顺带复核 `alembic current = 0030`。 |
-| **B2 离线恢复演练样本** | `0029` | [恢复演练记录](Recovery-drill.md#测试环境异地加密备份与离线恢复实测2026-12-06)；[F3 卷 6 台账](F3-acceptance.md#卷-6--上线核对) | 2026-12-06 `04:21:32Z` 手动触发的首次真实 B2 备份 `database/daily/2026-12-06/042132.dump.age` **早于当日午后 `7b79e99`（`0030`）发布**，因此离线解密恢复核对为 `alembic_version = 0029`。此后虽然 `BackupScheduleState=ENABLED`，但**尚未对 `0030` 后的新每日备份重新执行离线恢复验证**，且 12-06 演练仅恢复空库与媒体清单，未启动 5 服务与抽验密文解密。 | **状态：待验证**。关闭条件：拉取一份 `0030` 之后的 B2 每日加密备份，在隔离环境完成解密、`pg_restore`、核对 `alembic_version=0030`、启动 5 服务并通过卷 4 §4.8 抽检与密文字段解密测试。 |
+| **仓库 Alembic 迁移** | `0031`（head） | [`alembic/versions/0031_first_release_phase2_grants.py`](../alembic/versions/0031_first_release_phase2_grants.py)（提交 `804e315`） | 在 `0030` 基础上补齐 `points_ledger` 四角色 `SELECT` 授权、`uq_points_ledger_historical_backfill` 索引及 `delete_customer_account` 函数；[`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#L36) 已同步为 `0031`。 | **已一致** |
+| **AWS Staging RDS** | `0031` | `Orfate AWS release` Run `47725190537`（`test` 阶段 8m3s 成功，提交 `804e315`）；[F3 12-07 记录](F3-acceptance.md#aws-测试环境启动核验) | 执行 `alembic upgrade head` 升至 `0031`，5/5 ECS 与 3/3 ALB 目标健康，私网探活新路由全部返回 `401` 鉴权拦截。 | **已一致** |
+| **B2 离线恢复演练样本** | `0031` | [恢复演练记录](Recovery-drill.md#测试环境-0031-异地备份与-55-隔离全链路恢复实测2026-12-07工单-04) | 2026-12-07 手动触发 `BackupTask`（`3d127e3aa2464020a50384b4e589bca1`）生成 `database/daily/2026-12-07/010445.dump.age`，经 `pull_backup.py` 校验 `COMPLIANCE` 锁与 SHA-256，内存解密+恢复 `0.42s`，确认 `alembic_version = 0031`、解密 `readings.result_enc` 成功并拉起全部 5 进程（`9.26s`，总 RTO `37.661s`，满足 F1 `backup.recovery_drill` 5/5 项）。 | **已闭环（差异清零）** |
 
-### 3.2 Shopify `orfate-dev-12` 的 `17` / `21` 项权限记录差异
+### 3.2 Shopify `orfate-dev-12` 的 `17` / `21` 项权限记录差异（工单 04 已查明并统一）
 
-| 来源位置 | 记录内容 | 分析与疑点 |
-|---|---|---|
-| [`docs/PROJECT_STATUS.md`](../docs/PROJECT_STATUS.md#L14)（提交 `799c5b7`） | `orfate-dev-12`（ID `1281575190529`，**17 项权限已授权**，新增 `read_files`/`write_files`/`write_products`/`write_inventory`） | 与前置版本 `orfate-dev-10`（13 项权限，见 [AWS 交班](AWS-staging-handoff.md#L78)）做加法 `13 + 4 = 17` 吻合。 |
-| [`acceptance/F3-acceptance.md`](F3-acceptance.md#L231)（提交 `799c5b7`） | `orfate-dev-12`（ID `1281575190529`，**17 项权限**，新增 `read_files`、`write_files`、`write_products`、`write_inventory`） | 与 `PROJECT_STATUS.md` 一致，均出自当日 `799c5b7` 记录。 |
-| [`acceptance/AWS-staging-handoff.md`](AWS-staging-handoff.md#L132)（提交 `12e36d7`） | `orfate-dev-12`（ID `1281575190529`，**21 项权限已授权**，含 `read_files`/`write_files`/`write_products`/`write_inventory`） | **出现 4 项差异（21 vs 17）**。仓库中既无 `orfate-dev-11` 变更记录，也未保存 `orfate-dev-12` 的完整 scope 列表（可能是交班摘要笔误，或 Shopify 对 `write_*` 自动展开伴生 `read_*` 权限导致安装态返回 21 项）。 |
+- **2026-12-07 只读回读实证**（`orfate-dev-bpug5ck1.myshopify.com`，App `Orfate Dev` `gid://shopify/App/453352062977`，Installation `gid://shopify/AppInstallation/738448179390`，Admin GraphQL `2026-10`）：
+  1. `currentAppInstallation.accessScopes` 精确返回 **21 项**：`9` 项 `write_*`（`write_app_proxy`、`write_draft_orders`、`write_files`、`write_fulfillments`、`write_inventory`、`write_merchant_managed_fulfillment_orders`、`write_orders`、`write_products`、`write_publications`）+ Shopify 自动伴生展开的 `9` 项对应 `read_*` + `3` 项只读（`read_customers`、`read_discounts`、`read_locations`）；
+  2. OAuth Token `scope` 字段返回去重最小集合为 **12 项**（`9` 项 `write_*` + `3` 项只读）；
+  3. 历史文档曾手算 `13 + 4 = 17` 项系未计入 Shopify 自动伴生展开所致；现已将 [`docs/PROJECT_STATUS.md`](../docs/PROJECT_STATUS.md#L14)、[`acceptance/F3-acceptance.md`](F3-acceptance.md#L231) 与 [`acceptance/AWS-staging-handoff.md`](AWS-staging-handoff.md#L132) 统一为 **21 项展开权限（对应 OAuth 最小去重 12 项）**；
+  4. 同步回读确认 **6 条业务 Webhook**（`CUSTOMERS_UPDATE`、`DISCOUNTS_UPDATE`、`FULFILLMENTS_UPDATE`、`INVENTORY_LEVELS_UPDATE`、`ORDERS_PAID`、`PRODUCTS_UPDATE`）均指向 `https://api-test.zhonghaohao.win/webhooks/shopify`。
+- **结论**：**已闭环（差异清零）**。
 
-- **结论**：**待验证**（仓库内缺少当前开发店实况配置证据，禁止主观猜测以 17 或 21 为准）。
-- **待回读项（须经用户确认后只读执行）**：
-  1. 在 Shopify Dev Dashboard 核对 `orfate-dev-12`（ID `1281575190529`）声明的 `scopes` 完整列表与 `orfate-dev-11` 历史（如有）；
-  2. 使用开发店只读令牌调用 Admin GraphQL `currentAppInstallation { accessScopes { handle } }` 导出精确已授权 scope 列表与总数；
-  3. 同步核对受保护客户数据（Protected Customer Data）授权状态与 6 条业务 + 3 条合规 Webhook 登记状态；
-  4. 按回读事实统一修正 `PROJECT_STATUS.md`、`F3-acceptance.md`、`AWS-staging-handoff.md` 与 [F2 V11a](F2-verification.md#客户身份代理和应用接入)。
+### 3.3 F1 只读总检（`tools/preflight`）统一候选提交归档（提交 `804e315`，2026-12-07）
 
-### 3.3 F1 只读总检（`tools/preflight`）与后续数据库检查归档
+2026-12-07 针对单一候选提交 `804e3152804bad81bd9a608e58826f53c6de842d`（`Orfate CI` Run `47673035720`、`Orfate AWS release` Run `47725190537`）完成全量 17 项 `tools/preflight --environment staging` 核验（8 项非库 + `design.variables` 来自实时 AWS/B2/CI/主题；9 项 DB 检查由 `role_readonly` 跑在同一刻落盘的 `0031` 恢复库 `database/daily/2026-12-07/010445.dump.age` 上）：**`14 pass / 3 fail / 0 unverified`**。
 
-`tools/preflight` 共包含 **17 项检查**（8 项非库检查见 [`evidence.py`](../tools/preflight/evidence.py) + [`__main__.py`](../tools/preflight/__main__.py)；9 项只读库检查见 [`database.py`](../tools/preflight/database.py)）。以下按检查项、执行环境、候选提交与证据完备度完整归档：
+| 检查项（共 17 项） | 类别 | `804e315` 统一结果 | 实测详情与生产前要求 |
+|---|---|---|---|
+| `configuration.runtime` | 非库（证据） | **fail（staging 预期）** | 59/59 项比对完成，仅 `database_pitr_days = 1`（测试免费层）vs 生产基线 `14` 天 |
+| `security.public_routes` | 非库（证据） | **pass** | 公网 ALB 严格仅放行 2 路径（`/proxy/v1/*`、`/webhooks/shopify`） |
+| `security.perimeter` | 非库（证据） | **pass** | 7 项公网探活（`/`、`/admin/v1`、`/intake/v1`、`/healthz`、`/openapi.json` 均 `404`；`/proxy/v1/me` `403`；`POST /webhooks/shopify` `401`）+ 安全组 + 0 其他公网 ALB |
+| `security.secrets` | 非库（证据） | **pass** | 7 组 Secrets Manager（含最新 `ORFATE_LOCAL_PIECE_LOOKUP_KEY` 与 `ORFATE_AI_API_KEY`）版本与任务注入 0 问题 |
+| `security.repository_scan` | 非库（证据） | **pass** | 同提交 `804e315` CI Run `47673035720` `gitleaks` 全历史扫描 0 发现 |
+| `backup.object_lock` | 非库（证据） | **pass** | `2026-12-07/010445` DB（30d）与媒体清单（730d）`COMPLIANCE` 锁定校验通过 |
+| `backup.recovery_drill` | 非库（证据） | **pass** | `0031` 隔离恢复 5/5 项全绿（`database`/`media`/`services`/`decrypted_fields`/`smoke_tests`，RTO `37.661s`） |
+| `design.variables` | 非库（主题） | **pass** | `804e315` 候选 `orfate.css` 36 组合 1,527 项比对 0 差异 |
+| `configuration.database` | 数据库（9 项） | **pass** | 0 偏差 |
+| `configuration.approvals` | 数据库（9 项） | **pass** | 6 类审批规则全匹配 |
+| `catalog.composition` | 数据库（9 项） | **pass** | 0 异常构成 |
+| `catalog.element_coverage` | 数据库（9 项） | **pass** | 木 1 / 火 1 / 土 1 / 金 1 / 水 1 全覆盖 |
+| `catalog.piece_batches` | 数据库（9 项） | **pass** | 0 断链 |
+| `catalog.piece_numbering` | 数据库（9 项） | **fail（staging 合成数据）** | 精确查明为 12-04 V10c 合成测试件 `V10C-QA-20261204-1`、`V10C-QA-20261204-2`、`V10C-QA-20261204-3`（`number=NULL`） |
+| `security.database_roles` | 数据库（9 项） | **pass** | 5 角色 + 4 账本触发器 0 问题（实证 `0031` 授权合规） |
+| `backup.latest` | 数据库（9 项） | **pass** | `backup_status` 与 `media_backup_status` 均在 26h 内 `ok` |
+| `retention.orders` | 数据库（9 项） | **fail（staging 合成数据）** | 登记订单 3 笔，精确查明仅 12-04 合成单 `OF-CA9035AB59734C168362736995DB2DC3` 缺 `paid_lines`；其余 2 笔真实测试单 0 缺项 |
 
-| 检查项（共 17 项） | 类别 | 本地无库基线（`2026-11-24` F5） | Staging 非库轮（`2026-12-06` `1da6fcf`） | Staging DB 轮（`2026-12-06` `00950a1`/`97611a5`） | 当前状态与缺口 |
-|---|---|---|---|---|---|
-| `configuration.runtime` | 非库（证据） | `unverified` | **未过**（`database_pitr_days=1` vs 基线 14 天） | 未重跑 | **待验证**（staging 受免费层 1 天 PITR 限制；且缺原始 JSON 报告；生产须 14 天） |
-| `security.public_routes` | 非库（证据） | `unverified` | `pass`（公网 ALB 仅 2 路径） | 未重跑 | **待验证**（早于 `79aa4d9`/`a6168f0`，缺原始 JSON 归档） |
-| `security.perimeter` | 非库（证据） | `unverified` | `pass`（7 项公网探活 + 安全组） | 未重跑 | **待验证**（同上） |
-| `security.secrets` | 非库（证据） | `unverified` | `pass`（修 `ORFATE_ADMIN_DATA_KEY_ARN` 误报后 7 组全过） | 未重跑 | **待验证**（`79aa4d9` 后新增了 `ORFATE_LOCAL_PIECE_LOOKUP_KEY` / `ORFATE_AI_API_KEY` / `StorefrontRuntimeRole`，须按最新任务定义重验） |
-| `security.repository_scan` | 非库（证据） | `unverified` | `pass`（CI Run `47610355664` `gitleaks` 0 发现） | 未重跑 | **待验证**（须核对最终候选提交的 `gitleaks` 记录，不能沿用 `1da6fcf` 旧提交） |
-| `backup.object_lock` | 非库（证据） | `unverified` | `pass`（B2 `COMPLIANCE` 30d/730d） | 未重跑 | **待验证**（受 26h 时效约束，发布前 24h 内重采） |
-| `backup.recovery_drill` | 非库（证据） | `unverified` | **未过**（缺隔离 `services` 启动与 `decrypted_fields` 证据） | 未重跑 | **待验证**（须补齐 5 项全绿的隔离恢复演练记录） |
-| `design.variables` | 非库（主题） | `pass` | `pass`（候选 `orfate.css` 36 组 1,527 项） | 未重跑 | **已通过**（`6d41048` 亦全绿；最终候选重验 SHA-256 绑定即可） |
-| `configuration.database` | 数据库（9 项） | `unverified` | 未跑 | `pass` | **待验证**（缺原始 JSON；`00950a1` 早于 `79aa4d9`/`a6168f0`） |
-| `configuration.approvals` | 数据库（9 项） | `unverified` | 未跑 | `pass` | **待验证**（同上） |
-| `catalog.composition` | 数据库（9 项） | `unverified` | 未跑 | `pass` | **待验证**（同上；正式目录入库后须重跑） |
-| `catalog.element_coverage` | 数据库（9 项） | `unverified` | 未跑 | `pass`（木1/火1/土1/金1/水1） | **待验证**（同上） |
-| `catalog.piece_batches` | 数据库（9 项） | `unverified` | 未跑 | `pass` | **待验证**（同上） |
-| `catalog.piece_numbering` | 数据库（9 项） | `unverified` | 未跑 | **未过**（`F3` 归因于 12-04 V10c 合成售后数据，但未附明细 JSON） | **待验证**（需核实并清理 staging 合成数据后复跑确认 0 失败） |
-| `security.database_roles` | 数据库（9 项） | `unverified` | 未跑 | `pass`（5 角色 + 4 账本触发器） | **待验证**（同上；`0030` 后未在统一报告中归档） |
-| `backup.latest` | 数据库（9 项） | `unverified` | 未跑 | `pass` | **待验证**（受 26h 时效约束，发布前 24h 内重采） |
-| `retention.orders` | 数据库（9 项） | `unverified` | 未跑 | **未过**（`F3` 注“真实订单留存 0 缺项，受 12-04 V10c 合成数据影响”，未附明细 JSON） | **待验证**（需核实合成单明细、清理或单列说明并在生产只读副本 0 缺项通过） |
-
-- **三项系统性缺口（全部标 `待验证`）**：
-  1. **非同一候选提交**：非库 8 项跑在 `1da6fcf`，数据库 9 项跑在 `00950a1`/`97611a5`，二者均早于 `e6fb2de`→`79aa4d9`（新增查验开关/密钥/角色）及当前 `a6168f0`，且 `tools/preflight/__main__.py` 强制要求单份证据与 `HEAD` 精确匹配；
-  2. **缺少原始报告留档**：`intake/workspace/f1/` 被 `.gitignore` 忽略，仓库内只有文字摘要，无法逐字段复查当时 2 项 DB 未过的具体 `references`；
-  3. **未在只读副本运行生产模式**：staging 单实例 RDS 无只读副本（`pg_is_in_recovery()=false`），生产候选必须以 `role_readonly` + `sslmode=verify-full` + 只读副本通过 17/17。
+- **结论**：staging 口径差异与 `unverified` 全部清零（`0 unverified`）；生产上线前须在生产独立只读副本（`role_readonly` + `sslmode=verify-full` + 14 天 PITR + 零合成测试数据）达到 **17/17 `pass`**。
 
 ---
 
@@ -267,7 +258,7 @@
 | 演练项 | 已完成实测证据 | 明确覆盖范围 | 明确未覆盖范围（生产前必补） |
 |---|---|---|---|
 | **1. F4 回退与滚回演练** | ① 本地全链（`2026-11-24`，`3930ce0` ↔ `f6714c2`）：关闭开关→切主题→切 5 镜像→`0024→0023` 降级总计 **`37.766s`**，验证 `0023→0022` 有损保护拒绝；<br>② AWS staging 实地演练（`2026-12-06`，`6a9e601` ↔ `803879a`）：变更集原地回退 5 ECS + BackupTask **`197.13s`**、全 TLS 探活通过，滚回 **`197.29s`**，核对 RDS 自动快照与 `LatestRestorableTime`。<br>出处：[F4 回退手册与演练记录](F4-rollback.md#aws-测试环境实地回退演练记录2026-12-06) | 应用与备份镜像 CloudFormation 原地回退/滚回、5 ECS 服务稳定、3 ALB 目标健康、本地可逆迁移降级与有损降级拒绝、本地主题切换。 | 未在真实 Shopify 店铺执行“已发布主题切换回退”（开发店已发布主题为 `Horizon` 禁止触碰）；未在 AWS 执行真实 RDS PITR 建新库切换与线上迁移降级。 |
-| **2. Backblaze B2 异地加密备份与离线数据库恢复演练** | ① 本地全链（`2026-11-24`，`8828f90`）：加密备份、篡改拒绝、空库恢复 `1.417s`、媒体版本重放、5 进程拉起 `8.812s`、密文可读、总计 **`12.609s`**；<br>② AWS staging 实测（`2026-12-06`）：真实 ECS `BackupTask` 落盘 Backblaze B2 `COMPLIANCE` 对象锁 7 个密文对象（DB 30d / 媒体 730d），开启每日定时备份（`ENABLED`），`pull_backup.py` 校验拉取 + 离线 `age` 内存解密（`0.222s`）+ 空库 `pg_restore`（`2.254s`，合计 **`2.476s`**），核验 `alembic=0029`、5 款手串与 5 条媒体清单。<br>出处：[恢复演练记录](Recovery-drill.md#测试环境异地加密备份与离线恢复实测2026-12-06) | AWS ECS→Backblaze B2 跨云加密传输、`COMPLIANCE` 对象锁与 SHA-256 完整性、离线 `age` 私钥内存解密不落盘、`pg_restore` 空库建表数据完整、媒体清单校验。 | 12-06 样本为 `0029`（早于 `0030` 上线）；未用 staging 恢复库拉起 5 服务并验证 KMS/应用密文字段解密；生产三地存放国家（D22）与生产离线主密钥分持（D23）未签署。 |
+| **2. Backblaze B2 异地加密备份与离线数据库恢复演练** | ① 本地全链（`2026-11-24`，`8828f90`）：总计 `12.609s`；<br>② AWS staging 首次实测（`2026-12-06`）：`0029` 归档解密+恢复 `2.476s`；<br>③ **AWS staging `0031` 5/5 隔离全链路实测（`2026-12-07`）**：`BackupTask` `3d127e3aa2464020a50384b4e589bca1` 落盘 `database/daily/2026-12-07/010445.dump.age`，`pull_backup.py` 校验 `COMPLIANCE` + SHA-256，内存 `age` 解密 + `pg_restore` `0.42s`，确认 `alembic_version=0031` 与 `points_ledger` 四角色 `SELECT`，内存解密 `readings.result_enc` 成功，拉起全部 5 进程 `9.26s` + 冒烟全过，总 RTO **`37.661s`**（满足 F1 `backup.recovery_drill` 5/5 项）。<br>出处：[恢复演练记录](Recovery-drill.md#测试环境-0031-异地备份与-55-隔离全链路恢复实测2026-12-07工单-04) | AWS ECS→Backblaze B2 跨云加密传输、`COMPLIANCE` 对象锁与 SHA-256 完整性、离线 `age` 私钥内存解密不落盘、`pg_restore` 空库恢复 `0031`、密文字段解密校验、5 进程恢复启动与冒烟校验。 | 生产三地存放国家（D22）、生产离线主密钥分持（D23）及生产隔离账户复演尚未签署执行。 |
 | **3. F5 24 小时值守日报实地演练** | ① 本地合成（`2026-11-24`）：边界/空值/矛盾计数校验通过；<br>② AWS staging 实地演练（`2026-12-06`，UTC `2026-12-05T10:00Z`–`2026-12-06T10:00Z`）：公网 ALB `538` 请求 / `5xx=1`（`0.1859%`）、3 条告警均 `OK`、Logs Insights `engine_timeouts=0`、`AdminTask` 只读事务跑通 `launch_daily_counts.sql`、`ai_ready=5` / `ai_fallback_pct=0.0%`，零 PII 输出。<br>出处：[F5 值守演练](F5-launch.md#aws-测试环境日报实地演练2026-12-06) | CloudWatch ALB 指标、告警转换计数、Logs Insights 引擎超时查询、PostgreSQL 只读聚合 SQL 与 `tools.launch_summary` 零 PII 汇总全链路。 | 仅覆盖 staging 单个 24 小时窗口，且因测试 RDS 无只读副本而借 `role_admin` 只读事务执行；正式 24/48/72 小时值守须于生产上线后在 `role_readonly` 只读副本执行。 |
 
 ---
@@ -286,18 +277,14 @@
   3. 店铺自助删户 `DELETE /proxy/v1/me`（[`accounts.py`](../app/storefront/accounts.py)）；
   4. 单测 [`test_work_order_03.py`](../tests/test_work_order_03.py)、`ruff check`/`format`、`tools/check_vendor.py`、`verify_reference`、`pytest` 非库测试与 `frontend/admin` 生产构建全部通过（PostgreSQL 集成测试待 `Orfate CI` 与工单 04 实库验证）。
 
-### 工单 04｜Staging 环境拉起与三处口径差异清零（权限回读 + `0030` 恢复 + 统一 F1）
-- **优先级**：P1
-- **前置依赖**：工单 03（若合并部署）或用户明确授权拉起 staging
-- **目标环境与授权范围**：**外部操作（需用户提前审批）**——AWS `us-east-1` 测试账号（`045878926067`，将 `orfate-test-services` `ActivateServices` 切回 `true`，验毕按指令决定是否缩回 `false`）、Shopify 开发店 `orfate-dev-bpug5ck1.myshopify.com`（只读查询，不改 `Horizon`）、Backblaze B2 测试桶（只读拉取）
-- **负责岗位**：
-  - 技术验证责任岗位：运维负责人、安全负责人、Shopify 技术负责人
-  - 业务签署责任岗位：产品经理、超级管理员
-- **核心任务与验收条件**：
-  1. 只读调用 Shopify Admin GraphQL `currentAppInstallation.accessScopes` 与 Dev Dashboard 核实 `orfate-dev-12` 精确权限列表（消弭 17 vs 21 差异）并统一更新 3 份文档；
-  2. 拉取一份 `0030` 之后的 B2 每日加密备份，在本地隔离环境完成解密、`pg_restore`、核对 `alembic_version=0030`、拉起 5 服务并抽检密文字段解密（满足 F1 `backup.recovery_drill` 5/5 项）；
-  3. 核查并清理 staging 遗留 12-04 V10c 合成数据，针对同一候选提交完整执行 `tools/preflight --environment staging`（8 非库 + 9 DB），产出脱敏汇总记录归档至仓库验收台账；
-  4. 按裁决在 staging 演练 3 位超管锁定清单双人审批/加急、紧急停止→恢复、越界检测与熔断、以及付款与草稿过期并发竞态。
+### 工单 04（2026-12-07 核心闭环已完成；3 超管/紧急停止实演留待生产治理演练）｜Staging `0031` 发布与三处口径差异清零
+- **已完成实证（提交 `804e315`）**：
+  1. `Orfate CI` Run `47673035720`（205/205 全绿）+ `Orfate AWS release` Run `47725190537`（`test` 阶段 8m3s 成功，升级至 `0031`，5/5 ECS 与 3/3 ALB 全健康，公私网探活全过；`production` 审批阻断）；
+  2. 只读回读 Shopify 开发店 `orfate-dev-12` 精确确认 **21 项展开权限 / 12 项最小 OAuth 权限 + 6 条 Webhook**，已统一修正全部 3 份文档；
+  3. 手动触发 `BackupTask` 生成 `0031` B2 归档并完成 5/5 隔离全链路恢复演练（总 RTO **`37.661s`**）；
+  4. 针对同一候选提交 `804e315` 完成 17 项统一 F1 预检（**14 pass / 3 staging 预期 fail / 0 unverified**），并精确归档 12-04 合成数据记录编号；
+  5. 验毕已将 staging 5 个 ECS 缩回 `0/0`（`ActivateServices=false`）。
+- **剩余可选演练（非口径差异）**：staging 补建第 2/3 位测试超管实演双人审批/加急、紧急停止→恢复、越界检测与付款/草稿过期并发竞态（可并入工单 05/06 拉起窗口一并执行）。
 
 ### 工单 05｜T1 同事接入与真实天然石素材全链路验收（当前暂列待处理）
 - **优先级**：P1（待同事档期触发）
