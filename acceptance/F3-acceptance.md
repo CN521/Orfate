@@ -286,6 +286,12 @@ Antigravity 于 2026-12-04 在 AWS `us-east-1` 使用 `92ad965` 的修复模板 
      `SELECT id, type, severity, content, status, created_at FROM alerts WHERE type IN ('storefront_catalog_merch_rules','storefront_catalog_composition') AND status='open' ORDER BY id DESC LIMIT 20;`
    - 正式目录（含售罄、无属性商品）上架后，以只读方式在目标店铺 `/proxy/v1/listing` 核对线上分区与排序与上述数据库配置一致。
 
+## 首期推荐规则 staging 核验（2026-12-07）
+
+- **A 数据库配置与现有告警回读通过**。AWS 测试账号 `045878926067`、`us-east-1`、现有 `orfate-test-services-admin:21` 一次性任务 `5a96a842bff84bacb89259f093eda7e7` 已停止且退出码为 0。2026-12-07 20:09:50（UTC+8），`role_admin` 在 `BEGIN READ ONLY` 中确认 `transaction_read_only=on`，`merch_rules` 0 行，两类开放目录告警均为 0。staging 配置符合已在本地验证的空规则排序路径。实际店铺排序待 B 验证。
+- **B 待验证**。仅访问开发店未发布草稿 `#160807059646` 的预览入口和同店 `/apps/orfate/v1/listing?mode=all_attributed&sort=system`。预览跳转至密码页，目录请求收到 `302 /password`，未取得目录响应。待可用的开发店草稿预览会话就绪后继续。目录接口遇到规则或构成异常可能写入告警。
+- **C 未启动**。访问受阻时保留 `ActivateServices=false`。五个 ECS 服务核对均为 desired／running／pending `0/0/0`。两次一次性任务均已停止，首个任务因附加读取迁移版本表被拒绝，去掉该附加查询后复核通过。未操作生产环境或已发布的 Horizon 主题。
+
 ## 本次运行与重现
 
 本地后端在临时 PostgreSQL、Redis 环境运行，共 114 项通过。需求引擎 311 条无差异，产品构成参考 27 项通过。主题构建通过，Theme Check 为 0 错误和 0 警告。前端单元测试 4 项通过，Chrome 浏览器测试 22 项通过。管理端构建通过，报告有打包体积提示。[后端][backend-log] · [原版算法][reference-log] · [店铺构建][build-log] · [Theme Check][theme-check-log] · [单元测试][unit-log] · [浏览器测试][browser-log] · [管理端构建][admin-log]
