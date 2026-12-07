@@ -6,22 +6,22 @@
 
 ## 一、同事接入与真实录入验收（T1，测试环境）
 
-### 1.1 Tailscale 最小权限接入
-- [ ] 确认同事已加入 Tailnet（目标账号如 `cn521.github`）且本机设备处于 `Connected` 状态。
-- [ ] 在 Tailscale Admin Console 的 Access Controls 中，为同事账号新增最小权限 `grants`（参照现有测试账号规则）：
+### 1.1 Tailscale 最小权限接入（2026-12-07 已通过）
+- [x] 确认同事已加入 Tailnet（`cn521.github`，`yunpeng` / `2d55bnkwzt@privaterelay.appleid.com`）且本机设备处于 `Connected` 状态。
+- [x] 在 Tailscale Admin Console 的 Access Controls 中，为同事账号新增最小权限 `grants`（参照现有测试账号规则）：
   - 允许 `10.70.2.0/24`、`10.70.3.0/24` 的 **TCP `443`**（内网后台与录入 ALB）。
   - 允许 `10.70.0.2/32` 的 **UDP/TCP `53`**（VPC Split DNS，用于解析 `admin-test.zhonghaohao.win` 与 `intake-test.zhonghaohao.win`）。
   - 禁止 SSH / PostgreSQL / 公网子网与全通放行；保存策略后用 Policy Test 验证 `443` 放行、`5432`/`22` 拒绝。
-- [ ] 同事本机验证直连解析（无需 `--connect-to`）：
+- [x] 同事本机验证直连解析（无需 `--connect-to`）：
   - `https://admin-test.zhonghaohao.win/` 返回登录页；
   - `https://intake-test.zhonghaohao.win/healthz` 返回 `{"status":"ok"}`。
 
-### 1.2 独立后台员工账号与 Passkey
-- [ ] 超管登录 `https://admin-test.zhonghaohao.win/` →「账号与权限」新建同事独立员工账号（先按岗位授予所需模块权限，不共用 `owner-test`），确保包含 `intake.submit`（如需录入实拍素材）。
-- [ ] 通过一次性私网任务（或临时私网 CloudShell，用毕立即删除）运行 `python -m tools.bootstrap_admin_password <username>` 交互设置 12 位以上初始密码（密码不入日志、不入聊天）。
-- [ ] 同事在本人设备登录 `https://admin-test.zhonghaohao.win/` 完成改密与 **WebAuthn Passkey / TOTP** 绑定，确认越权入口（如超管账号管理）被拒绝。
+### 1.2 独立后台员工账号与 Passkey（2026-12-07 已通过）
+- [x] 超管登录 `https://admin-test.zhonghaohao.win/` →「账号与权限」新建同事独立员工账号 `yunpeng`（不共用 `owner-test`），含 `intake.submit` 与业务权限。
+- [x] 通过离线 Argon2 哈希与一次性私网任务初始化 12 位以上强密码（密码未入日志、未入聊天）。
+- [x] 同事在本人设备登录 `https://admin-test.zhonghaohao.win/` 完成两步验证绑定，确认超管账号管理与紧急停机入口被隔离拒绝。
 
-### 1.3 真实素材录入与业务流程验收
+### 1.3 真实素材录入与业务流程验收（暂缓，待真实色卡与 RAW 素材到位后执行）
 - [ ] 同事本机安装录入工具依赖并启动本地界面：
   ```powershell
   python -m pip install -r intake/requirements.txt
