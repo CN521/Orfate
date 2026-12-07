@@ -33,13 +33,13 @@
 
 ## 数据库和数据处理
 
-- PostgreSQL 16 保存业务与审计数据。迁移由 Alembic 管理，当前仓库 head 为 [`0031`](../alembic/versions/0031_first_release_phase2_grants.py)（在 `0030` 基础上补齐 `points_ledger` 只读授权、历史补录去重部分唯一索引及 `delete_customer_account` 安全删除函数）。使用独立角色区分顾客、后台、录入、Worker、迁移、只读及备份。初始化和授权脚本在 `tools/bootstrap_db_roles.sql`、`tools/bootstrap_backup_roles.sql`、`tools/grant_backup_access.sql`。PostgreSQL 云端连接使用 `sslmode=verify-full` 和镜像内 RDS CA，管理认证所用 Psycopg DSN 以 `postgresql://` 开头，Alembic 使用 `postgresql+psycopg://`。
+- PostgreSQL 16 保存业务与审计数据。迁移由 Alembic 管理，当前仓库 head 为 [`0032`](../alembic/versions/0032_klaviyo_worker_grants.py)（在 `0031` 基础上授予 `role_worker` 对 `klaviyo_unsubscribe_receipts` 的读写与 `outreach_contacts` 的插入权限以支持定时退订轮询）。使用独立角色区分顾客、后台、录入、Worker、迁移、只读及备份。初始化和授权脚本在 `tools/bootstrap_db_roles.sql`、`tools/bootstrap_backup_roles.sql`、`tools/grant_backup_access.sql`。PostgreSQL 云端连接使用 `sslmode=verify-full` 和镜像内 RDS CA，管理认证所用 Psycopg DSN 以 `postgresql://` 开头，Alembic 使用 `postgresql+psycopg://`。
 - 业务更新、历史和加密快照由事务服务层统一写入，关键更新使用版本检查。账本或审计中设为只追加的表由数据库约束。敏感字段以 AES-256-GCM 封装，带表、字段及记录标识的上下文。KMS 包装数据密钥，查找摘要使用独立 HMAC 密钥。交接文档只引用配置项名称。
 - Redis 是 Celery 消息代理，也保存部分运行状态缓存。紧急停止以 PostgreSQL 状态为准，Redis 保存副本。启用 TLS 的 AWS Redis 使用 `rediss://`。媒体、参考照片和 Shopify 原件使用私有 S3 媒体存储。
 - 单地址结账先生成本地报价和库存预留，再由 Worker 建立 Shopify 草稿。顾客从同一报价查询付款链接进度；支付后 Webhook 和补拉流程核对 Shopify 实收及关联订单，再推进本地状态、清除付款入口、写库存流水。草稿创建、删除、发货、退款和漏收回补有各自的状态及幂等策略，详细条件见 [AWS Shopify 接入说明](../infra/aws/README.md#shopify-草稿订单接入)。
 
 ## 配置、测试与发布
 
-- 本地参数见 [`.env.example`](../.env.example) 和 README。云环境按任务注入 Secrets Manager 配置。CloudFormation 的 `ActivateServices` 控制五类长期服务的任务数。`StorefrontAccountsEnabled`、`StorefrontCommerceEnabled`、`ReadingAiEnabled`、`StorefrontVerifyEnabled` 默认关闭，其中 `StorefrontCommerceEnabled` 控制测算、目录和交易相关开关，也决定 Storefront、Admin、Worker 是否注入测试读取密钥。验证期间使用的 `ShopifyIdentityProbe` 默认关闭。
+- 本地参数见 [`.env.example`](../.env.example) 和 README。云环境按任务注入 Secrets Manager 配置。CloudFormation 的 `ActivateServices` 控制五类长期服务的任务数。`StorefrontAccountsEnabled`、`StorefrontCommerceEnabled`、`ReadingAiEnabled`、`StorefrontVerifyEnabled`、`KlaviyoOutreachEnabled` 均默认关闭，其中 `StorefrontCommerceEnabled` 控制测算、目录和交易相关开关，也决定 Storefront、Admin、Worker 是否注入测试读取密钥；`KlaviyoOutreachEnabled` 控制真实 Klaviyo HTTPS 发信与每 15 分钟退订抑制轮询（保持公网 2 路径不变）。验证期间使用的 `ShopifyIdentityProbe` 默认关闭。
 - [`infra/aws`](../infra/aws/) 中的 CloudFormation 管理 VPC、Tailscale 路由器、RDS、ElastiCache、ALB、ECS、ECR、S3、KMS、CloudWatch、SNS 及调度。Worker 保留基于 Celery ping 的健康检查，总超时 20 秒。应用镜像和备份镜像分别构建，部署指向可验证的镜像摘要。
 - [后端 CI](../.github/workflows/ci.yml) 用临时 PostgreSQL 与 Redis 跑检查、集成测试、参考验证和镜像构建，并在成功的 `main` 推送产出供发布使用的镜像归档。[主题 CI](../.github/workflows/storefront-ci.yml) 运行 TypeScript/Vite、Theme Check、Node 测试与 Playwright。[发布工作流](../.github/workflows/release.yml) 通过 GitHub Actions OIDC 使用对应 AWS 环境的发布角色，执行迁移、服务变更和冒烟，生产阶段另有审批与快照。当前自动发布的就绪状态见 [项目状态](PROJECT_STATUS.md#正在推进与已知问题)。

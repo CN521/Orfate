@@ -67,6 +67,24 @@
       "Default": "false",
       "AllowedValues": ["true", "false"]
     },
+    "KlaviyoOutreachEnabled": {
+      "Type": "String",
+      "Description": "Enable live Klaviyo HTTPS outreach delivery and periodic suppression polling without exposing extra public ALB paths",
+      "Default": "false",
+      "AllowedValues": ["true", "false"]
+    },
+    "KlaviyoBaseUrl": {
+      "Type": "String",
+      "Description": "HTTPS base URL for Klaviyo REST API",
+      "Default": "https://a.klaviyo.com/api",
+      "AllowedPattern": "https://.+"
+    },
+    "ElementEmailOrigin": {
+      "Type": "String",
+      "Description": "Optional HTTPS storefront origin for preference links; defaults to https://<ShopifyShopDomain> when KlaviyoOutreachEnabled is true",
+      "Default": "",
+      "AllowedPattern": "|https://.+"
+    },
     "ShopifyLocationId": {
       "Type": "String",
       "Default": "",
@@ -156,6 +174,26 @@
           "Ref": "StorefrontVerifyEnabled"
         },
         "true"
+      ]
+    },
+    "KlaviyoOutreach": {
+      "Fn::Equals": [
+        {
+          "Ref": "KlaviyoOutreachEnabled"
+        },
+        "true"
+      ]
+    },
+    "HasElementEmailOrigin": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "ElementEmailOrigin"
+            },
+            ""
+          ]
+        }
       ]
     }
   },
@@ -429,6 +467,12 @@
                 "Name": "ORFATE_STOREFRONT_VERIFY_ENABLED",
                 "Value": {
                   "Ref": "StorefrontVerifyEnabled"
+                }
+              },
+              {
+                "Name": "ORFATE_LOCAL_ELEMENT_EMAIL_ENABLED",
+                "Value": {
+                  "Ref": "KlaviyoOutreachEnabled"
                 }
               },
               {
@@ -1399,7 +1443,26 @@
               {"Name": "ORFATE_LOCAL_HOLDINGS_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
               {"Name": "ORFATE_LOCAL_AFTERSALES_ENABLED", "Value": {"Ref": "StorefrontCommerceEnabled"}},
               {"Name": "ORFATE_LOCAL_AI_ENABLED", "Value": {"Ref": "ReadingAiEnabled"}},
-              {"Name": "ORFATE_AI_BASE_URL", "Value": {"Ref": "ReadingAiBaseUrl"}}
+              {"Name": "ORFATE_AI_BASE_URL", "Value": {"Ref": "ReadingAiBaseUrl"}},
+              {"Name": "ORFATE_LOCAL_ELEMENT_EMAIL_ENABLED", "Value": {"Ref": "KlaviyoOutreachEnabled"}},
+              {"Name": "ORFATE_KLAVIYO_ENABLED", "Value": {"Ref": "KlaviyoOutreachEnabled"}},
+              {"Name": "ORFATE_KLAVIYO_BASE_URL", "Value": {"Ref": "KlaviyoBaseUrl"}},
+              {
+                "Fn::If": [
+                  "KlaviyoOutreach",
+                  {
+                    "Name": "ORFATE_LOCAL_ELEMENT_EMAIL_ORIGIN",
+                    "Value": {
+                      "Fn::If": [
+                        "HasElementEmailOrigin",
+                        {"Ref": "ElementEmailOrigin"},
+                        {"Fn::Sub": "https://${ShopifyShopDomain}"}
+                      ]
+                    }
+                  },
+                  {"Ref": "AWS::NoValue"}
+                ]
+              }
             ],
             "LinuxParameters": {
               "InitProcessEnabled": true
@@ -1452,6 +1515,16 @@
                   {
                     "Name": "ORFATE_AI_API_KEY",
                     "ValueFrom": {"Fn::Sub": "${WorkerSecretArn}:ORFATE_AI_API_KEY::"}
+                  },
+                  {"Ref": "AWS::NoValue"}
+                ]
+              },
+              {
+                "Fn::If": [
+                  "KlaviyoOutreach",
+                  {
+                    "Name": "ORFATE_KLAVIYO_API_KEY",
+                    "ValueFrom": {"Fn::Sub": "${WorkerSecretArn}:ORFATE_KLAVIYO_API_KEY::"}
                   },
                   {"Ref": "AWS::NoValue"}
                 ]

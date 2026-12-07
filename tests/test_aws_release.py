@@ -75,6 +75,7 @@ def test_storefront_feature_flags_default_off_and_guard_reading_key():
         "StorefrontCommerceEnabled",
         "ReadingAiEnabled",
         "StorefrontVerifyEnabled",
+        "KlaviyoOutreachEnabled",
     ):
         assert doc["Parameters"][key]["Default"] == "false"
         assert doc["Parameters"][key]["AllowedValues"] == ["true", "false"]
@@ -105,6 +106,16 @@ def test_storefront_feature_flags_default_off_and_guard_reading_key():
         and item["Fn::If"][2] == {"Ref": "AWS::NoValue"}
     ]
     assert len(ai_guarded) == 1
+    klaviyo_guarded = [
+        item
+        for item in worker_secrets
+        if isinstance(item, dict)
+        and "Fn::If" in item
+        and item["Fn::If"][0] == "KlaviyoOutreach"
+        and item["Fn::If"][1]["Name"] == "ORFATE_KLAVIYO_API_KEY"
+        and item["Fn::If"][2] == {"Ref": "AWS::NoValue"}
+    ]
+    assert len(klaviyo_guarded) == 1
     for task in ("StorefrontTask", "AdminTask"):
         task_secrets = doc["Resources"][task]["Properties"]["ContainerDefinitions"][0][
             "Secrets"

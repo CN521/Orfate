@@ -5,7 +5,7 @@ from app.algorithms.engine_adapter import ELEMENTS, reading
 from app.core.emergency import STOP_KEY
 from app.outreach import consents, current
 from app.outreach.config import TOPICS, cap
-from app.outreach.klaviyo import LocalKlaviyo
+from app.outreach.klaviyo import configured_transport
 from app.outreach.preferences_link import manage_link
 from app.storefront import readings_store as store
 
@@ -63,7 +63,7 @@ def scan(db, now, *, owner=None):
 def sync_contacts(db, crypto, now, transport=None):
     if paused(db, lock=True):
         return 0
-    transport = transport or LocalKlaviyo()
+    transport = transport or configured_transport()
     contacts = db.execute(
         CONTACT
         + """
@@ -78,6 +78,13 @@ def sync_contacts(db, crypto, now, transport=None):
     for contact in contacts:
         transport.sync(db, crypto, contact, now)
     return len(contacts)
+
+
+def sync_suppressions(db, now, transport=None, *, since=None):
+    if paused(db, lock=True):
+        return 0
+    transport = transport or configured_transport()
+    return transport.poll_suppressions(db, now, since=since)
 
 
 def recipients(db, now):
@@ -234,9 +241,9 @@ def deliver(db, crypto, owner, now, *, calculate=reading, transport=None):
             crypto, owner, contact["generation"], now
         ),
     }
-    transport = transport or LocalKlaviyo()
-    transport.sync(db, crypto, contact, now)
-    transport.send(db, crypto, owner, contact["provider_id"], key, properties, now)
+    transport = transport or configured_transport()
+    provider_id = transport.sync(db, crypto, contact, now) or contact["provider_id"]
+    transport.send(db, crypto, owner, provider_id, key, properties, now)
     mark(db, ids[:1], "sent")
     mark(db, ids[1:], "merged")
     for item_id in ids[1:]:

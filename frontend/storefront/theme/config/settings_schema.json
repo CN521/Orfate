@@ -18,5 +18,12 @@
       {"type":"checkbox","id":"orfate_element_email_enabled","label":"Enable local email preferences","default":false},
       {"type":"checkbox","id":"orfate_holdings_enabled","label":"Enable local holdings preview","default":false}
     ]
+  },
+  {
+    "name": "Support",
+    "settings": [
+      {"type":"checkbox","id":"orfate_shopify_inbox_enabled","label":"Enable native Shopify Inbox support triggers","default":false},
+      {"type":"url","id":"orfate_support_fallback_url","label":"Fallback support page URL"}
+    ]
   }
 ]

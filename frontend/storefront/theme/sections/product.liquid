@@ -95,6 +95,8 @@
     <p class="pdp-support-row">
       {% if section.settings.support_url != blank %}
         <a class="text-link" href="{{ section.settings.support_url | escape }}" data-support-piece="{{ product.handle | escape }}" target="_blank" rel="noopener noreferrer">{{ 'storefront.ask_about_this_piece' | t }}</a>
+      {% elsif settings.orfate_shopify_inbox_enabled %}
+        <button type="button" class="text-link" data-open-support data-support-fallback="{{ settings.orfate_support_fallback_url | default: pages.faq.url | escape }}">{{ 'storefront.ask_about_this_piece' | t }}</button>
       {% else %}
         <button type="button" class="text-link" data-coming-soon="{{ 'storefront.notifications_coming_soon' | t | escape }}">{{ 'storefront.ask_about_this_piece' | t }}</button>
       {% endif %}

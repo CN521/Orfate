@@ -126,6 +126,10 @@ app.conf.beat_schedule = {
         "task": "app.tasks.deliver_element_reminders",
         "schedule": crontab(minute="*/10"),
     },
+    "klaviyo-suppression-poll": {
+        "task": "app.tasks.sync_klaviyo_suppressions",
+        "schedule": crontab(minute="*/15"),
+    },
     "reading-interpretation": {
         "task": reading_ai.TASK_NAME,
         "schedule": 5.0,
@@ -328,6 +332,25 @@ def deliver_element_reminders():
                 "element_email.delivery_failed %s",
                 getattr(error, "code", type(error).__name__),
             )
+
+
+@app.task(name="app.tasks.sync_klaviyo_suppressions", ignore_result=True)
+def sync_klaviyo_suppressions():
+    if (
+        not outreach_config.enabled()
+        or not outreach_config.klaviyo_enabled()
+        or not os.environ.get("ORFATE_WORKER_DATABASE_URL")
+    ):
+        return
+    now = datetime.now(UTC)
+    try:
+        with reading_ai.connect_worker() as db:
+            element_email.sync_suppressions(db, now)
+    except (ApiError, ValueError) as error:
+        logging.getLogger(__name__).warning(
+            "klaviyo.suppression_poll_failed %s",
+            getattr(error, "code", type(error).__name__),
+        )
 
 
 @app.task(name="app.tasks.approval_jobs")

@@ -126,6 +126,9 @@ window.addEventListener("orfate:theme", event => {
   if (event instanceof CustomEvent) setThemeElement(event.detail);
 });
 
+if (document.querySelector("[data-open-support]")) {
+  void import("./support").then(module => module.initSupport());
+}
 if (document.querySelector("[data-carousel],[data-reveal],[data-piece-shelf]")) {
   void import("./pages/editorial").then(module => module.initEditorial());
 }

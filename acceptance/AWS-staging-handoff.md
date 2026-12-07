@@ -157,3 +157,7 @@
 - 经用户批准选 1：`804e315` 快进合并至 `main` 后通过 `Orfate CI`（Run `47673035720`，205/205 全绿）与 `Orfate AWS release`（Run `47725190537`，`test` 阶段 8m3s 成功，staging RDS 升级至 `0031`，5/5 ECS 与 3/3 ALB 目标健康；`production` 无审批自动拦停），公网 7 项与 Tailscale 私网 6 项探活全通过。
 - 三处历史口径差异已全部查清并闭环：① Shopify 开发店 GraphQL 只读回读确认 `orfate-dev-12` 实授 **21 项展开权限**（OAuth 最小去重 12 项）及 6 条业务 Webhook，已统一修正 `PROJECT_STATUS.md`、`F3-acceptance.md` 与本交接记录；② `BackupTask`（`3d127e3aa2464020a50384b4e589bca1`）落盘 `0031` B2 `COMPLIANCE` 归档并在本机隔离 PostgreSQL 16 + Redis 完成 5/5 全链路恢复演练（总 RTO `37.661s`）；③ 针对同一候选提交 `804e315` 完成 17 项统一 F1 只读预检（`14 pass / 3 staging 预期 fail / 0 unverified`），精确定位 12-04 合成数据记录。
 - 验毕已通过 CloudFormation 更新将 `orfate-test-services` 的 `ActivateServices` 缩回 `false`（5 个 ECS 均 `0/0`），保留全部测试栈配置与数据待命。
+
+### 2026-12-07 工单 06 本地实现收口（Klaviyo HTTPS + Suppression 轮询 + Shopify Inbox 入口）
+
+- 按裁决 04 方案 A 完成工单 06 全部本地开发与验证（零外部环境变更，staging 仍保持 `0/0`）：新增 [`app/outreach/klaviyo.py`](../app/outreach/klaviyo.py) `KlaviyoHttpTransport`（HTTPS 发信、抑制同步与 15 分钟 `sync_klaviyo_suppressions` 轮询回写 `consents`，保持公网严格 2 路径）、[`infra/aws/services.json`](../infra/aws/services.json) 默认关闭的 `KlaviyoOutreachEnabled` 接线、以及店铺主题原生 Shopify Inbox 触发与 FAQ 回落（[`frontend/storefront/src/support.ts`](../frontend/storefront/src/support.ts)）。待真实 Klaviyo API Key 与开发店 Shopify Inbox App Embed 就绪后即可经审批联调。

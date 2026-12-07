@@ -45,7 +45,11 @@
               <a href="{{ pages.verify.url | default: fallback_verify }}">{{ 'storefront.verify_a_piece' | t }}</a>
               <a href="{{ pages['my-home'].url | default: fallback_home }}">{{ 'storefront.my_home' | t }}</a>
               <a href="{{ pages.faq.url | default: fallback_faq }}">{{ 'storefront.privacy_and_data' | t }}</a>
-              <a href="{{ pages.faq.url | default: fallback_faq }}">{{ 'storefront.contact_us' | t }}</a>
+              {% if settings.orfate_shopify_inbox_enabled %}
+                <a href="{{ settings.orfate_support_fallback_url | default: pages.faq.url | default: fallback_faq }}" data-open-support>{{ 'storefront.contact_us' | t }}</a>
+              {% else %}
+                <a href="{{ pages.faq.url | default: fallback_faq }}">{{ 'storefront.contact_us' | t }}</a>
+              {% endif %}
             {% endif %}
           {% endif %}
         </div>
