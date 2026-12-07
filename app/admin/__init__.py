@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -43,6 +44,8 @@ async def protect_admin_responses(request, call_next):
     response = await call_next(request)
     if request.url.path.startswith("/admin/v1/"):
         response.headers["Cache-Control"] = "no-store"
+    elif request.url.path.startswith("/assets/") and response.status_code == 200:
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -51,7 +54,10 @@ async def protect_admin_responses(request, call_next):
 
 dist = Path(__file__).resolve().parents[2] / "frontend" / "admin" / "dist"
 if dist.is_dir():
-    app.mount("/assets", StaticFiles(directory=dist / "assets"))
+    app.mount(
+        "/assets",
+        GZipMiddleware(StaticFiles(directory=dist / "assets"), minimum_size=1024),
+    )
 
     @app.get("/")
     def workspace_index():

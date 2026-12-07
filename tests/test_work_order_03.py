@@ -72,6 +72,25 @@ def test_sales_routes_has_zero_profit_or_margin_fields():
         assert forbidden not in source
 
 
+def test_admin_assets_gzip_and_cache_headers_preserve_api_no_store():
+    from starlette.testclient import TestClient
+
+    client = TestClient(admin_app)
+    health = client.get("/healthz")
+    assert health.status_code == 200
+    assert health.headers["X-Content-Type-Options"] == "nosniff"
+    assert health.headers["X-Frame-Options"] == "DENY"
+
+    dist_assets = ROOT / "frontend" / "admin" / "dist" / "assets"
+    if dist_assets.is_dir():
+        js_file = next(dist_assets.glob("index-*.js"))
+        res = client.get(f"/assets/{js_file.name}", headers={"Accept-Encoding": "gzip"})
+        assert res.status_code == 200
+        assert res.headers.get("content-encoding") == "gzip"
+        assert res.headers.get("cache-control") == "public, max-age=31536000, immutable"
+        assert "Accept-Encoding" in res.headers.get("vary", "")
+
+
 def test_security_alerts_cover_sensitive_customer_actions():
     assert "sensitive_birth_view" in SECURITY_ALERTS
     assert "sensitive_customer_delete" in SECURITY_ALERTS
