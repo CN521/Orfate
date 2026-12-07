@@ -289,8 +289,8 @@ Antigravity 于 2026-12-04 在 AWS `us-east-1` 使用 `92ad965` 的修复模板 
 ## 首期推荐规则 staging 核验（2026-12-07）
 
 - **A 数据库配置与现有告警回读通过**。AWS 测试账号 `045878926067`、`us-east-1`、现有 `orfate-test-services-admin:21` 一次性任务 `5a96a842bff84bacb89259f093eda7e7` 已停止且退出码为 0。2026-12-07 20:09:50（UTC+8），`role_admin` 在 `BEGIN READ ONLY` 中确认 `transaction_read_only=on`，`merch_rules` 0 行，两类开放目录告警均为 0。staging 配置符合已在本地验证的空规则排序路径。实际店铺排序待 B 验证。
-- **B 待验证**。仅访问开发店未发布草稿 `#160807059646` 的预览入口和同店 `/apps/orfate/v1/listing?mode=all_attributed&sort=system`。预览跳转至密码页，目录请求收到 `302 /password`，未取得目录响应。待可用的开发店草稿预览会话就绪后继续。目录接口遇到规则或构成异常可能写入告警。
-- **C 未启动**。访问受阻时保留 `ActivateServices=false`。五个 ECS 服务核对均为 desired／running／pending `0/0/0`。两次一次性任务均已停止，首个任务因附加读取迁移版本表被拒绝，去掉该附加查询后复核通过。未操作生产环境或已发布的 Horizon 主题。
+- **B 开发店草稿目录排序通过（现有测试样本）**。首次访问被密码页拦截，随后通过访客预览及店铺密码验证进入未发布草稿 `#160807059646`。经 Shopify App Proxy 访问 `/apps/orfate/v1/listing`，默认有属性、无属性、有货筛选及默认重复请求均为 HTTP 200。一次性 `AdminTask:21`（`c561e6c108e5486d8a0a5de56b2a2808`，退出码 0）以只读事务独立查询已发布、Shopify ACTIVE 测试目录的商品编码与库存状态，按“有货优先 → 新品 → 作品编码”排序。数据库预期与草稿返回逐项一致：`ORF-DEMO-EARTH-01 → ORF-DEMO-FIRE-01 → ORF-DEMO-WATER-01 → ORF-DEMO-WOOD-01 → ORFATE-DEV-TEST-PIECE`。有货筛选保留前四款且相对顺序不变；无属性分区为空；默认重复请求的编码序列一致。快照时规则 0 行、两类开放目录告警 0 条。当前开发店没有无属性商品，正式目录和账户个性化推荐仍按各自条件验收。
+- **C 临时启动后恢复休眠**。变更集 `rec-rules-wake-20261207123746` 与 `rec-rules-sleep-20261207123746` 各仅原地修改 5 个 ECS 服务。运行期间五个服务均为 desired／running／pending `1/1/0`、三个 ALB 目标组健康。测试后恢复 `ActivateServices=false`，五个服务全部回到 `0/0/0`，栈参数与标签比对一致。未操作生产环境或改动开发店已发布的 Horizon 主题。
 
 ## 本次运行与重现
 
