@@ -34,7 +34,7 @@
   7. 裁决 07 紧急停机闭环：启用后写入拦截 `service_paused`、读取保持 `200 OK`、双超管批准解除恢复；
   8. D30 全球 194 地点库（含中英文别名与区县）及 `operational-reminders` 调度确认生效。
   - 测毕合成数据已清理并核实 `emergency_stop=False`（清理任务 `6cc7f9ff6f1b44318ff5b7ac650e588c`，`exitCode=0`）。
-- **工单 07 `v4.7` 本地视觉与无障碍验收**（[`WO07-VISUAL-ACCESSIBILITY-REPORT.md`](WO07-VISUAL-ACCESSIBILITY-REPORT.md)）：36 组设计变量 `1,527/1,527` 全过、29 模板 `264` 张截图 0 溢出、34 路由 200% 放大 0 溢出、88 次 axe 扫描 0 违规、107/107 动效及深色模式 40×40 中心像素全等、26 个构建产物 0 禁用字段。
+- **工单 07 `v4.7` 本地视觉与无障碍验收**（[`WO07-VISUAL-ACCESSIBILITY-REPORT.md`](WO07-VISUAL-ACCESSIBILITY-REPORT.md)）：36 组设计变量 `1,527/1,527` 全过、29 模板 `264` 张截图 0 溢出、34 路由 `720 CSS px / DPR 2` 200% 等效视口 0 溢出（原生浏览器 200% 缩放仍需单独留证）、88 次 axe 扫描 0 违规、107/107 动效及深色模式 40×40 中心像素全等、26 个构建产物 0 禁用字段。
 
 ---
 
