@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 from app.algorithms.engine_adapter import EngineInputError, validate_birth
 from app.core.errors import ApiError
+from app.storefront.places_data import GLOBAL_ALIASES, GLOBAL_PLACES
 
 Text = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)
@@ -15,71 +16,9 @@ Tag = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=12)
 ]
 
-# Fixed local test geography. Live search must use the D30 provider.
-PLACES = {
-    "us-new-york": (
-        "US",
-        "New York",
-        "America/New_York",
-        40.7128,
-        -74.0060,
-        None,
-        None,
-    ),
-    "us-los-angeles": (
-        "US",
-        "Los Angeles",
-        "America/Los_Angeles",
-        34.0522,
-        -118.2437,
-        None,
-        None,
-    ),
-    "us-los-angeles-downtown": (
-        "US",
-        "Downtown Los Angeles",
-        "America/Los_Angeles",
-        34.0407,
-        -118.2468,
-        "us-los-angeles",
-        None,
-    ),
-    "gb-london": ("GB", "London", "Europe/London", 51.5072, -0.1276, None, None),
-    "hk-hong-kong": (
-        "HK",
-        "Hong Kong",
-        "Asia/Hong_Kong",
-        22.3193,
-        114.1694,
-        None,
-        None,
-    ),
-    "cn-beijing": (
-        "CN",
-        "Beijing",
-        "Asia/Shanghai",
-        39.9042,
-        116.4074,
-        None,
-        (115.42, 117.51),
-    ),
-    "cn-beijing-dongcheng": (
-        "CN",
-        "Dongcheng, Beijing",
-        "Asia/Shanghai",
-        39.9284,
-        116.4161,
-        "cn-beijing",
-        None,
-    ),
-}
-ALIASES = {
-    "us-new-york": ("nyc", "纽约"),
-    "us-los-angeles": ("la", "洛杉矶"),
-    "hk-hong-kong": ("香港",),
-    "cn-beijing": ("北京", "peking"),
-    "gb-london": ("伦敦",),
-}
+# Offline global cities, districts, and IANA timezone catalog (D30 zero-leakage provider).
+PLACES = GLOBAL_PLACES
+ALIASES = GLOBAL_ALIASES
 
 
 class Birth(BaseModel):
@@ -153,20 +92,42 @@ class ClaimInput(BaseModel):
     confirm_replace: bool = False
 
 
+_PARENTS_WITH_DISTRICTS = frozenset(
+    item[5] for item in PLACES.values() if item[5] is not None
+)
+
+
 def place_results(query, country, parent):
     term = query.strip().casefold()
-    return [
-        {
-            "id": key,
-            "label": label,
-            "country": code,
-            "district_available": any(item[5] == key for item in PLACES.values()),
-        }
-        for key, (code, label, _, _, _, district_of, _) in PLACES.items()
-        if parent == district_of
-        and (country is None or code == country)
-        and any(term in name.casefold() for name in (label, *ALIASES.get(key, ())))
-    ][:12]
+    matches: list[tuple[int, int, dict]] = []
+    for index, (key, (code, label, _, _, _, district_of, _)) in enumerate(
+        PLACES.items()
+    ):
+        if parent != district_of or (country is not None and code != country):
+            continue
+        names = tuple(name.casefold() for name in (label, *ALIASES.get(key, ())))
+        if not term or any(name == term for name in names):
+            rank = 0
+        elif any(name.startswith(term) for name in names):
+            rank = 1
+        elif any(term in name for name in names):
+            rank = 2
+        else:
+            continue
+        matches.append(
+            (
+                rank,
+                index,
+                {
+                    "id": key,
+                    "label": label,
+                    "country": code,
+                    "district_available": key in _PARENTS_WITH_DISTRICTS,
+                },
+            )
+        )
+    matches.sort(key=lambda entry: (entry[0], entry[1]))
+    return [entry[2] for entry in matches[:12]]
 
 
 def now_utc():

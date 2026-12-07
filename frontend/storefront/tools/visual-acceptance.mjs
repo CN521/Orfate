@@ -174,6 +174,12 @@ async function capture(browser, origin, view) {
 }
 
 const represented = new Map(Object.entries(previewTemplates).map(([route,template]) => [template,route]));
+represented.set("page", "/pages/preview");
+represented.set("page.checkout", "/pages/checkout");
+represented.set("page.my-home", "/pages/my-home");
+represented.set("page.order-lookup", "/pages/order-lookup");
+represented.set("page.orders", "/pages/orders");
+represented.set("page.reading", "/pages/reading");
 represented.set("search", "/search?q=stone");
 represented.set("product", "/products/stone-study");
 represented.set("404", "/visual-missing-page");

@@ -190,7 +190,7 @@ def list_settings(auth: Auth, user: Staff):
             """
             SELECT ch.occurred_at, s.setting_key, ch.old_value, ch.new_value,
                    ch.reason, st.account AS actor
-            FROM change_history ch
+            FROM admin_change_audit ch
             JOIN settings s ON s.id = ch.record_id
             LEFT JOIN staff st ON ch.actor_type = 'staff' AND st.id = ch.actor_id
             WHERE ch.table_name = 'settings' AND ch.field_name = 'value'

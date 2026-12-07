@@ -130,6 +130,10 @@ app.conf.beat_schedule = {
         "task": "app.tasks.sync_klaviyo_suppressions",
         "schedule": crontab(minute="*/15"),
     },
+    "operational-reminders": {
+        "task": "app.tasks.check_operational_reminders",
+        "schedule": crontab(hour=10, minute=50),
+    },
     "reading-interpretation": {
         "task": reading_ai.TASK_NAME,
         "schedule": 5.0,
@@ -351,6 +355,92 @@ def sync_klaviyo_suppressions():
             "klaviyo.suppression_poll_failed %s",
             getattr(error, "code", type(error).__name__),
         )
+
+
+def _evaluate_operational_reminders(connection, now: datetime) -> list[str]:
+    """Emit deduplicated alerts when offsite backups or quarterly recovery drills are overdue."""
+    from datetime import timedelta
+
+    rows = {
+        row[0]: row[1]
+        for row in connection.execute(
+            text(
+                "SELECT setting_key, value FROM settings "
+                "WHERE setting_key IN ('backup_status', 'media_backup_status', 'recovery_drill_last_at') "
+                "AND deleted_at IS NULL"
+            )
+        ).all()
+    }
+    due_alerts: list[tuple[str, str, str]] = []
+    for key, label in (
+        ("backup_status", "database offsite backup"),
+        ("media_backup_status", "media offsite backup"),
+    ):
+        info = rows.get(key)
+        if not isinstance(info, dict):
+            continue
+        ts_raw = info.get("completed_at") or info.get("updated_at")
+        if isinstance(ts_raw, str):
+            try:
+                completed = datetime.fromisoformat(ts_raw)
+                if now - completed > timedelta(hours=36):
+                    due_alerts.append(
+                        (
+                            f"overdue_{key}",
+                            "urgent",
+                            f"{label} has not completed within 36 hours.",
+                        )
+                    )
+            except ValueError:
+                pass
+
+    drill = rows.get("recovery_drill_last_at")
+    drill_ts = drill.get("completed_at") if isinstance(drill, dict) else drill
+    if isinstance(drill_ts, str):
+        try:
+            last_drill = datetime.fromisoformat(drill_ts)
+            if now - last_drill > timedelta(days=90):
+                due_alerts.append(
+                    (
+                        "recovery_drill_due",
+                        "important",
+                        "Quarterly offline backup recovery drill is overdue (>90 days).",
+                    )
+                )
+        except ValueError:
+            pass
+
+    created: list[str] = []
+    for alert_type, severity, content in due_alerts:
+        exists = connection.execute(
+            text(
+                "SELECT 1 FROM alerts WHERE type = :t AND status = 'open' AND deleted_at IS NULL LIMIT 1"
+            ),
+            {"t": alert_type},
+        ).first()
+        if not exists:
+            connection.execute(
+                text(
+                    "INSERT INTO alerts (type, severity, content, status) VALUES (:t, :s, :c, 'open')"
+                ),
+                {"t": alert_type, "s": severity, "c": content},
+            )
+            created.append(alert_type)
+    return created
+
+
+@app.task(
+    name="app.tasks.check_operational_reminders",
+    autoretry_for=(OperationalError,),
+    retry_backoff=True,
+    ignore_result=True,
+)
+def check_operational_reminders():
+    if not os.environ.get("ORFATE_WORKER_DATABASE_URL"):
+        return
+    engine = webhook_inbox(worker=True).engine
+    with engine.begin() as connection:
+        _evaluate_operational_reminders(connection, datetime.now(UTC))
 
 
 @app.task(name="app.tasks.approval_jobs")

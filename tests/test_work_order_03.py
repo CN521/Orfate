@@ -72,6 +72,12 @@ def test_sales_routes_has_zero_profit_or_margin_fields():
         assert forbidden not in source
 
 
+def test_settings_routes_queries_admin_change_audit_view():
+    source = (ROOT / "app" / "admin" / "settings_routes.py").read_text(encoding="utf-8")
+    assert "FROM admin_change_audit" in source
+    assert "FROM change_history" not in source
+
+
 def test_admin_assets_gzip_and_cache_headers_preserve_api_no_store():
     from starlette.testclient import TestClient
 
