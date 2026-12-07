@@ -90,3 +90,120 @@ test("a product keeps its shopping recipient and favorites can be regrouped and 
   await page.getByRole("button",{name:"Remove Stone Study from favorites"}).click();
   await expect(page.getByText("You haven’t saved any pieces yet.")).toBeVisible();
 });
+
+test("slow bag updates preserve user focus across wait, tab and escape close, plus recipient and remove", async ({page}) => {
+  let bagItems = [{...stone, profile_id:friend.id as string | null}];
+  let releasePending: (() => void) | null = null;
+  const gateNextPatch = () => new Promise<void>(resolve => { releasePending = resolve; });
+  let pendingGate: Promise<void> | null = null;
+
+  const currentBag = () => {
+    const count = bagItems.reduce((sum, item) => sum + item.quantity, 0);
+    const total = bagItems.reduce((sum, item) => sum + item.quantity * item.price_minor, 0);
+    return {authenticated:true, count, items:bagItems, recipients:[friend], totals:count ? [{currency:"USD", amount_minor:total}] : []};
+  };
+
+  await page.route("**/apps/orfate/v1/listing/people", route => route.fulfill({json:{people:[{...friend, current_available:false}]}}));
+  await page.route("**/apps/orfate/v1/products/DEMO-STONE/context**", route => route.fulfill({json:detail}));
+  await page.route("**/apps/orfate/v1/cart/session", route => route.fulfill({json:{token:null}}));
+  await page.route("**/apps/orfate/v1/cart", async route => {
+    const method = route.request().method();
+    if (method === "GET") return route.fulfill({json:currentBag()});
+    const body = route.request().postDataJSON() ?? {};
+    if (method === "PATCH") {
+      if (pendingGate) {
+        const wait = pendingGate;
+        pendingGate = null;
+        await wait;
+      }
+      bagItems = bagItems.map(item => item.id === body.id
+        ? {...item,
+            quantity:typeof body.quantity === "number" ? body.quantity : item.quantity,
+            profile_id:"profile_id" in body ? body.profile_id : item.profile_id}
+        : item);
+      return route.fulfill({json:currentBag()});
+    }
+    if (method === "DELETE") {
+      bagItems = bagItems.filter(item => item.id !== body.id);
+      return route.fulfill({json:currentBag()});
+    }
+    return route.fulfill({json:currentBag()});
+  });
+
+  await page.goto("/products/stone-study");
+  const trigger = page.locator("[data-open-bag]").first();
+  const drawer = page.getByRole("dialog",{name:"Shopping bag"});
+  const status = drawer.locator("[data-bag-status]");
+  const live = drawer.locator("[data-bag-live]");
+
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const quantity = drawer.getByLabel("Quantity", {exact:true});
+  await expect(quantity).toBeVisible();
+
+  // 1. Slow quantity update, wait for response -> status focused inside open drawer
+  pendingGate = gateNextPatch();
+  await quantity.fill("2");
+  await drawer.getByRole("button",{name:"Update quantity"}).focus();
+  await page.keyboard.press("Enter");
+  releasePending!();
+  await expect(status).toHaveText("Quantity updated.");
+  await expect(status).toBeFocused();
+  await expect(quantity).toHaveValue("2");
+
+  // 2A. Slow quantity update, Tab to static drawer link before response -> focus stays on Checkout
+  pendingGate = gateNextPatch();
+  await quantity.fill("3");
+  await drawer.getByRole("button",{name:"Update quantity"}).focus();
+  await page.keyboard.press("Enter");
+  const checkoutLink = drawer.getByRole("link",{name:"Checkout",exact:true});
+  await checkoutLink.focus();
+  await expect(checkoutLink).toBeFocused();
+  releasePending!();
+  await expect(status).toHaveText("Quantity updated.");
+  await expect(live).toHaveText("Quantity updated.");
+  await expect(quantity).toHaveValue("3");
+  await expect(checkoutLink).toBeFocused();
+
+  // 2B. Slow quantity update, Tab to redrawn Remove button before response -> focus stays on redrawn Remove button
+  pendingGate = gateNextPatch();
+  await quantity.fill("4");
+  await drawer.getByRole("button",{name:"Update quantity"}).focus();
+  await page.keyboard.press("Enter");
+  const removeBtn = drawer.getByRole("button",{name:"Remove Stone Study from bag"});
+  await removeBtn.focus();
+  await expect(removeBtn).toBeFocused();
+  releasePending!();
+  await expect(status).toHaveText("Quantity updated.");
+  await expect(live).toHaveText("Quantity updated.");
+  await expect(quantity).toHaveValue("4");
+  await expect(drawer.getByRole("button",{name:"Remove Stone Study from bag"})).toBeFocused();
+
+  // 3. Slow quantity update, Escape closes drawer before response -> drawer stays closed & focus stays on trigger
+  pendingGate = gateNextPatch();
+  await quantity.fill("5");
+  await drawer.getByRole("button",{name:"Update quantity"}).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(trigger).toBeFocused();
+  releasePending!();
+  await expect(trigger).toHaveAttribute("aria-label","Shopping bag, 5 items");
+  await expect(drawer).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  // 4. Re-open drawer: change recipient and remove item announce status inside drawer
+  await page.keyboard.press("Enter");
+  await expect(drawer.getByText("Change recipient")).toBeVisible();
+  await drawer.getByText("Change recipient").click();
+  await drawer.getByRole("combobox",{name:"Recipient",exact:true}).selectOption("");
+  await drawer.getByRole("button",{name:"Save recipient"}).focus();
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveText("Recipient updated.");
+  await expect(status).toBeFocused();
+
+  await drawer.getByRole("button",{name:"Remove Stone Study from bag"}).focus();
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveText("Your bag is empty.");
+  await expect(status).toBeFocused();
+});

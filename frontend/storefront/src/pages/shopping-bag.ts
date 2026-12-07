@@ -59,6 +59,7 @@ function showItem(parent: HTMLElement, root: HTMLElement, item: SavedItem, known
   const title = add(caption,root.hasAttribute("data-bag-drawer") ? "h4" : "h3",undefined,"bag-line-title");
   if (item.handle) {
     const anchor = link(title,item.title,storePath(`/products/${encodeURIComponent(item.handle)}`));
+    anchor.dataset.bagControl = "title";
     anchor.onclick = () => {
       const recipient = known.find(person => person.id === item.profile_id);
       remember(recipient
@@ -69,13 +70,43 @@ function showItem(parent: HTMLElement, root: HTMLElement, item: SavedItem, known
   return {row,caption};
 }
 
-function recipientEditor(row: HTMLElement, item: SavedItem, people: Recipient[], status: HTMLElement, change: (profile: string | null, units?: number) => Promise<void>, quantity = 1) {
+function isOpenSurface(root: HTMLElement) {
+  return !(root instanceof HTMLDialogElement) || root.open;
+}
+
+function focusWasLost(root: HTMLElement) {
+  const active = document.activeElement;
+  return !active || active === document.body || active === document.documentElement || active === root;
+}
+
+function announceBagUpdate(root: HTMLElement, status: HTMLElement, text: string, startedInside: boolean) {
+  if (!isOpenSurface(root)) return;
+  const live = root.querySelector<HTMLElement>("[data-bag-live]");
+  if (startedInside && focusWasLost(root)) {
+    if (text) status.textContent = text;
+    if (live) live.textContent = "";
+    status.tabIndex = -1;
+    status.focus();
+  } else if (text) {
+    status.textContent = text;
+    if (live) {
+      live.textContent = "";
+      window.setTimeout(() => {
+        if (isOpenSurface(root)) live.textContent = text;
+      }, 120);
+    }
+  }
+}
+
+function recipientEditor(root: HTMLElement, row: HTMLElement, item: SavedItem, people: Recipient[], status: HTMLElement, change: (profile: string | null, units?: number) => Promise<void>, announcement: string, quantity = 1) {
   if (!people.length && !item.recipient_unavailable) return;
   const editor = add(row,"details","","bag-recipient-edit");
-  add(editor,"summary",t("Change recipient"));
+  const summary = add(editor,"summary",t("Change recipient"));
+  summary.dataset.bagControl = "recipient-summary";
   const form = add(editor,"form","","bag-edit-form");
   const label = add(form,"label",t("Recipient"));
   const select = recipientSelect(people,item.profile_id);
+  select.dataset.bagControl = "recipient-select";
   label.append(select);
   let units: HTMLInputElement | undefined;
   if (quantity > 1) {
@@ -87,12 +118,18 @@ function recipientEditor(row: HTMLElement, item: SavedItem, people: Recipient[],
     units.step = "1";
     units.value = String(quantity);
     units.required = true;
+    units.dataset.bagControl = "recipient-units";
   }
   const save = add(form,"button",t("Save recipient"),"btn btn-outline");
   save.type = "submit";
+  save.dataset.bagControl = "recipient-save";
   form.onsubmit = event => {
     event.preventDefault();
-    void busy(save,status,() => change(select.value || null,units ? Number(units.value) : undefined));
+    const startedInside = root.contains(document.activeElement);
+    void busy(save,status,async () => {
+      await change(select.value || null,units ? Number(units.value) : undefined);
+      announceBagUpdate(root,status,announcement,startedInside);
+    });
   };
 }
 
@@ -101,8 +138,9 @@ function drawBag(root: HTMLElement, bag: Bag) {
   const status = root.querySelector<HTMLElement>("[data-bag-status]")!;
   const summary = root.querySelector<HTMLElement>("[data-bag-summary]")!;
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const hadItemFocus = Boolean(active && items.contains(active));
+  const hadItemFocus = Boolean(isOpenSurface(root) && active && items.contains(active));
   const focusedItemId = hadItemFocus ? active?.closest<HTMLElement>("[data-bag-item-id]")?.dataset.bagItemId : undefined;
+  const focusedControl = hadItemFocus ? active?.dataset.bagControl : undefined;
   items.replaceChildren();
   summary.replaceChildren();
   status.textContent = bag.count ? "" : t("Your bag is empty.");
@@ -126,7 +164,11 @@ function drawBag(root: HTMLElement, bag: Bag) {
     const sameRow = focusedItemId
       ? [...items.querySelectorAll<HTMLElement>("[data-bag-item-id]")].find(node => node.dataset.bagItemId === focusedItemId)
       : undefined;
-    const target = sameRow?.querySelector<HTMLElement>("input[type=number],a,button")
+    const sameControl = sameRow && focusedControl
+      ? [...sameRow.querySelectorAll<HTMLElement>("[data-bag-control]")].find(node => node.dataset.bagControl === focusedControl)
+      : undefined;
+    const target = sameControl
+      ?? sameRow?.querySelector<HTMLElement>("input[type=number],a,button")
       ?? items.querySelector<HTMLElement>("a,button,input")
       ?? root.querySelector<HTMLElement>("button[aria-label],a[href]");
     target?.focus();
@@ -149,42 +191,31 @@ function drawBagItem(section: HTMLElement, root: HTMLElement, item: BagItem, sta
   amount.step = "1";
   amount.value = String(item.quantity);
   amount.required = true;
+  amount.dataset.bagControl = "quantity";
   const update = add(form,"button",t("Update quantity"),"btn btn-outline");
   update.type = "submit";
+  update.dataset.bagControl = "update";
   form.onsubmit = event => {
     event.preventDefault();
     const quantity = Number(amount.value);
     if (quantity === item.quantity) return;
-    const hadFocus = root.contains(document.activeElement);
+    const startedInside = root.contains(document.activeElement);
     void busy(update,status,async () => {
       await mutateBag("PATCH",{id:item.id,quantity});
-      status.textContent = t("Quantity updated.");
-      if (hadFocus) {
-        status.tabIndex = -1;
-        status.focus();
-      }
+      announceBagUpdate(root,status,t("Quantity updated."),startedInside);
     });
   };
-  recipientEditor(row,item,bag.recipients,status,async (profile,units) => {
-    const hadFocus = root.contains(document.activeElement);
+  recipientEditor(root,row,item,bag.recipients,status,async (profile,units) => {
     await mutateBag("PATCH",{id:item.id,profile_id:profile,...(units ? {move_quantity:units} : {})});
-    status.textContent = t("Recipient updated.");
-    if (hadFocus) {
-      status.tabIndex = -1;
-      status.focus();
-    }
-  },item.quantity);
+  },t("Recipient updated."),item.quantity);
   const remove = button(row,t("Remove"),() => {
-    const hadFocus = root.contains(document.activeElement);
+    const startedInside = root.contains(document.activeElement);
     void busy(remove,status,async () => {
       const next = await mutateBag("DELETE",{id:item.id});
-      if (next.count) status.textContent = t("Item removed from bag.");
-      if (hadFocus) {
-        status.tabIndex = -1;
-        status.focus();
-      }
+      announceBagUpdate(root,status,next.count ? t("Item removed from bag.") : "",startedInside);
     });
   });
+  remove.dataset.bagControl = "remove";
   remove.setAttribute("aria-label",t("Remove {0} from bag", item.title));
 }
 
@@ -202,10 +233,9 @@ function initFavorites(root: HTMLElement) {
       for (const item of group.items) {
         const {row,caption} = showItem(section,root,item,data.recipients);
         if (!item.handle) add(caption,"p",t("Currently unavailable."));
-        recipientEditor(row,item,data.recipients,status,async profile => {
+        recipientEditor(root,row,item,data.recipients,status,async profile => {
           draw(await mutate<Favorites>("PATCH","/wishlist",{id:item.id,profile_id:profile}));
-          status.textContent = t("Recipient updated.");
-        });
+        },t("Recipient updated."));
         const remove = button(row,t("Remove"),() => void busy(remove,status,async () => {
           draw(await mutate<Favorites>("DELETE","/wishlist",{id:item.id}));
         }));
