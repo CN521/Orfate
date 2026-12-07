@@ -20,7 +20,7 @@
 | **减少动态效果**（`prefers-reduced-motion`） | `4d2c10d`，主视觉轮播推进 7s + 88 组合过渡时长 | 轮播不自动切换；**88 / 88 过渡数为 0** | **已通过** | 前端 QA |
 | **深色模式作品图像素不变** | `4d2c10d`，商品主图 40×40 中心像素 × 3 宽度 × 6 配色 | **18 / 18 全等**（零滤镜/零色偏） | **部分覆盖（正式商拍到位后复验）** | 设计负责人 / 前端 QA |
 | **静态产物零禁用字段 + Theme Check + 单测 + 慢响应回归** | `4d2c10d` → `37a4103` → `eac8552` → `e797283`，26 个前端构建产物 | 0 禁用字段；Theme Check 0 错误/0 警告；Node 单测 4/4；`npx playwright test tests/shopping-bag.spec.ts` **3/3 通过** | **已通过** | 前端 / 安全 |
-| **任务 3｜设计人工签收（264 张截图）** | [设计签收台账](WO07-DESIGN-SIGNOFF-LEDGER.md)；本机索引 `intake/workspace/f3/visual-2026-12-07T05-45-59.534Z/review-gallery.html` 与 `index.html`；离线截图包 `intake/workspace/f3/orfate-wo07-visual-264-4d2c10d.zip`（`58.14 MB`） | 步骤 1 核验通过（**264 / 264 张 PNG 全部可读**，`0` 损坏/`0` 断链，`4d2c10d..89cb891` `orfate.css` 校验和未变、视觉零差异）；已签收 **0** / 有差异 **0** / 待复验 **0** / 待审阅 **264**，已整理交付设计负责人逐项审阅 | **待验证（已就绪，待设计负责人书面签收）** | 设计负责人 |
+| **任务 3｜设计人工签收（264 张截图）** | [设计签收台账](WO07-DESIGN-SIGNOFF-LEDGER.md)；本机索引 `intake/workspace/f3/visual-2026-12-07T05-45-59.534Z/review-gallery.html` 与 `index.html`；离线截图包 `intake/workspace/f3/orfate-wo07-visual-264-4d2c10d.zip`（`58.14 MB`） | 步骤 1 核验通过（**264 / 264 张 PNG 全部可读**，`0` 损坏/`0` 断链，`4d2c10d..89cb891` `orfate.css` 校验和未变、视觉零差异）；已签收 **0** / 有差异 **0** / 待复验 **0** / 待审阅 **264**，已列为待办事项等待设计负责人择期审阅签收 | **待验证（已列为待办，待设计负责人书面签收）** | 设计负责人 |
 | **任务 4｜真机内置浏览器（补充 04）** | iOS / Android × Instagram / TikTok 四组真机矩阵 | 当前不具备真机条件，按工单暂缓；待用户恢复该任务后再确认设备、测试账号及未发布开发店草稿访问范围 | **待验证（暂缓）** | 店铺 QA |
 | **任务 5｜AVX-512 严格模式（卷 2 §4.7 建议项）** | **`37a4103`**，当前开发机为 Apple Silicon `arm64`（无 AVX-512） | 已登记 `numpy 2.5.3` `show_runtime()`，默认容差模式 `verify_reference` **311 条 0 不一致 + 27 / 27 全通过**；固定 `x86_64` AVX-512 节点留档待合适机器接入 | **建议项已登记（默认容差全过）** | 算法 / 运维 |
 
@@ -136,7 +136,7 @@
 
 | 遗留项 | 对应任务 | 当前状态 | 责任角色 |
 |---|---|---|---|
-| **设计人工签收 264 张 `v4.7` 截图**（及正式 5600K 商拍图上传后深色模式像素复验） | WO07 任务 3 | 待验证（可与 S-01–S-09 并行）；步骤 1 已核验 264/264 张 PNG 无损坏且 `4d2c10d..89cb891` 视觉零变更，台账见 [WO07-DESIGN-SIGNOFF-LEDGER.md](WO07-DESIGN-SIGNOFF-LEDGER.md)，本机交互画廊位于 `intake/workspace/f3/visual-2026-12-07T05-45-59.534Z/review-gallery.html`，离线包位于 `intake/workspace/f3/orfate-wo07-visual-264-4d2c10d.zip` | 设计负责人 |
+| **设计人工签收 264 张 `v4.7` 截图**（及正式 5600K 商拍图上传后深色模式像素复验） | WO07 任务 3 | 待验证（**已列为待办事项**，可与 S-01–S-09 并行）；步骤 1 已核验 264/264 张 PNG 无损坏且 `4d2c10d..89cb891` 视觉零变更，台账见 [WO07-DESIGN-SIGNOFF-LEDGER.md](WO07-DESIGN-SIGNOFF-LEDGER.md)，本机交互画廊位于 `intake/workspace/f3/visual-2026-12-07T05-45-59.534Z/review-gallery.html`，离线包位于 `intake/workspace/f3/orfate-wo07-visual-264-4d2c10d.zip` | 设计负责人 |
 | **真机内置浏览器四组实测**（iOS / Android × Instagram / TikTok，含邮箱验证码、登录回跳、刷新会话、退出与外部浏览器回退） | WO07 任务 4（补充 04） | 待验证（**当前暂缓**，待用户恢复该任务后再确认设备、测试账号与未发布开发店草稿访问范围） | 店铺 QA |
 | **固定 AVX-512 节点严格浮点模式留档**（卷 2 §4.7 建议项） | WO07 任务 5 | 建议项已登记（`arm64` 默认容差 311/0 与 27/27 已全过） | 算法 / 运维 |
 

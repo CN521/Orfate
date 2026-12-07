@@ -1,6 +1,6 @@
 # Orfate 项目状态
 
-本页更新至 2026-12-07（台北时间）工单 01–07 收口、T1.1/T1.2 同事接入通过、D30 全球地点库与 staging 8/8 线上实测全绿（提交 `2dba109` / `8df7a67`）。接力分支为 `origin/feat/antigravity-continue`，与 `origin/main` 同步推进。AWS、Shopify 和 GitHub 外部状态来自 [F2 最新复核](../acceptance/F2-verification.md#法务网络和灾备) 和 [F3 实测](../acceptance/F3-acceptance.md#aws-测试环境启动核验)。继续联调前以实时查询为准。
+本页更新至 2026-12-07（台北时间）工单 01–07 全部本地工程闭环（含 T1.1/T1.2、WO06 E-2/E-3、E-1 staging 缩容 `0/0`、WO07 原生 200% 缩放、VoiceOver 五流程实机语音、购物袋慢响应异步焦点回归及 264 张截图完整性核验与设计签收包就绪，提交 `e797283` / `8ddef87`）。接力分支为 `origin/feat/antigravity-continue`，与 `origin/main` 同步推进。AWS、Shopify 和 GitHub 外部状态来自 [F2 最新复核](../acceptance/F2-verification.md#法务网络和灾备) 和 [F3 实测](../acceptance/F3-acceptance.md#aws-测试环境启动核验)。继续联调前以实时查询为准。
 
 ## 已完成和已验收
 
@@ -33,7 +33,8 @@
 4. **S-05 事务邮件与短信通道选型（D31 / V6，待定）**：事务邮件服务商（AWS SES / Postmark）及首期是否开通短信，留待法务确认 TCPA 换号短信授权（V6）后再定案。
 5. **S-06 美国首发承运商与自动签收天数（V4 / D24，待定）**：首发承运商（USPS / UPS / FedEx）及无送达回调自动签收兜底天数（当前代码默认 14 天）与打包台方案，留待实单测试 `DELIVERED` 回传后再定案。
 6. **其余 F2 商业、法务、内容与生产治理签署（S-01 / S-02 / S-04 / S-07 / S-08 / S-09，待签署）**：正式店支付网关与逐单手续费核对、美国各州销售税与留存年限、律师审定英文政策页/GPC/像素声明、跨境合规与供应商 DPA、5600K 正式商拍与实体防伪卡、正式英文文案与 AI 提示词定稿、升级 GitHub Pro/Team（解锁 `main` 保护与 `production` 人工审批）、开通生产独立 AWS 账号并配置 `StorefrontProbeUrl` 与生产 3 位超管硬件密钥。
-7. **可选工程尾项**：将含工单 06 Shopify Inbox 原生开关的最新前台主题推送至开发店草稿 `#160807059646`；真机 Instagram/TikTok 内置浏览器验证（补充 04）；AVX-512 机器留档 `ORFATE_STRICT_FLOAT=1`；测试体验结束后将 staging ECS 缩回 `0/0` 省费。
+7. **WO07 `v4.7` 264 张视觉截图设计人工签收（待办，可与 S-01–S-09 并行）**：步骤 1 已核验 264/264 张 PNG 全部可读（`0` 损坏/`0` 断链，`4d2c10d..89cb891` 视觉零差异），交互审阅画廊（`intake/workspace/f3/visual-2026-12-07T05-45-59.534Z/review-gallery.html`）、离线内部压缩包（`intake/workspace/f3/orfate-wo07-visual-264-4d2c10d.zip`，`58.14 MB`）与签收台账（[WO07-DESIGN-SIGNOFF-LEDGER.md](../acceptance/WO07-DESIGN-SIGNOFF-LEDGER.md)）均已就绪；当前已签收 `0` / 有差异 `0` / 待复验 `0` / 待审阅 `264`，待设计负责人择期审阅并书面签收后回写关闭（正式 5600K 商拍到位后另复验深色模式中心像素）。
+8. **WO07 其余暂缓／建议项**：iOS / Android × Instagram / TikTok 四组真机内置浏览器验证（补充 04，当前暂缓，待恢复通知后再安排）；固定 `x86_64` AVX-512 节点严格浮点模式留档（卷 2 §4.7 建议项；当前 `arm64` 默认容差 311/0 与 27/27 已登记）；WO08 正式上线暂不启动。*(注：WO06 E-2 开发店草稿 `#160807059646` 原生 Shopify Inbox、E-3 staging + Klaviyo 实网闭环及 E-1 staging 缩容 `0/0` 均已于 2026-12-07 完成。)*
 
 ## Git 与仍需确认的资料
 
