@@ -39,6 +39,7 @@ python -m ruff format --check app tests tools alembic infra
 python -m pytest -q tests/test_aws_release.py
 python -m pytest -q
 python tools/check_vendor.py
+python tools/check_work_orders.py --work-orders docs/work-orders --releases docs/releases
 python -m tools.verify_reference
 cfn-lint --regions us-east-1 us-east-2 us-west-1 us-west-2 --template infra/aws/services.json infra/aws/operations.json
 ```

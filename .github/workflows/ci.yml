@@ -44,6 +44,7 @@ jobs:
       - run: python -m pip install -r requirements.txt pytest==9.2.0 httpx==0.28.1 ruff==0.17.6 cfn-lint==1.61.0
       - run: python -m ruff check app tests tools alembic infra
       - run: python -m ruff format --check app tests tools alembic infra
+      - run: python tools/check_work_orders.py --work-orders docs/work-orders --releases docs/releases
       - run: cfn-lint --regions us-east-1 us-east-2 us-west-1 us-west-2 --template infra/aws/staging-network.json infra/aws/foundation.json infra/aws/services.json infra/aws/operations.json
       - run: python -m pytest -q
         env:
