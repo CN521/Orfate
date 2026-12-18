@@ -13,6 +13,8 @@
 | 卷 4 Orfate 服务器 | v1.0.5 | `37b09cecb06afd04ac4694df00d109a8f1ba3e4fd8273c3509a28cd2a4e5f411` |
 | 卷 5 管理工具 | v1.0.4 | `38c4f9ce57db9900487207bec12460ae532316d7bcb27cd4cdcb5557fd6e1b56` |
 | 卷 6 实施与运维 | v1.0.3 | `35d0edb59b03b3fdd4965b7b7a0eebfe15ddb4d4f0ec9a46aca66ef35aa0d529` |
-| 合订本 | v1.0.2 | `870479454651bdb75a73754df9a28f4a3314ca9c5c7f6a0145183caabc0796d8` |
+| 合订本（HTML） | v1.0.2 | `870479454651bdb75a73754df9a28f4a3314ca9c5c7f6a0145183caabc0796d8` |
+
+上表均为 HTML 文件；合订本另有 PDF 版本，其哈希见私有仓库 `handbook/MANIFEST.sha256`。
 
 升级规格 v1.0.3 与管理工具预览 v1.0.0 在私有仓库 `specs/admin-upgrade/`；店铺预览 v2.7.5、v4.7、v4.9 在 `specs/storefront-preview/`。

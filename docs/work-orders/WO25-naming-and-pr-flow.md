@@ -6,7 +6,7 @@
 产品验收人：cheng　下发：2026-12-18
 基线：main = 893bbdd　分支：claude/wo25-naming-pr-flow
 优先级：P2　预计规模：小（半天）
-范围：`docs/DEVELOPMENT_PROCESS.md`、`AGENTS.md`、`docs/work-orders/README.md`、本工单；明确不包括：业务代码、CI、`tools/`、GitHub 设置
+范围：`docs/DEVELOPMENT_PROCESS.md`、`AGENTS.md`、`docs/work-orders/README.md`、`docs/decisions/README.md`、`docs/handbook-index.md`、本工单；明确不包括：业务代码、CI、`tools/`、GitHub 设置
 风险等级：轻量；理由：仅文档，规则内容已获项目负责人批准或已由 WO21 实施
 预计修改模块、共享资源、并行冲突风险：只改上述文档；与 WO11、WO23 分支无文件交集
 适用规范版本：v0.4（试运行）
@@ -37,6 +37,7 @@
 | 2 | §6.1 增加现行合并流程，过渡期规则标为已失效 | 差异 |
 | 3 | AGENTS.md 增加 main 受保护、`orfate-gh pr create`、交接文件命名 | 差异 |
 | 4 | 文末实施状态与 CHANGELOG；台账登记 WO25 | 差异；脚本通过 |
+| 5 | 处理 PR #10 审核（Codex r0，需修改）两项遗留：私有仓库补归档 19:08 起的批准摘录（私有提交 `c6ba27a`）并更新公开引用；手册索引合订本行标明 HTML，并说明 PDF 哈希在私有清单 | 差异；私有仓库提交 |
 
 ## 测试要求
 `python tools/check_work_orders.py --work-orders docs/work-orders --releases docs/releases` 通过；`git diff --check` 无输出。
@@ -76,3 +77,4 @@
 | 修订号 | 日期 | 修订人 | 变更内容 | 原因 |
 | --- | --- | --- | --- | --- |
 | r0 | 2026-12-18 | Claude | 首次下发 | — |
+| r0 补充 | 2026-12-18 | Claude | 并入 PR #10 审核遗留两项（任务 5） | PR #10 在审核结论“需修改”时已合并，遗留项在此补齐 |
