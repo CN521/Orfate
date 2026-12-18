@@ -201,7 +201,7 @@ def audit(
 ):
     require_super(user)
     queries = {
-        "operations": "SELECT id, operation_no, type, actor_type, actor_id, status, created_at FROM operations",
+        "operations": "SELECT id, operation_no, type, actor_type, actor_id, status, created_at FROM operation_effective",
         "access": "SELECT * FROM admin_access_audit",
         "history": "SELECT * FROM admin_change_audit",
     }
@@ -414,7 +414,10 @@ def approval_actions(row, user, can_review):
     status = row["status"]
     target = row["target_id"] if row["target_type"] == "staff" else None
     result = ["approve"] if can_review and status == "pending" else []
-    if status in (*WAITING, "held") and can_cancel(
+    if (
+        status in (*WAITING, "held")
+        or (status == "pending" and row["applicant_id"] == staff_id)
+    ) and can_cancel(
         canceller_is_super=super_admin,
         canceller_id=staff_id,
         requester_id=row["applicant_id"],
@@ -610,13 +613,15 @@ def approval_error(error):
 @router.post("/approvals/{approval_id}/{operation}", dependencies=WRITE)
 def decide(
     approval_id: int,
-    operation: Literal["approve", "cancel", "reschedule", "expedite", "confirm"],
+    operation: Literal[
+        "approve", "reject", "cancel", "reschedule", "expedite", "confirm"
+    ],
     body: DecisionInput,
     request: Request,
     auth: Auth,
     user: Staff,
 ):
-    if operation == "approve":
+    if operation in {"approve", "reject"}:
         with auth.connect() as connection:
             granted = workspace.permissions(connection, user)
             if approval_id not in {
@@ -635,7 +640,7 @@ def decide(
     try:
         with approval_runtime() as cache:
             runtime = g.approval_service(service, cache)
-            if operation == "approve":
+            if operation in {"approve", "reject"}:
 
                 def module_edit(unit, reviewer, row):
                     grants = g.current_grants(unit, reviewer["id"])
@@ -650,6 +655,7 @@ def decide(
                     approval_id,
                     module_edit=module_edit,
                     reauthenticated=True,
+                    reject_reason=body.reason if operation == "reject" else None,
                 )
             elif operation == "expedite":
                 row = runtime.expedite(

@@ -5,6 +5,7 @@ import traceback
 SENSITIVE_FIELDS = re.compile(
     r"birth|email|phone|address|recipient|random_code|piece_code|fingerprint|secret|token|"
     r"password|payload|result_enc|display_name|subject_name|handle|remark|giver_note|body|contact|"
+    r"account$|credential|passkey|payment_url|visitor_code|guest_code|ticket|api_key|private_key|checkout_email|reason$|"
     r"engraving|preferences|details|visibility|content|snapshot|_enc$|_hash$|"
     r"出生|生日|邮箱|电话|地址|随机码",
     re.IGNORECASE,
@@ -13,6 +14,7 @@ SENSITIVE_TEXT = re.compile(
     r"\b[^\s@]+@[\w.-]+\.[a-z]{2,}\b|"
     r"(?<!\w)\+?\d[\d .()-]{7,}\d|"
     r"\b\d{4}-\d{2}-\d{2}\b|"
+    r"https?://[^\s]+|\b(?:Bearer|Basic)\s+[A-Za-z0-9_+/=-]+|"
     r"\b\d+\s+.{1,40}\b(?:street|st|avenue|ave|road|rd|lane|ln|drive|dr)\b",
     re.IGNORECASE,
 )
@@ -29,6 +31,7 @@ SAFE_EVENTS = frozenset(
         "approval.jobs_unconfigured",
         "approval.job_failed",
         "verification.metrics_failed",
+        "trace.rejection_audit_failed",
     }
 )
 STANDARD_FIELDS = frozenset(logging.makeLogRecord({}).__dict__)

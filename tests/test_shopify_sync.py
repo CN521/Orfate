@@ -243,6 +243,16 @@ def test_checkout_inventory_audit_skips_holds_writes_and_resolves_the_same_drift
         mirror()
         assert drifts() == [(drift_id, "superseded", 7, {"available": None})]
         assert queries == [INVENTORY] * 5
+        with psycopg.connect(database, user="postgres") as db:
+            assert db.execute(
+                """SELECT e.action,e.source FROM trace_events e JOIN trace_event_documents d ON e.id=d.event_id
+                WHERE d.document_type='drift' AND d.document_ref=%s ORDER BY e.id""",
+                (str(drift_id),),
+            ).fetchall() == [
+                ("shopify.drift", "unknown"),
+                ("shopify.drift.changed", "unknown"),
+                ("shopify.drift.superseded", "unknown"),
+            ]
         with engine.connect() as connection:
             assert (
                 connection.scalar(

@@ -8,11 +8,12 @@ from decimal import Decimal
 from itertools import pairwise
 from uuid import uuid4
 
-from sqlalchemy import MetaData, Table, func, insert, select, update
+from sqlalchemy import MetaData, Table, func, insert, select, text, update
 from sqlalchemy.engine import Engine
 
 from app.core.crypto import Envelope
 from app.core.logging import audit_value
+from app.core.trace import append_event
 from app.shopify.reversal import (
     linked_scope,
     plan_reversal,
@@ -23,6 +24,16 @@ from app.shopify.reversal import (
 )
 
 AUDIT_TABLES = frozenset({"operations", "change_history"})
+TRACE_TABLES = frozenset(
+    {
+        "trace_events",
+        "trace_event_objects",
+        "trace_event_documents",
+        "operation_reversals",
+        "operation_effective",
+        "admin_trace_events",
+    }
+)
 SYSTEM_COLUMNS = frozenset({"id", "created_at", "updated_at", "version"})
 QUANTITY_FIELDS = frozenset(
     {
@@ -136,6 +147,10 @@ class WriteUnit:
         self.now = service.clock()
         self.snapshots: dict[tuple[str, int], dict] = {}
         self.external_impacts: list[dict] = []
+        self.trace_objects = []
+        self.trace_documents = []
+        self.trace_references = set()
+        self.trace_result = "applied"
 
     def record(
         self, table: Table, record_id: int, *, lock: bool = False
@@ -150,7 +165,7 @@ class WriteUnit:
     def _validate(self, table: Table, values: dict) -> None:
         if (
             self.service.tables.get(table.name) is not table
-            or table.name in AUDIT_TABLES
+            or table.name in AUDIT_TABLES | TRACE_TABLES
         ):
             raise ValueError("Table is not registered for service writes")
         if values.keys() & SYSTEM_COLUMNS or values.keys() - set(table.c.keys()):
@@ -231,10 +246,41 @@ class WriteUnit:
         return self._change(table, row, {"deleted_at": None, "deleted_by": None})
 
     def _write_history(self, table, record_id, field, old, new) -> None:
-        audit_field = "secret" if table == "settings" and field == "value" else field
-        self.connection.execute(
+        private_tables = {
+            "customers",
+            "profiles",
+            "births",
+            "addresses",
+            "readings",
+            "reading_texts",
+            "guest_readings",
+            "shares",
+            "share_codes",
+            "gift_notices",
+            "ecards",
+            "admin_credentials",
+            "admin_sessions",
+        }
+        safe_private_fields = {
+            "status",
+            "deleted_at",
+            "deleted_by",
+            "customer_id",
+            "profile_id",
+            "owner_customer_id",
+            "lang",
+            "generation",
+            "retry_used",
+        }
+        audit_field = (
+            "secret"
+            if (table == "settings" and field == "value")
+            or (table in private_tables and field not in safe_private_fields)
+            else field
+        )
+        history_id = self.connection.execute(
             insert(self.service.tables["change_history"])
-            .inline()
+            .returning(self.service.tables["change_history"].c.id)
             .values(
                 occurred_at=self.now,
                 actor_type=self.actor.kind,
@@ -248,9 +294,27 @@ class WriteUnit:
                 operation_no=self.operation_no,
                 batch_no=self.batch_no,
             )
-        )
+        ).scalar_one()
+        self.trace_objects.append((table, record_id, field, history_id))
+        if table == "approvals":
+            self.trace_documents.append(("approval", record_id))
+        elif table == "shopify_drift":
+            self.trace_documents.append(("drift", record_id))
 
     def _record_change(self, table, before, after, fields) -> None:
+        parent_fields = {
+            "variants": ("products", "product_id"),
+            "product_batches": ("products", "product_id"),
+            "material_batches": ("materials", "material_id"),
+            "purchase_order_lines": ("purchase_orders", "purchase_order_id"),
+            "order_items": ("orders", "order_id"),
+            "shipments": ("orders", "order_id"),
+        }
+        if table.name in parent_fields:
+            parent, field = parent_fields[table.name]
+            for row in (before, after):
+                if row and row.get(field):
+                    self.trace_references.add((parent, row[field]))
         key = (table.name, after["id"])
         snapshot = self.snapshots.setdefault(
             key,
@@ -270,8 +334,35 @@ class WriteUnit:
         snapshot["after_version"] = after["version"]
 
     def finish(self) -> None:
-        if not self.snapshots and not self.external_impacts:
-            return
+        has_operation = bool(
+            self.snapshots
+            or self.external_impacts
+            or any(item[3] is not None for item in self.trace_objects)
+        )
+        if has_operation:
+            self._finish_operation()
+        for impact in self.external_impacts:
+            if impact.get("batch_key"):
+                self.trace_documents.append(("batch", impact["batch_key"]))
+        append_event(
+            self.connection,
+            self.actor.kind,
+            self.actor.record_id,
+            self.kind,
+            result=self.trace_result,
+            operation_no=self.operation_no if has_operation else None,
+            batch_no=self.batch_no,
+            objects=self.trace_objects,
+            documents=self.trace_documents,
+            references=sorted(self.trace_references),
+            reason_code="operation_reason"
+            if self.reason
+            else "system_rule"
+            if self.actor.kind == "system"
+            else None,
+        )
+
+    def _finish_operation(self) -> None:
         raw = json.dumps(list(self.snapshots.values()), default=_json_value).encode()
         encrypted = self.service.cipher.encrypt(
             "snapshot", "operations", "before_snapshot", self.operation_no, raw
@@ -314,7 +405,12 @@ class ServiceLayer:
     @classmethod
     def from_database(cls, engine: Engine, cipher: Envelope, names: set[str]):
         metadata = MetaData()
-        metadata.reflect(engine, only=sorted(names | AUDIT_TABLES), resolve_fks=False)
+        metadata.reflect(
+            engine,
+            only=sorted((names | AUDIT_TABLES) - TRACE_TABLES),
+            resolve_fks=False,
+        )
+        Table("operation_effective", metadata, autoload_with=engine, resolve_fks=False)
         return cls(engine, cipher, dict(metadata.tables))
 
     @contextmanager
@@ -354,7 +450,7 @@ class ServiceLayer:
         )
 
     def undo_conflicts(self, operation_numbers: list[str]) -> list[dict]:
-        operations = self.tables["operations"]
+        operations = self.tables["operation_effective"]
         with self.engine.connect() as connection:
             rows = connection.execute(
                 select(operations)
@@ -387,7 +483,7 @@ class ServiceLayer:
         ]
 
     def undo_shopify_plan(self, operation_numbers: list[str]):
-        table = self.tables["operations"]
+        table = self.tables["operation_effective"]
         with self.engine.connect() as connection:
             operations = (
                 connection.execute(
@@ -417,11 +513,9 @@ class ServiceLayer:
         operations = self.tables["operations"]
         with self.transaction(actor, "undo", reason=reason) as unit:
             connection = unit.connection
-            if authorize_linked is not None:
-                # Synchronize with the worker before inspecting or locking affected records.
-                from app.core.emergency import lock_emergency
+            from app.core.emergency import lock_emergency
 
-                lock_emergency(connection)
+            lock_emergency(connection)
             if batch_no is not None:
                 connection.execute(
                     select(
@@ -431,12 +525,34 @@ class ServiceLayer:
                 condition = operations.c.batch_no == batch_no
             else:
                 condition = operations.c.operation_no == operation_no
+            ids = (
+                connection.execute(
+                    select(operations.c.id).where(condition).order_by(operations.c.id)
+                )
+                .scalars()
+                .all()
+            )
+            for record_id in ids:
+                connection.execute(
+                    select(
+                        func.pg_advisory_xact_lock(
+                            func.hashtextextended(f"operation:{record_id}", 0)
+                        )
+                    )
+                )
+            # Keep the legacy row lock through the mixed-image compatibility period.
+            connection.execute(
+                select(operations.c.id)
+                .where(operations.c.id.in_(ids))
+                .order_by(operations.c.id)
+                .with_for_update()
+            ).all()
+            effective = self.tables["operation_effective"]
             rows = (
                 connection.execute(
-                    select(operations)
-                    .where(condition)
-                    .order_by(operations.c.id)
-                    .with_for_update()
+                    select(effective)
+                    .where(effective.c.id.in_(ids))
+                    .order_by(effective.c.id)
                 )
                 .mappings()
                 .all()
@@ -542,6 +658,19 @@ class ServiceLayer:
                 }
                 unit.external_impacts.append(reversal)
             for row in rows:
+                added = [reversal] if reversal and linked_scope(row) else []
+                connection.execute(
+                    text(
+                        "INSERT INTO operation_reversals(original_operation_no,undo_operation_no,occurred_at,external_impacts) VALUES (:original,:undo,:time,CAST(:impacts AS jsonb))"
+                    ),
+                    {
+                        "original": row["operation_no"],
+                        "undo": unit.operation_no,
+                        "time": unit.now,
+                        "impacts": json.dumps(added),
+                    },
+                )
+                unit.trace_documents.append(("undo", row["operation_no"]))
                 external = row["external_impacts"] or []
                 if reversal and linked_scope(row):
                     external = [*external, reversal]

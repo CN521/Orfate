@@ -185,6 +185,7 @@ def confirm_batch(
         )
         if confirmed is None:
             raise ApiError("operation_conflict")
+        unit.trace_documents.append(("batch", batch_key))
         unit.external_impacts.append(
             {
                 "kind": "shopify_batch_confirmed",

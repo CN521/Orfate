@@ -223,6 +223,12 @@ def view_full_birth(
         )
         if row is None:
             raise ApiError("not_found")
+        unit.trace_objects.extend(
+            [
+                ("customers", customer_id, None, None),
+                ("profiles", profile_id, None, None),
+            ]
+        )
         # Storefront writes bind the ciphertext to the internal profiles.id
         # (store_birth), not the public profile_no.
         decrypted = crypto.decrypt(
@@ -295,6 +301,7 @@ def delete_customer(
             ),
             {"cid": customer_id, "staff": user["id"], "reason": body.reason.strip()},
         ).scalar_one()
+        unit.trace_objects.append(("customers", customer_id, None, None))
         if retained < 0:
             raise ApiError("not_found")
         unit.connection.execute(
