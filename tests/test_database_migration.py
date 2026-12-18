@@ -7,7 +7,7 @@ def test_initial_schema(database):
     with psycopg.connect(database, user="postgres") as connection:
         assert connection.execute(
             "SELECT version_num FROM alembic_version"
-        ).fetchone() == ("0032",)
+        ).fetchone() == ("0033",)
         rows = connection.execute(
             """
             SELECT t.table_name, count(*) FILTER (
@@ -28,7 +28,8 @@ def test_initial_schema(database):
                 'checkout_quotes', 'checkout_reservations', 'shipment_picks', 'issued_piece_codes',
                 'holding_claim_notices', 'aftersale_events', 'aftersale_evidence',
                 'outreach_contacts', 'element_reminders', 'klaviyo_unsubscribe_receipts',
-                'shopify_checkout_drafts', 'shopify_refund_requests', 'shopify_fulfillment_dispatches'
+                'shopify_checkout_drafts', 'shopify_refund_requests', 'shopify_fulfillment_dispatches',
+                'trace_events', 'trace_event_objects', 'trace_event_documents', 'operation_reversals'
               )
             GROUP BY t.table_name
             """
@@ -120,7 +121,11 @@ def test_append_only_for_app_accounts_and_owner(database, table):
             )
 
     with psycopg.connect(database, user="role_migrate", autocommit=True) as owner:
-        for statement in ("UPDATE {} SET version = 2", "DELETE FROM {}", "TRUNCATE {}"):
+        for statement in (
+            "UPDATE {} SET version = 2",
+            "DELETE FROM {}",
+            "TRUNCATE {} CASCADE",
+        ):
             with pytest.raises(errors.ObjectNotInPrerequisiteState):
                 owner.execute(
                     psycopg.sql.SQL(statement).format(psycopg.sql.Identifier(table))

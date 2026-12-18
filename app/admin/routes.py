@@ -20,6 +20,7 @@ from app.core.config import celery_broker_url
 from app.core.emergency import EmergencyStop
 from app.core.errors import ApiError
 from app.core.service import Actor, WriteConflict
+from app.core.trace import append_event, authenticate_context, request_trace
 from app.shopify.reversal import ReversalConflict
 
 router = APIRouter(prefix="/admin/v1")
@@ -52,14 +53,23 @@ class IntakeTicketInput(BaseModel):
 
 
 def require_origin(request: Request, auth: Auth):
+    request_trace.get()["auth"] = auth
     if request.headers.get("origin") != auth.config.origin:
         raise ApiError("forbidden")
 
 
 def staff(request: Request, auth: Auth):
+    request_trace.get()["auth"] = auth
     user = auth.session(request.cookies.get(SESSION_COOKIE))
     if user is None:
         raise ApiError("login_required")
+    authenticate_context(
+        user["id"],
+        auth.config.mfa_key,
+        user["token_hash"],
+        request.cookies.get(DEVICE_COOKIE),
+        request.client.host if request.client else None,
+    )
     return user
 
 
@@ -88,6 +98,7 @@ def issue_intake_token(body: IntakeTicketInput, auth: Auth, user: Staff):
             "INSERT INTO intake_tokens VALUES (%s,%s,%s,now()+interval '1 hour')",
             (hashlib.sha256(token.encode()).digest(), user["id"], user["version"]),
         )
+        append_event(connection, "staff", user["id"], "auth.intake_token")
     return {"token": token, "expires_in": 3600}
 
 
@@ -134,6 +145,15 @@ def session(user: Staff):
 
 @router.post("/auth/reauth", dependencies=WRITE)
 def reauthenticate(request: Request, auth: Auth):
+    user = auth.session(request.cookies.get(SESSION_COOKIE))
+    if user:
+        authenticate_context(
+            user["id"],
+            auth.config.mfa_key,
+            user["token_hash"],
+            request.cookies.get(DEVICE_COOKIE),
+            request.client.host if request.client else None,
+        )
     result = auth.start_reauth(request.cookies.get(SESSION_COOKIE))
     if result is None:
         raise ApiError("login_required")
@@ -142,6 +162,15 @@ def reauthenticate(request: Request, auth: Auth):
 
 @router.post("/auth/logout", dependencies=WRITE)
 def logout(request: Request, response: Response, auth: Auth):
+    user = auth.session(request.cookies.get(SESSION_COOKIE))
+    if user:
+        authenticate_context(
+            user["id"],
+            auth.config.mfa_key,
+            user["token_hash"],
+            request.cookies.get(DEVICE_COOKIE),
+            request.client.host if request.client else None,
+        )
     auth.sign_out(request.cookies.get(SESSION_COOKIE))
     response.delete_cookie(
         SESSION_COOKIE, secure=True, httponly=True, samesite="strict"

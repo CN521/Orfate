@@ -14,7 +14,7 @@ from test_core_mechanisms import KeyRing, TestMaster
 from app.admin import app
 from app.admin.auth import SESSION_COOKIE
 from app.core.crypto import Envelope
-from app.core.service import ServiceLayer
+from app.core.service import ServiceLayer, WriteUnit
 from app.shopify.client import ShopifyError
 from app.shopify.outbox import flush_one, record_inventory_quantity
 
@@ -209,7 +209,7 @@ def reversal(admin_setup, database, monkeypatch):
         with auth.connect() as connection:
             return connection.execute(
                 """
-                SELECT operation_no FROM operations WHERE external_impacts @> %s
+                SELECT operation_no FROM operation_effective WHERE external_impacts @> %s
             """,
                 (Jsonb([{"batch_key": batch_key}]),),
             ).fetchone()["operation_no"]
@@ -283,7 +283,9 @@ def reversal(admin_setup, database, monkeypatch):
         root.dispose()
 
 
-def test_written_price_can_be_undone_by_module_editor_under_emergency_stop(reversal):
+def test_written_price_can_be_undone_by_module_editor_under_emergency_stop(
+    reversal, database
+):
     (
         auth,
         client,
@@ -332,6 +334,30 @@ def test_written_price_can_be_undone_by_module_editor_under_emergency_stop(rever
     stop(True)
     done = mutate(route + "/undo", {}, staff=reviewer)
     assert done.json() == {"undone": True, "sync_status": "pending"}, done.json()
+    with auth.connect() as connection:
+        row = connection.execute(
+            "SELECT o.status,o.version,o.external_impacts,e.version AS effective_version,e.external_impacts AS effective_impacts FROM operations o JOIN operation_effective e USING(operation_no) WHERE o.operation_no=%s",
+            (route.rsplit("/", 1)[-1],),
+        ).fetchone()
+        assert (
+            row["status"] == "undone"
+            and row["version"] == row["effective_version"] == 2
+        )
+        assert row["external_impacts"] == row["effective_impacts"]
+        impacts = [
+            item
+            for item in row["effective_impacts"]
+            if item.get("kind") == "shopify_reversal"
+        ]
+        assert len(impacts) == 1
+    import psycopg
+
+    with psycopg.connect(database, user="postgres") as db:
+        reversal_impacts = db.execute(
+            "SELECT external_impacts FROM operation_reversals WHERE original_operation_no=%s",
+            (route.rsplit("/", 1)[-1],),
+        ).fetchone()[0]
+        assert reversal_impacts == impacts
     assert not flush() and shop.price == "15"
     stop(False)
     assert flush() and shop.price == "12"
@@ -356,10 +382,22 @@ def test_written_price_can_be_undone_by_module_editor_under_emergency_stop(rever
 
 def test_restores_exact_archive_and_inventory_delta_preserves_an_intervening_sale(
     reversal,
+    monkeypatch,
 ):
-    auth, client, mutate, log, flush, _, _, _, (product, variant, batch), shop = (
+    _auth, client, mutate, log, flush, _, _, _, (product, variant, batch), shop = (
         reversal
     )
+    original_finish = WriteUnit._finish_operation
+
+    def with_email_impact(unit):
+        if any(
+            impact.get("batch_key", "").startswith("catalog-approval-")
+            for impact in unit.external_impacts
+        ):
+            unit.external_impacts.append({"kind": "email_sent"})
+        original_finish(unit)
+
+    monkeypatch.setattr(WriteUnit, "_finish_operation", with_email_impact)
     published = mutate(
         f"/products/{product}/publication", {"version": 1, "published": True}
     )
@@ -370,13 +408,6 @@ def test_restores_exact_archive_and_inventory_delta_preserves_an_intervening_sal
     for _ in range(4):
         assert flush()
     assert shop.published and shop.status == "ACTIVE"
-    with auth.connect() as connection:
-        connection.execute(
-            """
-            UPDATE operations SET external_impacts=external_impacts || %s WHERE operation_no=%s
-        """,
-            (Jsonb([{"kind": "email_sent"}]), catalog.rsplit("/", 1)[-1]),
-        )
     preview = client.get("/admin/v1" + catalog).json()
     assert [step["value"] for step in preview["shopify_reversal"]] == [
         False,

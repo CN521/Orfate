@@ -12,6 +12,7 @@ from sqlalchemy import text
 
 from app.admin.runtime import KmsMaster, RuntimeKeys
 from app.core.crypto import Envelope
+from app.core.trace import append_event
 from app.shopify.client import ShopifyError, configured_client
 from app.shopify.mutations import SELLABLE_STATUSES, gid, money
 from app.shopify.outbox import advisory, alert, enqueue, set_expected
@@ -137,20 +138,34 @@ def observe(connection, resource, field, current, *, external_if_new=False):
 
 def record_difference(connection, resource, field, expected, current):
     if expected == current:
-        connection.execute(
-            text("""
+        resolved = (
+            connection.execute(
+                text("""
             UPDATE shopify_drift SET status='superseded',resolved_at=now()
-            WHERE resource_gid=:id AND field=:field AND status='open'
-        """),
-            {"id": resource, "field": field},
+            WHERE resource_gid=:id AND field=:field AND status='open' RETURNING id
+            """),
+                {"id": resource, "field": field},
+            )
+            .scalars()
+            .all()
         )
+        for drift in resolved:
+            append_event(
+                connection,
+                "unknown",
+                None,
+                "shopify.drift.superseded",
+                source="unknown",
+                documents=[("drift", drift)],
+                objects=[("shopify_drift", drift, None, None)],
+            )
         return
     drift = connection.execute(
         text("""
         INSERT INTO shopify_drift(resource_gid,field,expected,observed)
         VALUES (:id,:field,CAST(:expected AS jsonb),CAST(:observed AS jsonb))
         ON CONFLICT(resource_gid,field) WHERE status='open' DO NOTHING RETURNING id
-    """),
+        """),
         {
             "id": resource,
             "field": field,
@@ -159,24 +174,49 @@ def record_difference(connection, resource, field, expected, current):
         },
     ).scalar_one_or_none()
     if drift:
+        append_event(
+            connection,
+            "unknown",
+            None,
+            "shopify.drift",
+            source="unknown",
+            documents=[("drift", drift)],
+            objects=[("shopify_drift", drift, None, None)],
+        )
         alert(
             connection,
             "shopify_drift",
             f"Shopify field discrepancy #{drift} ({field.split(':', 1)[0]}).",
         )
     else:
-        connection.execute(
-            text("""
+        changed = (
+            connection.execute(
+                text("""
             UPDATE shopify_drift SET expected=CAST(:expected AS jsonb),observed=CAST(:value AS jsonb)
             WHERE resource_gid=:id AND field=:field AND status='open'
-        """),
-            {
-                "id": resource,
-                "field": field,
-                "expected": json.dumps(expected),
-                "value": json.dumps(current),
-            },
+              AND (expected IS DISTINCT FROM CAST(:expected AS jsonb) OR observed IS DISTINCT FROM CAST(:value AS jsonb))
+            RETURNING id
+            """),
+                {
+                    "id": resource,
+                    "field": field,
+                    "expected": json.dumps(expected),
+                    "value": json.dumps(current),
+                },
+            )
+            .scalars()
+            .all()
         )
+        for updated in changed:
+            append_event(
+                connection,
+                "unknown",
+                None,
+                "shopify.drift.changed",
+                source="unknown",
+                documents=[("drift", updated)],
+                objects=[("shopify_drift", updated, None, None)],
+            )
 
 
 def normalize_id(resource):

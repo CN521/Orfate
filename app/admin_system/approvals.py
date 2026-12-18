@@ -81,6 +81,14 @@ class ApprovalService:
         return employee
 
     def _change(self, unit, row, **values):
+        if "status" in values:
+            unit.trace_result = {
+                "executed": "applied",
+                "rejected": "rejected",
+                "cancelled": "abandoned",
+                "void": "abandoned",
+                "held": "blocked",
+            }.get(values["status"], "in_progress")
         return unit.change(self.approvals, row["id"], row["version"], values)
 
     def _cooldown(self, unit):
@@ -193,6 +201,7 @@ class ApprovalService:
         )
         approved_at = unit.now if rule.mode == "none" else None
         due = execute_at(rule, approved_at, scheduled_at) if approved_at else None
+        unit.trace_result = "in_progress"
         return unit.create(
             self.approvals,
             {
@@ -278,8 +287,12 @@ class ApprovalService:
         roles: set[str] | None = None,
         module_edit=False,
         reauthenticated=False,
+        reject_reason=None,
     ):
-        with self.service.transaction(actor, "approval.approve") as unit:
+        if reject_reason is not None and not reject_reason.strip():
+            raise ValueError("A rejection reason is required")
+        action = "approval.reject" if reject_reason is not None else "approval.approve"
+        with self.service.transaction(actor, action, reason=reject_reason) as unit:
             lock_emergency(unit.connection)
             row = self._row(unit, approval_id)
             reviewer = self._employee(unit, actor)
@@ -313,6 +326,16 @@ class ApprovalService:
                 )
             if rule.reauth_required and not reauthenticated:
                 raise PermissionError("Fresh authentication is required")
+            if reject_reason is not None:
+                unit.trace_result = "rejected"
+                self._notify(unit, approval_id, "rejected")
+                return self._change(
+                    unit,
+                    row,
+                    status="rejected",
+                    reviewer_id=actor.record_id,
+                    cancel_reason=reject_reason.strip(),
+                )
             due = execute_at(rule, unit.now, row["scheduled_for"])
             if row["operation_key"] in LOCKED:
                 due = max(due, unit.now + timedelta(minutes=self._cooldown(unit)))
@@ -362,8 +385,12 @@ class ApprovalService:
             lock_emergency(unit.connection)
             row = self._row(unit, approval_id)
             employee = self._employee(unit, actor)
-            if row["status"] not in (*WAITING, "held"):
+            if row["status"] not in ("pending", *WAITING, "held"):
                 raise ValueError("This approval cannot be cancelled")
+            if row["status"] == "pending" and row["applicant_id"] != actor.record_id:
+                raise PermissionError(
+                    "Only the applicant can withdraw a pending approval"
+                )
             if not can_cancel(
                 canceller_is_super=self._is_super(employee),
                 canceller_id=actor.record_id,
@@ -373,6 +400,7 @@ class ApprovalService:
                 else None,
             ):
                 raise PermissionError("This employee cannot cancel the approval")
+            unit.trace_result = "abandoned"
             self._notify(unit, approval_id, "cancelled")
             return self._change(
                 unit,

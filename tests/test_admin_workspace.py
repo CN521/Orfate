@@ -258,6 +258,14 @@ def test_failed_logins_alert_and_session_absolute_limit(local_admin):
             ).fetchone()["n"]
             == 1
         )
+    with auth.connect() as connection:
+        assert (
+            connection.execute(
+                "SELECT count(*) AS n FROM admin_trace_events WHERE actor_id=%s AND action='auth.login' AND result='rejected'",
+                (staff_id,),
+            ).fetchone()["n"]
+            == 1
+        )
     times[0] += timedelta(minutes=1)
     enroll_totp(client, credentials, times[0])
     for _ in range(16):
@@ -339,6 +347,15 @@ def test_undo_and_emergency_stop_require_fresh_factor(local_admin, monkeypatch):
         )
         assert response.json() == {"stopped": True, "cache_synced": True}
         assert client.get("/admin/v1/workspace").json()["stopped"]
+        with auth.connect() as connection:
+            actions = {
+                row["action"]
+                for row in connection.execute(
+                    "SELECT action FROM admin_trace_events WHERE actor_id=%s",
+                    (staff_id,),
+                )
+            }
+            assert {"emergency_stop", "undo", "auth.reauth.consume"} <= actions
         with Redis.from_url(broker) as cache:
             assert cache.get(STOP_CACHE_KEY) == b"1"
     finally:
@@ -412,6 +429,14 @@ def test_sensitive_search_requires_field_access_and_hides_raw_values(
             (staff_id,),
         ).fetchall()
     assert audit == [("customer.contact.search", reference)]
+    with auth.connect() as connection:
+        assert (
+            connection.execute(
+                "SELECT count(*) AS n FROM admin_trace_events WHERE actor_id=%s AND action='customer.contact.search'",
+                (staff_id,),
+            ).fetchone()["n"]
+            == 1
+        )
     assert client.post("/admin/v1/search", json={"term": piece_code}).json() == [
         {"module": "pieces", "kind": "piece_code", "valid": True}
     ]
@@ -635,6 +660,102 @@ def test_governance_two_person_rule_and_freeze_lifecycle(local_admin, monkeypatc
             "module.inventory:read",
             "field.birth",
         }
+
+        # Rejection uses the same reviewer authorization; pending withdrawal is applicant-only.
+        _, body = signed_in(owner)
+        pending = client.post(
+            prefix + "/approvals",
+            json=body
+            | {
+                "action": "approval_rule.update",
+                "rule": {"action": "test.trace.reject", "mode": "two_person"},
+            },
+        )
+        assert pending.status_code == 200, pending.json()
+        rejected_id = pending.json()["id"]
+        _, body = signed_in(owner)
+        assert (
+            client.post(
+                f"{prefix}/approvals/{rejected_id}/reject", json=body
+            ).status_code
+            == 403
+        )
+        _, body = signed_in(reviewer)
+        rejected = client.post(f"{prefix}/approvals/{rejected_id}/reject", json=body)
+        assert rejected.json()["status"] == "rejected", rejected.json()
+        _, body = signed_in(owner)
+        pending = client.post(
+            prefix + "/approvals",
+            json=body
+            | {
+                "action": "approval_rule.update",
+                "rule": {"action": "test.trace.withdraw", "mode": "two_person"},
+            },
+        )
+        assert pending.status_code == 200, pending.json()
+        withdrawn_id = pending.json()["id"]
+        for non_owner in (reviewer, subject):
+            _, body = signed_in(non_owner)
+            for _ in range(2):
+                _, body = signed_in(non_owner)
+                assert (
+                    client.post(
+                        f"{prefix}/approvals/{withdrawn_id}/cancel", json=body
+                    ).status_code
+                    == 403
+                )
+            with auth.connect() as connection:
+                assert (
+                    connection.execute(
+                        "SELECT status FROM approvals WHERE id=%s", (withdrawn_id,)
+                    ).fetchone()["status"]
+                    == "pending"
+                )
+                assert (
+                    connection.execute(
+                        "SELECT count(*) AS n FROM admin_trace_events WHERE actor_id=%s AND action='admin.attempt.decide' AND result_code='http_403' AND occurred_at>now()-interval '1 minute'",
+                        (non_owner,),
+                    ).fetchone()["n"]
+                    == 1
+                )
+        _, body = signed_in(reviewer)
+        declined = client.post(f"{prefix}/approvals/{withdrawn_id}/reject", json=body)
+        assert declined.json()["status"] == "rejected"
+        with auth.connect() as connection:
+            assert (
+                connection.execute(
+                    "SELECT count(*) AS n FROM admin_trace_events e JOIN trace_event_documents d ON d.event_id=e.id WHERE e.actor_id=%s AND e.action='approval.reject' AND d.document_type='approval' AND d.document_ref=%s",
+                    (reviewer, str(withdrawn_id)),
+                ).fetchone()["n"]
+                == 1
+            )
+        _, body = signed_in(owner)
+        pending = client.post(
+            prefix + "/approvals",
+            json=body
+            | {
+                "action": "approval_rule.update",
+                "rule": {"action": "test.trace.withdraw_again", "mode": "two_person"},
+            },
+        )
+        assert pending.status_code == 200, pending.json()
+        withdrawn_id = pending.json()["id"]
+        _, body = signed_in(owner)
+        withdrawn = client.post(f"{prefix}/approvals/{withdrawn_id}/cancel", json=body)
+        assert withdrawn.json()["status"] == "cancelled", withdrawn.json()
+        with auth.connect() as connection:
+            for number, action, result in [
+                (rejected_id, "approval.reject", "rejected"),
+                (withdrawn_id, "approval.cancel", "abandoned"),
+            ]:
+                assert (
+                    connection.execute(
+                        """SELECT count(*) AS n FROM admin_trace_events e JOIN trace_event_documents d ON e.id=d.event_id
+                    WHERE d.document_type='approval' AND d.document_ref=%s AND e.action=%s AND e.result=%s""",
+                        (str(number), action, result),
+                    ).fetchone()["n"]
+                    == 1
+                )
 
         subject_cookie, _ = signed_in(subject)
         _, body = signed_in(owner)
@@ -1109,3 +1230,147 @@ def test_ai_copy_versions_and_single_retry(local_admin, database, monkeypatch):
                 "UPDATE ai_copy_versions SET active=true WHERE id=%s", (active["id"],)
             )
         engine.dispose()
+
+
+def test_wo11_trace_permissions_pagination_and_authenticated_context(
+    local_admin, database
+):
+    from app.core.trace import append_event
+
+    auth, times, client = local_admin
+    staff_id, credentials = employee(auth)
+    with auth.connect() as connection:
+        connection.execute(
+            "INSERT INTO staff_permissions (staff_id,permission_key,effective_at) VALUES (%s,'module.inventory:read',now())",
+            (staff_id,),
+        )
+    enroll_totp(client, credentials, times[0])
+    with auth.connect() as db:
+        material = 987654321
+        history = db.execute(
+            """INSERT INTO change_history(occurred_at,actor_type,actor_id,table_name,record_id,field_name,old_value,new_value,operation_no)
+            VALUES (now(),'staff',%s,'material_batches',%s,'unit_cost_minor',%s,%s,%s) RETURNING id""",
+            (staff_id, material, Jsonb(123), Jsonb(456), uuid4().hex),
+        ).fetchone()["id"]
+        append_event(
+            db,
+            "staff",
+            staff_id,
+            "inventory.fixture",
+            objects=[("material_batches", material, "unit_cost_minor", history)],
+        )
+        append_event(
+            db,
+            "staff",
+            staff_id,
+            "inventory.fixture",
+            objects=[("material_batches", material, None, None)],
+        )
+        forbidden = uuid4().hex
+        append_event(
+            db,
+            "staff",
+            staff_id,
+            "inventory.fixture",
+            objects=[
+                ("material_batches", material, None, None),
+                ("customers", 1, None, None),
+            ],
+            documents=[("operation", forbidden)],
+        )
+    query = f"/admin/v1/trace?object_type=material_batches&object_id={material}&limit=1"
+    response = client.get(query)
+    assert response.status_code == 200, response.json()
+    first = response.json()
+    assert len(first["items"]) == 1 and first["next"]
+    second_response = client.get(
+        "/admin/v1/trace",
+        params={
+            "object_type": "material_batches",
+            "object_id": material,
+            "limit": 1,
+            **first["next"],
+        },
+    )
+    assert second_response.status_code == 200, second_response.json()
+    second = second_response.json()
+    assert len(second["items"]) == 1 and second["next"] is None
+    assert second["items"][0]["objects"][0]["new_value"] == "无权查看"
+    assert "id" not in first["items"][0]
+    assert "session_hash" not in first["items"][0]
+    assert (
+        client.get(
+            "/admin/v1/trace",
+            params={
+                "object_type": "material_batches",
+                "object_id": material,
+                "cursor": "invalid",
+            },
+        ).status_code
+        == 422
+    )
+    with auth.connect() as connection:
+        connection.execute(
+            "INSERT INTO staff_permissions (staff_id,permission_key,effective_at) VALUES (%s,'field.cost',now())",
+            (staff_id,),
+        )
+    allowed = client.get(
+        "/admin/v1/trace",
+        params={"object_type": "material_batches", "object_id": material},
+    ).json()
+    assert any(
+        row["new_value"] == 456
+        for event in allowed["items"]
+        for row in event["objects"]
+    )
+
+    assert client.get(
+        "/admin/v1/trace",
+        params={"document_type": "operation", "document_ref": forbidden},
+    ).json() == {"items": [], "next": None}
+    assert client.get(
+        "/admin/v1/trace", params={"object_type": "customers", "object_id": 1}
+    ).json() == {"items": [], "next": None}
+    assert client.get(
+        "/admin/v1/trace", params={"actor_type": "staff", "actor_id": staff_id + 100000}
+    ).json() == {"items": [], "next": None}
+    with psycopg.connect(database, user="postgres") as db:
+        captured = db.execute(
+            """SELECT session_hash,network_hash,device_hash FROM trace_events
+            WHERE actor_id=%s AND action='auth.login' AND result='applied'""",
+            (staff_id,),
+        ).fetchone()
+        assert all(len(value) == 32 for value in captured)
+        legacy = db.execute(
+            "SELECT network_hash FROM admin_devices WHERE staff_id=%s", (staff_id,)
+        ).fetchone()
+        assert legacy and captured[1] != legacy[0]
+    assert client.post("/admin/v1/auth/logout").status_code == 200
+    with auth.connect() as db:
+        assert (
+            db.execute(
+                "SELECT count(*) AS n FROM admin_trace_events WHERE actor_id=%s AND action='auth.logout'",
+                (staff_id,),
+            ).fetchone()["n"]
+            == 1
+        )
+
+    other_id, other_credentials = employee(auth)
+    with auth.connect() as connection:
+        connection.execute(
+            "INSERT INTO staff_permissions (staff_id,permission_key,effective_at) VALUES (%s,'module.inventory:read',now())",
+            (other_id,),
+        )
+    enroll_totp(client, other_credentials, times[0])
+    assert (
+        client.get(
+            "/admin/v1/trace",
+            params={
+                "object_type": "material_batches",
+                "object_id": material,
+                "limit": 1,
+                **first["next"],
+            },
+        ).status_code
+        == 422
+    )

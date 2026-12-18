@@ -8,6 +8,7 @@ from app.core.errors import ApiError
 from app.core.logging import audit_value
 from app.core.random_codes import format_code, generate_code, piece_code_hash
 from app.core.reading_crypto import configured_crypto
+from app.core.trace import append_event
 from app.orders.lifecycle import managed_order
 from app.pieces.cards import lookup_key, scanned_card, verify_link
 from app.pieces.photos import RETAINED_PHOTOS
@@ -21,27 +22,29 @@ def audit(db, staff, step, changes, *, reason="shipment packing", kind="packing"
         "INSERT INTO operations(operation_no,actor_type,actor_id,type,status) VALUES (%s,'staff',%s,%s,'active')",
         (operation, staff, kind + "." + step),
     )
-    with db.cursor() as entries:
-        entries.executemany(
-            """
-            INSERT INTO change_history(occurred_at,actor_type,actor_id,table_name,record_id,
+    objects = []
+    for table, item, field, before, after in changes:
+        row = db.execute(
+            """INSERT INTO change_history(occurred_at,actor_type,actor_id,table_name,record_id,
                                        field_name,old_value,new_value,reason,operation_no)
-            VALUES (now(),'staff',%s,%s,%s,%s,%s,%s,%s,%s)
-            """,
-            [
-                (
-                    staff,
-                    table,
-                    item,
-                    field,
-                    Jsonb(before),
-                    Jsonb(after),
-                    audit_value(reason),
-                    operation,
-                )
-                for table, item, field, before, after in changes
-            ],
+            VALUES (now(),'staff',%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+            (
+                staff,
+                table,
+                item,
+                field,
+                Jsonb(audit_value(before, field)),
+                Jsonb(audit_value(after, field)),
+                audit_value(reason),
+                operation,
+            ),
+        ).fetchone()
+        objects.append(
+            (table, item, field, row["id"] if isinstance(row, dict) else row[0])
         )
+    append_event(
+        db, "staff", staff, kind + "." + step, operation_no=operation, objects=objects
+    )
 
 
 def order(db, no, *, lock=False):

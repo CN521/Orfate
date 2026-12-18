@@ -1,8 +1,6 @@
 # 工单 WO11｜追溯系统底座
 
-> 来源：项目经理 Claude 于 2026-12-18 14:27（UTC+8）在项目文件 `work-orders/WO11-trace-system-foundation.md` 下发，项目负责人转交 Codex。由 WO18 迁入，正文未改动。
-
-**执行人**：Codex（开发）。**审核**：Claude（项目经理）。**下发**：2026-12-18。**基线**：`origin/main` = `9ddfb59`。**分支**：`codex/wo11-trace-foundation`。
+**执行人**：Codex（开发）。**审核**：Claude（项目经理）。**下发**：2026-12-18。**基线**：`origin/main` = `b89dc5f`（r2 更新；原 `9ddfb59`，其后仅合入 WO18–WO20 的流程文档、工具链与 CI，`app/` 业务代码未变）。**分支**：`codex/wo11-trace-foundation`。
 **范围**：后端与数据库，仅本地隔离环境。不做界面，不操作 AWS、Shopify 开发店或生产环境，不发起 AWS release。
 
 ## 依据
@@ -41,12 +39,30 @@
 
 界面（WO16 起）、字段注册表与字段级权限节点（WO14）、可调参数变更单（WO12）、Shopify 自动恢复（WO13）、历史数据回填。
 
+**公共测试与工具链配置（r1 补充，2026-12-18）**：本单不修改 `tests/conftest.py`、`pytest.ini`、`.github/workflows/*`、`.python-version`、`.nvmrc`、`requirements.txt` 的测试相关部分及 AGENTS.md 命令段，这些由 WO19 负责。本单需要的夹具写在本单新增的测试模块内（可复用 `tests/conftest.py` 现有的 `database` 等夹具，但不改它）。如确需改动公共配置，先书面提给项目经理，待 WO19 合并后从最新 `main` 同步再改，并在回报中单列。WO19 合并后，本单开工或交付前须同步最新 `main`，用 `ORFATE_TEST_DATABASE` 指定独立测试库（建议 `orfate_a3_test_wo11_codex`）。
+
 ## 约束
 
 - 使用 `Codex` Git 身份，在本工单分支提交，不直接推 `main`。完成后由 Claude 审核，通过后再合并。
+- 按规范 v0.4 §6.1 现行合并流程（WO21、WO25 已实施）：只推本工单分支；本机用 `orfate-gh pr create` 开 PR；独立审核记录写在分支外；审核和 gate 通过后，由项目负责人批准及合并。
+- 本单涉及数据库结构，属高风险：审核为 Claude + Antigravity 交叉复核。第 1 步设计说明经 Claude 书面通过后，才能写迁移 0033。
+- 本地测试用独立库：`ORFATE_TEST_DATABASE=orfate_a3_test_wo11_codex`（仅字母数字下划线）。提交前运行 `ruff check`、`ruff format --check`、全量 `pytest` 与 `python tools/check_work_orders.py --work-orders docs/work-orders --releases docs/releases`。
+- 领取后把本文件以 `docs/work-orders/WO11-trace-system-foundation.md` 入分支，覆盖仓库里的 r0 副本。
 - 不改写他人提交、不强推、不删除远端分支。
 - 迁移需能在空库从 0001 升到 0033，并能在已有 0032 数据的库上升级；写明回退方式。
+
+## 0033 阶段审核补充（2026-12-18）
+
+Claude 审核 `dcbf1b3` 通过，批准步骤 3–9 继续；本单发布 N 按双写桥接执行。迁移 0033 保持 operations 原行可更新；同一事务写原状态和 operation_reversals，新读取统一使用 operation_effective。0034 仍为独立后续发布草稿，须移除桥接、确认无旧镜像并另行审核后才能实施。项目负责人要求继续执行。按 WO25 交接文件命名回报。详细裁决已落实至 [设计说明](../design/WO11-trace-foundation.md)。
 
 ## 回报格式
 
 工单号、基线与最终提交、变更文件、设计说明链接、命令与实际结果、证据位置、剩余缺口（含第 6 步未处理的写入点）、外部环境状态（应为“未改动”）、下一步建议。
+
+## 修订记录
+
+| 修订号 | 日期 | 修订人 | 变更内容 | 原因 |
+| --- | --- | --- | --- | --- |
+| r0 | 2026-12-18 | Claude | 首次下发 | — |
+| r1 | 2026-12-18 | Claude | 补充与 WO19 的文件边界：不改公共测试与工具链配置；WO19 合并后同步 main 并使用独立测试库 | WO19 开工前核查（Codex） |
+| r2 | 2026-12-18 | Claude | 基线更新为 b89dc5f；补充过渡期合并规则、高风险交叉复核、独立测试库与工单校验命令 | WO19、WO20 已合并，Codex 尚未开工 |
