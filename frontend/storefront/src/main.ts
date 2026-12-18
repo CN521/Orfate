@@ -152,11 +152,12 @@ if (document.querySelector("[data-product-detail]")) {
 }
 if (document.body.hasAttribute("data-orfate-bag")) {
   let bagInitialized = false;
+  let bagFailed = false;
   let pendingTrigger: HTMLElement | null = null;
   const drawer = document.querySelector<HTMLDialogElement>("[data-bag-drawer]");
   for (const trigger of document.querySelectorAll<HTMLAnchorElement>("[data-open-bag]")) {
     trigger.addEventListener("click", event => {
-      if (bagInitialized || !drawer || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (bagInitialized || bagFailed || !drawer || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       pendingTrigger = trigger;
     });
@@ -169,8 +170,11 @@ if (document.body.hasAttribute("data-orfate-bag")) {
       module.initShoppingBag(trigger);
     })
     .catch(() => {
-      if (pendingTrigger instanceof HTMLAnchorElement) location.assign(pendingTrigger.href);
+      bagFailed = true;
+      if (drawer) drawer.dataset.bagReady = "failed";
+      const trigger = pendingTrigger;
       pendingTrigger = null;
+      if (trigger instanceof HTMLAnchorElement) location.assign(trigger.href);
     });
 }
 if (document.querySelector("[data-checkout-contact],[data-payment-status]")) {

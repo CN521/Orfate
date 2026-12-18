@@ -241,3 +241,39 @@ test("delayed shopping-bag chunk still intercepts trigger activation without nav
   await expect(drawer).toBeHidden();
   await expect(trigger).toBeFocused();
 });
+
+test("failed shopping-bag chunk still falls back to /cart on both in-flight and subsequent activations", async ({page}) => {
+  let releaseFirstFailure: (() => void) | null = null;
+  const firstFailureGate = new Promise<void>(resolve => { releaseFirstFailure = resolve; });
+  let firstRequestHeld = true;
+
+  await page.route("**/assets/page-shopping-bag*.js", async route => {
+    if (firstRequestHeld) {
+      firstRequestHeld = false;
+      await firstFailureGate;
+    }
+    await route.fulfill({status:500, contentType:"application/javascript", body:"server error"});
+  });
+  await page.route("**/apps/orfate/v1/listing/people", route => route.fulfill({json:{people:[]}}));
+  await page.route("**/apps/orfate/v1/products/DEMO-STONE/context**", route => route.fulfill({json:detail}));
+  await page.route("**/apps/orfate/v1/cart/session", route => route.fulfill({json:{token:null}}));
+  await page.route("**/apps/orfate/v1/cart", route => route.fulfill({
+    json:{authenticated:true, count:0, items:[], recipients:[], totals:[]},
+  }));
+
+  // 1. Activate while dynamic import is in-flight, then fails 500 -> pendingTrigger falls back to /cart
+  await page.goto("/products/stone-study");
+  const trigger = page.locator("[data-open-bag]").first();
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  releaseFirstFailure!();
+  await expect(page).toHaveURL(/\/cart$/);
+
+  // 2. Load product page where chunk immediately returns 500 -> bagFailed allows native /cart navigation
+  await page.goto("/products/stone-study");
+  const drawer = page.locator("[data-bag-drawer]");
+  await expect(drawer).toHaveAttribute("data-bag-ready", "failed");
+  await page.locator("[data-open-bag]").first().focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/cart$/);
+});
