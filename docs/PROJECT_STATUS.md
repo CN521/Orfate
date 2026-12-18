@@ -1,6 +1,6 @@
 # Orfate 项目状态
 
-本页更新至 2026-12-07（台北时间）工单 01–07 全部本地工程闭环（含 T1.1/T1.2、WO06 E-2/E-3、E-1 staging 缩容 `0/0`、WO07 原生 200% 缩放、VoiceOver 五流程实机语音、购物袋慢响应异步焦点回归及 264 张截图完整性核验与设计签收包就绪，提交 `e797283` / `8ddef87`）。接力分支为 `origin/feat/antigravity-continue`，与 `origin/main` 同步推进。AWS、Shopify 和 GitHub 外部状态来自 [F2 最新复核](../acceptance/F2-verification.md#法务网络和灾备) 和 [F3 实测](../acceptance/F3-acceptance.md#aws-测试环境启动核验)。继续联调前以实时查询为准。
+本页更新至 2026-12-07（台北时间）工单 01–07 全部本地工程闭环（含 T1.1/T1.2、WO06 E-2/E-3、E-1 staging 缩容 `0/0`、WO07 原生 200% 缩放、VoiceOver 五流程实机语音、购物袋慢响应异步焦点回归及 264 张截图完整性核验与设计签收包就绪，提交 `e797283` / `8ddef87`）。2026-12-18 起按 AGENTS.md 采用 Claude 项目经理与独立审核、Codex / Antigravity 开发分工和独立工单分支。原接力分支 `origin/feat/antigravity-continue` 的同步另待项目负责人同意。AWS、Shopify 和 GitHub 外部状态来自 [F2 最新复核](../acceptance/F2-verification.md#法务网络和灾备) 和 [F3 实测](../acceptance/F3-acceptance.md#aws-测试环境启动核验)。继续联调前以实时查询为准。
 
 ## 已完成和已验收
 
@@ -20,6 +20,10 @@
 - **staging 配置回读通过。** 一次性 AdminTask 在只读事务中确认 `merch_rules` 0 行、两类开放目录告警 0 条。任务已退出。
 - **开发店默认排序核验通过。** 未发布草稿的五款有属性测试商品返回顺序与 staging 只读快照一致，有货筛选保序，重复请求顺序一致。无属性目录为空，正式目录及个性化排序另行验收。验收后五个 staging ECS 服务恢复为 `0/0/0`。
 - **验收状态。** 卷 5 §4.12 计为部分覆盖。矩阵共 69 项，已通过 3、部分覆盖 46、待验证 4、待签署 9、二期 7。证据见 [F3 staging 核验](../acceptance/F3-acceptance.md#首期推荐规则-staging-核验2026-12-07) 和 [首期验收矩阵](../acceptance/FIRST-RELEASE-MATRIX.md)。
+
+### WO09 后台出生资料修复（2026-12-18）
+
+- Claude `a34fd3d` 经 Codex 独立复核后合并候选 `09a6d47`。修复前复现 `InvalidTag`，修复后 UTC 隔离 PostgreSQL 16 / Redis 全量 220 项通过。卷 5 §4.11 保持部分覆盖，待浏览器和目标环境验证。见 [F3 WO09](../acceptance/F3-acceptance.md#后台完整出生资料读取修复2026-12-18)。本轮无外部系统变更。
 
 ## 正在推进与已知问题
 

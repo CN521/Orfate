@@ -292,6 +292,23 @@ Antigravity 于 2026-12-04 在 AWS `us-east-1` 使用 `92ad965` 的修复模板 
 - **B 开发店草稿目录排序通过（现有测试样本）**。首次访问被密码页拦截，随后通过访客预览及店铺密码验证进入未发布草稿 `#160807059646`。经 Shopify App Proxy 访问 `/apps/orfate/v1/listing`，默认有属性、无属性、有货筛选及默认重复请求均为 HTTP 200。一次性 `AdminTask:21`（`c561e6c108e5486d8a0a5de56b2a2808`，退出码 0）以只读事务独立查询已发布、Shopify ACTIVE 测试目录的商品编码与库存状态，按“有货优先 → 新品 → 作品编码”排序。数据库预期与草稿返回逐项一致：`ORF-DEMO-EARTH-01 → ORF-DEMO-FIRE-01 → ORF-DEMO-WATER-01 → ORF-DEMO-WOOD-01 → ORFATE-DEV-TEST-PIECE`。有货筛选保留前四款且相对顺序不变；无属性分区为空；默认重复请求的编码序列一致。快照时规则 0 行、两类开放目录告警 0 条。当前开发店没有无属性商品，正式目录和账户个性化推荐仍按各自条件验收。
 - **C 临时启动后恢复休眠**。变更集 `rec-rules-wake-20261207123746` 与 `rec-rules-sleep-20261207123746` 各仅原地修改 5 个 ECS 服务。运行期间五个服务均为 desired／running／pending `1/1/0`、三个 ALB 目标组健康。测试后恢复 `ActivateServices=false`，五个服务全部回到 `0/0/0`，栈参数与标签比对一致。未操作生产环境或改动开发店已发布的 Horizon 主题。
 
+## 后台完整出生资料读取修复（2026-12-18）
+
+- **WO09 独立复核通过**。基线 `308dcce`，Claude 修复提交 [`a34fd3d`](https://github.com/CN521/Orfate/commit/a34fd3d666307261ed66fd62c7a340da04623d14)，合并候选 `09a6d47`。店铺 `store_birth` 用 `profiles.id` 绑定 AES-GCM 密文，后台原先传入 `profile_no`，导致正确授权后仍抛出 `InvalidTag`。修复用 `births.profile_id`，无需迁移或重新加密。保留原权限、归属查询、事务、审计和返回结构。审阅 `app/` 中的解密调用及其写入标识，包括档案、访客测算、AI 解读、地址、结账、售后媒体、触达、作品卡、供应商及操作快照，未发现其他同类标识不匹配。店铺 `decrypt_birth` 保持原有内部 ID。
+- **独立复跑环境**。macOS arm64、Python 3.12、一次性 PostgreSQL 16 空库 `orfate_a3_test`（Alembic 0032）与隔离 Redis，仅合成数据。修复前在 `308dcce` 加入原样新增测试单跑，`1 failed`，异常 `cryptography.exceptions.InvalidTag`。合并候选静态检查通过（243 文件格式通过）。首次全量测试因本机数据库时区为 UTC+8，结账、触达与作品三项日期断言失败。将数据库及测试进程统一设置 UTC（与 CI 一致），重新创建空库并清空隔离 Redis 后，全量 `220 passed, 4 warnings in 31.72s`，无失败或跳过。警告为依赖弃用及可选 SciPy/Matplotlib 未安装。
+- **覆盖结果**（[集成回归](../tests/test_admin_customer_birth.py)）：真实店铺写入路径生成已有密文，后台有效授权及重验返回 200、解密值与合成写入一致；缺模块、字段、动作权限分别 403；无效重验票据及已消费票据均 403；错归属两方向与软删除档案均 404。成功读取写入 `access_log`、产生 `sensitive_birth_view` 告警，拒绝请求无成功访问审计；响应 `Cache-Control: no-store`；合成出生明文未出现在告警及测试日志的检查项中。
+- **复跑命令**（端口指向新建隔离实例，数据库和进程时区均 UTC）：
+
+  ```bash
+  python -m ruff check app tests tools alembic infra
+  python -m ruff format --check app tests tools alembic infra
+  TZ=UTC ORFATE_TEST_POSTGRES_PORT=55491 ORFATE_TEST_REDIS_PORT=56391 python -m pytest -q
+  ```
+
+  修复前仅复制新增测试到基线并改最后一条命令为 `python -m pytest -q tests/test_admin_customer_birth.py`（相同隔离依赖）。每次独立运行须使用全新空库。原始失败日志留在本机隔离目录，避免在公开仓库上传测试出生值或票据。
+- **GitHub CI**。P0 合并候选 `09a6d47` 的 [Orfate CI Run 50238479660](https://github.com/CN521/Orfate/actions/runs/50238479660) 已通过 checks 与 image 两项作业（含后端测试、参考算法、凭据扫描、双镜像构建及五进程入口验证）。
+- **当前状态**。卷 5 §4.11 保持部分覆盖，仍需浏览器 UI 重验及告警展示、批量重算影子对比、目标环境验收。此次未操作 AWS、Shopify 或生产环境，未发起 AWS release。
+
 ## 本次运行与重现
 
 本地后端在临时 PostgreSQL、Redis 环境运行，共 114 项通过。需求引擎 311 条无差异，产品构成参考 27 项通过。主题构建通过，Theme Check 为 0 错误和 0 警告。前端单元测试 4 项通过，Chrome 浏览器测试 22 项通过。管理端构建通过，报告有打包体积提示。[后端][backend-log] · [原版算法][reference-log] · [店铺构建][build-log] · [Theme Check][theme-check-log] · [单元测试][unit-log] · [浏览器测试][browser-log] · [管理端构建][admin-log]
