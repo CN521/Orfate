@@ -27,7 +27,7 @@
 
 ### WO18 开发流程规范入仓（2026-12-18）
 
-- 项目负责人于 2026-12-18 15:14（UTC+8）批准的 [开发流程规范 v0.4](DEVELOPMENT_PROCESS.md) 随 WO18 入仓，合并后进入试运行，配套 [模板](templates/)、[工单台账](work-orders/README.md)（补登 WO01–WO22）和首批 [裁决记录](decisions/README.md) ADR-0001～0005。GitHub 分支保护、机器账户与合并方式设置在 WO21 由项目负责人执行，此前按规范 §6.1 过渡期规则合并。WO18 当前为 r1 返工，待 Codex 复审。本轮无外部系统变更。
+- 项目负责人于 2026-12-18 15:14（UTC+8）批准的 [开发流程规范 v0.4](DEVELOPMENT_PROCESS.md) 随 WO18 入仓，合并后进入试运行，配套 [模板](templates/)、[工单台账](work-orders/README.md)（补登 WO01–WO22）和首批 [裁决记录](decisions/README.md) ADR-0001～0005。GitHub 分支保护、机器账户与合并方式设置在 WO21 由项目负责人执行，此前按规范 §6.1 过渡期规则合并。WO18 当前为 r2 返工，待 Codex 最终复审。本轮无外部系统变更。
 
 ## 正在推进与已知问题
 

@@ -2,34 +2,43 @@
 
 本台账按 [开发流程规范](../DEVELOPMENT_PROCESS.md) 第十一节维护，状态由项目经理当日更新；已关闭行不删除，只追加结果字段。模板见 [`docs/templates/`](../templates/)。
 
-主状态：草拟、已下发、进行中、待设计审核、待交付审核、待合并、已合并、待发布、待验收、已关闭、返工中、已取消；“受阻”为叠加标记。“标记”列取 `历史补登`、`预留`、`外部文档` 或留空，自动校验规则见规范附录 B。
+主状态：草拟、已下发、进行中、待设计审核、待交付审核、待合并、已合并、待发布、待验收、已关闭、返工中、已取消；“受阻”为叠加标记。“标记”列取 `历史补登`、`规范前下发`、`预留`、`外部文档` 或留空，自动校验规则见规范附录 B。
 
-历史补登说明：WO01–WO07 早于本规范，字段按仓库提交与验收记录回填，缺项记“—”。这些工单的提交作者均为项目负责人本机 Git 身份，当时未记录执行方，执行人列记“未记录”。状态按当时的交付记录判定，未补做本规范要求的审核记录。
+历史补登说明：WO01–WO07 早于本规范，字段按仓库提交与验收记录回填，缺项记“—”。**执行人**按交付报告与工单原件中的署名填写（证据见下表）；**Git 作者**是提交记录中的作者身份，这几张工单的提交作者均为项目负责人本机 Git 身份，与执行人不是同一概念，不据此推断执行方。状态按当时的交付记录判定，未补做本规范要求的审核记录。
 
 | 编号 | 标题 | 标记 | 工单位置 | 执行人 | 审核 | 优先级 | 状态 | 受阻标记 | 依赖 | 基线 | 最终提交 | PR | 审核结论 | 验收 | 下发日期 | 合并日期 | 发布单 | 关闭日期 | 返工次数 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| WO01 | 首期验收矩阵与现状核对 | 历史补登 | [FIRST-RELEASE-MATRIX.md](../../acceptance/FIRST-RELEASE-MATRIX.md) | 未记录 | — | — | 已关闭 | — | — | — | ee19afa | — | — | [12-07 复核](../../acceptance/PM-REVIEW-2026-12-07.md)：文档交付可接收 | — | 2026-12-06 | — | — | — |
-| WO02 | 手册差异裁决与 F2 签署启动包 | 历史补登 | [F2-DECISION-AND-SIGNOFF-PACK.md](../../acceptance/F2-DECISION-AND-SIGNOFF-PACK.md) | 未记录 | — | — | 待验收 | 受阻：S-01–S-09 待签署 | WO01 | — | c128379 | — | — | 7 项裁决已批准方案 A；商业与法务待签 | — | 2026-12-06 | — | — | — |
-| WO03 | 后台客户/销售/参数、自助删户与迁移 0031 | 历史补登 | [DELIVERY-REPORT-2026-12-07.md](../../acceptance/DELIVERY-REPORT-2026-12-07.md) | 未记录 | — | — | 已关闭 | — | WO02 | — | 804e315 | — | — | staging 8/8 线上实测通过 | — | 2026-12-06 | — | — | — |
-| WO04 | staging 发布、三口径清零、3 超管与紧急停机 | 历史补登 | [DELIVERY-REPORT-2026-12-07.md](../../acceptance/DELIVERY-REPORT-2026-12-07.md) | 未记录 | — | — | 已关闭 | — | WO03 | — | 23eeafb | — | — | 21 项权限回读、B2 5/5 恢复 | — | 2026-12-07 | — | 2026-12-07 | — |
-| WO05 | T1 同事接入与真实素材录入 | 历史补登 | [DELIVERY-REPORT-2026-12-07.md](../../acceptance/DELIVERY-REPORT-2026-12-07.md) | 未记录 | — | — | 待验收 | 受阻：T1.3 待真实素材 | — | — | 8df7a67 | — | — | T1.1/T1.2 通过，T1.3 暂缓 | — | 2026-12-07 | — | — | — |
-| WO06 | Klaviyo 真实对接与 Shopify Inbox | 历史补登 | [DELIVERY-REPORT-2026-12-07.md](../../acceptance/DELIVERY-REPORT-2026-12-07.md) | 未记录 | — | — | 已关闭 | — | — | — | 9ad3c37 | — | — | E-2、E-3 闭环，E-1 staging 缩容 | — | 2026-12-07 | — | 2026-12-07 | — |
-| WO07 | v4.7 视觉基准、无障碍、真机与 AVX-512 | 历史补登 | [WO07-CLOSEOUT-WORK-ORDER.md](../../acceptance/WO07-CLOSEOUT-WORK-ORDER.md) | 未记录 | — | — | 待验收 | 受阻：264 张截图待设计签收；真机验证暂缓 | — | 9ad3c37 | 4d12bde | — | — | [WO07 报告](../../acceptance/WO07-VISUAL-ACCESSIBILITY-REPORT.md) | — | 2026-12-07 | — | — | — |
+| WO01 | 首期验收矩阵与现状核对 | 历史补登 | [FIRST-RELEASE-MATRIX.md](../../acceptance/FIRST-RELEASE-MATRIX.md) | Antigravity | — | — | 已关闭 | — | — | — | ee19afa | — | — | [12-07 复核](../../acceptance/PM-REVIEW-2026-12-07.md)：文档交付可接收 | — | 2026-12-06 | — | — | — |
+| WO02 | 手册差异裁决与 F2 签署启动包 | 历史补登 | [F2-DECISION-AND-SIGNOFF-PACK.md](../../acceptance/F2-DECISION-AND-SIGNOFF-PACK.md) | Antigravity | — | — | 待验收 | 受阻：S-01–S-09 待签署 | WO01 | — | c128379 | — | — | 7 项裁决已批准方案 A；商业与法务待签 | — | 2026-12-06 | — | — | — |
+| WO03 | 后台客户/销售/参数、自助删户与迁移 0031 | 历史补登 | [DELIVERY-REPORT-2026-12-07.md](../../acceptance/DELIVERY-REPORT-2026-12-07.md) | Antigravity | — | — | 已关闭 | — | WO02 | — | 804e315 | — | — | staging 8/8 线上实测通过 | — | 2026-12-06 | — | — | — |
+| WO04 | staging 发布、三口径清零、3 超管与紧急停机 | 历史补登 | [DELIVERY-REPORT-2026-12-07.md](../../acceptance/DELIVERY-REPORT-2026-12-07.md) | Antigravity | — | — | 已关闭 | — | WO03 | — | 23eeafb | — | — | 21 项权限回读、B2 5/5 恢复 | — | 2026-12-07 | — | 2026-12-07 | — |
+| WO05 | T1 同事接入与真实素材录入 | 历史补登 | [DELIVERY-REPORT-2026-12-07.md](../../acceptance/DELIVERY-REPORT-2026-12-07.md) | Antigravity | — | — | 待验收 | 受阻：T1.3 待真实素材 | — | — | 8df7a67 | — | — | T1.1/T1.2 通过，T1.3 暂缓 | — | 2026-12-07 | — | — | — |
+| WO06 | Klaviyo 真实对接与 Shopify Inbox | 历史补登 | [DELIVERY-REPORT-2026-12-07.md](../../acceptance/DELIVERY-REPORT-2026-12-07.md) | Antigravity | — | — | 已关闭 | — | — | — | 9ad3c37 | — | — | E-2、E-3 闭环，E-1 staging 缩容 | — | 2026-12-07 | — | 2026-12-07 | — |
+| WO07 | v4.7 视觉基准、无障碍、真机与 AVX-512 | 历史补登 | [WO07-CLOSEOUT-WORK-ORDER.md](../../acceptance/WO07-CLOSEOUT-WORK-ORDER.md) | Antigravity | — | — | 待验收 | 受阻：264 张截图待设计签收；真机验证暂缓 | — | 9ad3c37 | 4d12bde | — | — | [WO07 报告](../../acceptance/WO07-VISUAL-ACCESSIBILITY-REPORT.md) | — | 2026-12-07 | — | — | — |
 | WO08 | 正式生产建栈、GitHub 治理与 F5 上线值守 | 预留 | — | — | — | — | 草拟 | 受阻：须 S-01–S-09 与前置工单关闭 | WO02、WO05、WO07 | — | — | — | — | — | — | — | — | — | — |
-| WO09 | 复核合并 P0 出生资料修复与推荐规则验收分支 | | [WO09](WO09-P0-and-recommendation-merge.md) | Codex | Claude | P0 | 待验收 | — | — | 308dcce | 9ddfb59 | — | 通过（[审核记录](WO09-P0-and-recommendation-merge.md#审核记录)） | 卷 5 §4.11 待浏览器与目标环境验证 | 2026-12-18 | 2026-12-18 | — | — | 0 |
+| WO09 | 复核合并 P0 出生资料修复与推荐规则验收分支 | 规范前下发 | [WO09](WO09-P0-and-recommendation-merge.md) | Codex | Claude | P0 | 待验收 | — | — | 308dcce | 9ddfb59 | — | 通过（[审核记录](WO09-P0-and-recommendation-merge.md#审核记录)） | 卷 5 §4.11 待浏览器与目标环境验证 | 2026-12-18 | 2026-12-18 | — | — | 0 |
 | WO10 | 管理工具升级规格与现有代码差距表 | 外部文档 | [WO10 副本](../upgrade/WO10-gap-table.md) | Claude | — | P1 | 已关闭 | — | — | 308dcce | — | — | — | 项目负责人已据此批准 ADR-0002 排期 | 2026-12-18 | — | — | 2026-12-18 | 0 |
-| WO11 | 追溯系统底座 | | [WO11](WO11-trace-system-foundation.md) | Codex | Claude + Antigravity | P1 | 已下发 | — | — | 9ddfb59 | — | — | — | — | 2026-12-18 | — | — | — | 0 |
+| WO11 | 追溯系统底座 | 规范前下发 | [WO11](WO11-trace-system-foundation.md) | Codex | Claude + Antigravity | P1 | 已下发 | — | — | 9ddfb59 | — | — | — | — | 2026-12-18 | — | — | — | 0 |
 | WO12 | 可调参数登记与变更单 | 预留 | — | — | — | — | 草拟 | — | WO11 | — | — | — | — | — | — | — | — | — | — |
 | WO13 | Shopify 商品编辑锁与自动恢复 | 预留 | — | — | — | — | 草拟 | — | WO11 | — | — | — | — | — | — | — | — | — | — |
 | WO14 | 字段级权限节点与标签 | 预留 | — | — | — | — | 草拟 | — | WO11 | — | — | — | — | — | — | — | — | — | — |
 | WO15 | 转授、逐级审批与超时上交 | 预留 | — | — | — | — | 草拟 | — | WO14 | — | — | — | — | — | — | — | — | — | — |
 | WO16 | 管理工具前端外壳与组件库 | 预留 | — | — | — | — | 草拟 | 受阻：待预览阶段 ② 与 Shop v5.0.0 | — | — | — | — | — | — | — | — | — | — | — |
 | WO17 | 厚土商品完整页 | 预留 | — | — | — | — | 草拟 | — | WO14、WO16 | — | — | — | — | — | — | — | — | — | — |
-| WO18 | 开发流程规范与模板入仓 | | [WO18](WO18-process-docs-into-repo.md) | Claude | Codex | P1 | 返工中 | — | — | 9ddfb59 | — | — | r0 需修改（Codex，审核提交 198118c） | — | 2026-12-18 | — | — | — | 1 |
+| WO18 | 开发流程规范与模板入仓 | | [WO18](WO18-process-docs-into-repo.md) | Claude | Codex | P1 | 返工中 | — | — | 9ddfb59 | — | — | r0 需修改（198118c）；r1 需修改（155309f）；审核人均为 Codex | — | 2026-12-18 | — | — | — | 2 |
 | WO19 | 工具链版本与测试隔离、PR 模板、后台前端 CI、汇总门禁 | 预留 | — | — | — | — | 草拟 | — | WO18 | — | — | — | — | — | — | — | — | — | — |
 | WO20 | 工单校验脚本与 CI | 预留 | — | — | — | — | 草拟 | — | WO18、WO19 | — | — | — | — | — | — | — | — | — | — |
 | WO21 | GitHub 门禁配置（项目负责人执行） | 预留 | — | — | — | — | 草拟 | — | WO19 | — | — | — | — | — | — | — | — | — | — |
 | WO22 | 质量基线：覆盖率、依赖漏洞、类型检查 | 预留 | — | — | — | — | 草拟 | — | 试运行完成 | — | — | — | — | — | — | — | — | — | — |
+
+## 历史工单执行人证据
+
+| 工单 | 执行人 | 证据 | Git 作者 |
+| --- | --- | --- | --- |
+| WO01 | Antigravity | [首期验收矩阵](../../acceptance/FIRST-RELEASE-MATRIX.md) 抬头“执行人：Antigravity” | 项目负责人本机身份（ee19afa） |
+| WO02 | Antigravity | [F2 签署包](../../acceptance/F2-DECISION-AND-SIGNOFF-PACK.md) 抬头“起草人：Antigravity” | 项目负责人本机身份（c128379） |
+| WO03–WO06 | Antigravity | [12-07 交付报告](../../acceptance/DELIVERY-REPORT-2026-12-07.md) 抬头“执行人：Antigravity”，报告第四节覆盖工单 01–08 | 项目负责人本机身份（804e315、23eeafb、8df7a67、4c2f038、9ad3c37） |
+| WO07 | Antigravity | [WO07 尾项工单](../../acceptance/WO07-CLOSEOUT-WORK-ORDER.md) 等 WO07 工单原件“执行人：Antigravity” | 项目负责人本机身份（4d12bde 等） |
 
 ## 未编号的历史工单
 
