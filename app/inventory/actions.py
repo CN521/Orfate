@@ -55,6 +55,8 @@ def command(unit, action, body, execute, *, variant_id=None):
             "variant": variant_id,
         },
     )
+    unit.trace_objects.append(("inventory_actions", action_id, None, None))
+    unit.trace_documents.append(("request", request_key))
     result, batch = execute(action_id)
     result["action_id"] = action_id
     unit.connection.execute(

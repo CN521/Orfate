@@ -1,5 +1,8 @@
+import logging
 from pathlib import Path
+from uuid import uuid4
 
+import psycopg
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,7 +22,9 @@ from app.admin.sales_routes import router as sales_router
 from app.admin.settings_routes import router as settings_router
 from app.admin.shipping_routes import router as shipping_router
 from app.admin.shopify_routes import router as shopify_router
+from app.admin.trace_routes import router as trace_router
 from app.core.http import create_api
+from app.core.trace import append_event, request_trace
 
 app = create_api()
 app.include_router(router)
@@ -37,11 +42,51 @@ app.include_router(aftersale_router)
 app.include_router(customer_router)
 app.include_router(sales_router)
 app.include_router(settings_router)
+app.include_router(trace_router)
 
 
 @app.middleware("http")
 async def protect_admin_responses(request, call_next):
-    response = await call_next(request)
+    context = {"request_no": uuid4()}
+    token = request_trace.set(context)
+    try:
+        response = await call_next(request)
+        if (
+            request.method in {"POST", "PUT", "PATCH", "DELETE"}
+            and response.status_code in {401, 403, 409, 423, 429, 500, 503}
+            and context.get("auth")
+        ):
+            from starlette.concurrency import run_in_threadpool
+
+            def rejected():
+                with context["auth"].connect() as connection:
+                    append_event(
+                        connection,
+                        "staff" if context.get("actor_id") else "unknown",
+                        context.get("actor_id"),
+                        "admin.attempt."
+                        + (
+                            getattr(
+                                request.scope.get("endpoint"), "__name__", "unknown"
+                            )
+                            .lower()
+                            .replace("-", "_")
+                        ),
+                        result="rejected"
+                        if response.status_code == 409
+                        else "failed"
+                        if response.status_code == 500
+                        else "blocked",
+                        result_code=f"http_{response.status_code}",
+                        deduplicate=True,
+                    )
+
+            try:
+                await run_in_threadpool(rejected)
+            except (psycopg.Error, ValueError, OSError):
+                logging.getLogger(__name__).error("trace.rejection_audit_failed")
+    finally:
+        request_trace.reset(token)
     if request.url.path.startswith("/admin/v1/"):
         response.headers["Cache-Control"] = "no-store"
     elif request.url.path.startswith("/assets/") and response.status_code == 200:

@@ -208,6 +208,14 @@ def test_admin_full_birth_view_decrypts_storefront_ciphertext(
     assert view(other, profile["id"]).status_code == 404
     assert view(owner, gone["id"]).status_code == 404
     assert audits() == 2
+    with auth.connect() as connection:
+        assert (
+            connection.execute(
+                "SELECT count(*) AS n FROM admin_trace_events WHERE actor_id=%s AND action='customer.birth.full_view'",
+                (staff,),
+            ).fetchone()["n"]
+            == 2
+        )
     # Neither the decrypted birth nor the raw ciphertext reaches the logs.
     logged = caplog.text
     assert "1991" not in logged and '"minute"' not in logged

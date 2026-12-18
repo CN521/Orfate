@@ -7,6 +7,7 @@ from app.admin_system.approvals import FREEZE, PENDING_TTL, UNFREEZE
 from app.core.emergency import STOP_KEY
 from app.core.errors import ApiError
 from app.core.service import undoable_kind
+from app.core.trace import append_event
 from app.library.stock import low_stock, spot_check_due
 from app.shopify.reversal import (
     ReversalConflict,
@@ -56,7 +57,7 @@ SEARCH_FIELDS = (
 OPERATIONS = """
     SELECT operation_no, batch_no, type, created_at, status,
            before_snapshot IS NOT NULL AS has_snapshot, external_impacts, actor_type, actor_id
-    FROM operations
+    FROM operation_effective
 """
 
 
@@ -282,7 +283,7 @@ def _sensitive_search(connection, user, granted, kind, term, lookup):
         return []
     matches = connection.execute(
         sql.SQL(
-            "SELECT orfate_customer_id FROM customers WHERE {}=%s AND deleted_at IS NULL"
+            "SELECT id,orfate_customer_id FROM customers WHERE {}=%s AND deleted_at IS NULL"
         ).format(sql.Identifier(f"{kind}_hash")),
         (lookup().digest(kind, term),),
     ).fetchall()
@@ -293,6 +294,13 @@ def _sensitive_search(connection, user, granted, kind, term, lookup):
         VALUES (%s, CURRENT_TIMESTAMP, 'customer.contact.search', %s)
         """,
         (user["id"], ", ".join(identifiers) or None),
+    )
+    append_event(
+        connection,
+        "staff",
+        user["id"],
+        "customer.contact.search",
+        objects=[("customers", row["id"], None, None) for row in matches],
     )
     return [
         {"module": "customers", "kind": kind, "reference": item} for item in identifiers

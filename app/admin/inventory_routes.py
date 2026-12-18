@@ -70,7 +70,7 @@ MOVEMENTS = """
         ORDER BY id DESC LIMIT 1
     ) o ON TRUE
     LEFT JOIN LATERAL (
-        SELECT operation_no FROM operations WHERE external_impacts @>
+        SELECT operation_no FROM operation_effective WHERE external_impacts @>
           jsonb_build_array(jsonb_build_object('batch_key',a.shopify_batch_key))
         ORDER BY id DESC LIMIT 1
     ) op ON a.shopify_batch_key IS NOT NULL

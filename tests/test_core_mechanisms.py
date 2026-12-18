@@ -568,3 +568,259 @@ def test_expedite_executes_once_and_target_version_blocks_stale_approval(
     )
     assert result["status"] == "held" and result["held_reason"] == "target_changed"
     assert pay == [job["id"]]
+
+
+def test_wo11_undo_bridge_and_concurrent_batch_compatibility(services):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from sqlalchemy import text
+
+    service, _, owner = services
+    actor = add_staff(service, 1)[0]
+    categories = service.tables["categories"]
+    first = add_category(service, actor)
+    batch = uuid4().hex
+    with service.transaction(actor, "category.edit", batch_no=batch) as unit:
+        unit.change(categories, first["id"], 1, {"name": uuid4().hex})
+        number = unit.operation_no
+
+    barrier = Barrier(2)
+
+    def undo_once(**args):
+        barrier.wait(timeout=5)
+        try:
+            service.undo(actor, reason="concurrency fixture", **args)
+        except (ValueError, WriteConflict):
+            return False
+        return True
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        one = pool.submit(undo_once, operation_no=number)
+        two = pool.submit(undo_once, batch_no=batch)
+        assert sorted([one.result(timeout=10), two.result(timeout=10)]) == [False, True]
+
+    with owner.connect() as db:
+        for table in ("operations", "operation_effective"):
+            assert db.execute(
+                text(f"SELECT status,version FROM {table} WHERE operation_no=:no"),
+                {"no": number},
+            ).one() == ("undone", 2)
+        assert (
+            db.scalar(
+                text(
+                    "SELECT count(*) FROM operation_reversals WHERE original_operation_no=:no"
+                ),
+                {"no": number},
+            )
+            == 1
+        )
+
+    second = add_category(service, actor)
+    with service.transaction(actor, "category.edit") as unit:
+        unit.change(categories, second["id"], 1, {"name": uuid4().hex})
+        legacy_number = unit.operation_no
+    # Simulate the previous image's transaction using its row lock and UPDATE.
+    with service.engine.begin() as db:
+        assert (
+            db.scalar(
+                text("SELECT status FROM operations WHERE operation_no=:no FOR UPDATE"),
+                {"no": legacy_number},
+            )
+            == "active"
+        )
+        db.execute(
+            text(
+                "UPDATE categories SET name=:name,version=version+1,updated_at=now() WHERE id=:id"
+            ),
+            {"name": second["name"], "id": second["id"]},
+        )
+        db.execute(
+            text(
+                "UPDATE operations SET status='undone',version=version+1,updated_at=now() WHERE operation_no=:no"
+            ),
+            {"no": legacy_number},
+        )
+    with owner.connect() as db:
+        assert db.execute(
+            text(
+                "SELECT status,version FROM operation_effective WHERE operation_no=:no"
+            ),
+            {"no": legacy_number},
+        ).one() == ("undone", 2)
+        assert (
+            db.scalar(
+                text(
+                    "SELECT count(*) FROM operation_reversals WHERE original_operation_no=:no"
+                ),
+                {"no": legacy_number},
+            )
+            == 0
+        )
+    with pytest.raises(ValueError, match="cannot be undone"):
+        service.undo(actor, operation_no=legacy_number, reason="already undone")
+
+
+def test_wo11_field_history_and_trace_event_are_atomic(services):
+    from sqlalchemy import text
+
+    service, _, owner = services
+    actor = add_staff(service, 1)[0]
+    category = add_category(service, actor)
+    with service.transaction(actor, "category.edit", reason="fixture") as unit:
+        operation = unit.operation_no
+        unit.change(
+            service.tables["categories"], category["id"], 1, {"name": "trace fixture"}
+        )
+    with owner.connect() as db:
+        result = db.execute(
+            text("""SELECT e.action,e.result,o.object_id,h.field_name
+            FROM trace_events e JOIN trace_event_objects o ON e.id=o.event_id
+            JOIN change_history h ON h.id=o.change_history_id WHERE e.operation_no=:no"""),
+            {"no": operation},
+        ).all()
+        assert result == [("category.edit", "applied", str(category["id"]), "name")]
+    with (
+        pytest.raises(RuntimeError),
+        service.transaction(actor, "category.edit") as unit,
+    ):
+        aborted = unit.operation_no
+        unit.change(service.tables["categories"], category["id"], 2, {"name": "abort"})
+        raise RuntimeError("rollback")
+    with owner.connect() as db:
+        assert (
+            db.scalar(
+                text("SELECT count(*) FROM trace_events WHERE operation_no=:no"),
+                {"no": aborted},
+            )
+            == 0
+        )
+        assert (
+            db.scalar(
+                text("SELECT count(*) FROM change_history WHERE operation_no=:no"),
+                {"no": aborted},
+            )
+            == 0
+        )
+
+
+def test_wo11_mixed_image_concurrent_undo(services):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from sqlalchemy import text
+
+    service, _, owner = services
+    actor = add_staff(service, 1)[0]
+    original = add_category(service, actor)
+    with service.transaction(actor, "category.edit") as unit:
+        unit.change(
+            service.tables["categories"], original["id"], 1, {"name": uuid4().hex}
+        )
+        number = unit.operation_no
+    barrier = Barrier(2)
+
+    def old_image():
+        barrier.wait(timeout=5)
+        with service.engine.begin() as db:
+            row = db.execute(
+                text("SELECT status FROM operations WHERE operation_no=:no FOR UPDATE"),
+                {"no": number},
+            ).one()
+            if row.status != "active":
+                return False
+            db.execute(
+                text(
+                    "UPDATE categories SET name=:name,version=version+1,updated_at=now() WHERE id=:id"
+                ),
+                {"name": original["name"], "id": original["id"]},
+            )
+            db.execute(
+                text(
+                    "UPDATE operations SET status='undone',version=version+1,updated_at=now() WHERE operation_no=:no"
+                ),
+                {"no": number},
+            )
+            return True
+
+    def new_image():
+        barrier.wait(timeout=5)
+        try:
+            service.undo(actor, operation_no=number, reason="mixed image fixture")
+        except ValueError:
+            return False
+        return True
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        old = pool.submit(old_image)
+        new = pool.submit(new_image)
+        assert sorted((old.result(timeout=10), new.result(timeout=10))) == [False, True]
+    with owner.connect() as db:
+        assert db.execute(
+            text(
+                "SELECT status,version FROM operation_effective WHERE operation_no=:no"
+            ),
+            {"no": number},
+        ).one() == ("undone", 2)
+        assert (
+            db.scalar(
+                text("SELECT version FROM categories WHERE id=:id"),
+                {"id": original["id"]},
+            )
+            == 3
+        )
+
+
+def test_wo11_redaction_and_append_failure_roll_back(services, monkeypatch):
+    from sqlalchemy import text
+
+    service, _, owner = services
+    actor = add_staff(service, 1)[0]
+    category = add_category(service, actor)
+    with service.transaction(actor, "category.edit") as unit:
+        operation = unit.operation_no
+        unit.change(
+            service.tables["categories"],
+            category["id"],
+            1,
+            {"name": "https://example.test/pay/synthetic-token"},
+        )
+    with owner.connect() as db:
+        assert (
+            db.scalar(
+                text("SELECT new_value FROM change_history WHERE operation_no=:no"),
+                {"no": operation},
+            )
+            == "[redacted]"
+        )
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("audit unavailable")
+
+    monkeypatch.setattr("app.core.service.append_event", unavailable)
+    with (
+        pytest.raises(RuntimeError, match="audit unavailable"),
+        service.transaction(actor, "category.edit") as unit,
+    ):
+        aborted = unit.operation_no
+        unit.change(
+            service.tables["categories"],
+            category["id"],
+            2,
+            {"name": "must rollback"},
+        )
+    with owner.connect() as db:
+        assert (
+            db.scalar(
+                text("SELECT count(*) FROM operations WHERE operation_no=:no"),
+                {"no": aborted},
+            )
+            == 0
+        )
+        assert (
+            db.scalar(
+                text("SELECT version FROM categories WHERE id=:id"),
+                {"id": category["id"]},
+            )
+            == 2
+        )

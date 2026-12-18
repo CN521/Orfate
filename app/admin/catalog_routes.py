@@ -42,6 +42,7 @@ from app.core.config import celery_broker_url
 from app.core.emergency import lock_emergency
 from app.core.errors import ApiError
 from app.core.service import Actor, WriteConflict
+from app.core.trace import append_event
 from app.shopify.outbox import enqueue
 
 router = APIRouter(prefix="/admin/v1/products")
@@ -277,6 +278,13 @@ async def upload_product_media(request: Request, auth: Auth, user: Staff):
         """,
             (object_path, checksum),
         ).fetchone()
+        append_event(
+            connection,
+            "staff",
+            user["id"],
+            "catalog.media.upload",
+            objects=[("media_files", row["id"], None, None)],
+        )
     media_id = row["id"]
     return {"id": media_id, "url": f"/admin/v1/products/media/{media_id}"}
 
@@ -394,6 +402,9 @@ def create_product(body: ProductCreateInput, request: Request, auth: Auth, user:
                     }
                 )
             if media_ids:
+                unit.trace_objects.extend(
+                    ("media_files", media_id, None, None) for media_id in media_ids
+                )
                 unit.connection.execute(
                     text("""
                     UPDATE media_files SET record_type='product', record_id=:pid, updated_at=now()
@@ -483,6 +494,9 @@ def update_product(
             {"category_id": category_id, "display_cache": display_cache},
         )
         if media_ids:
+            unit.trace_objects.extend(
+                ("media_files", media_id, None, None) for media_id in media_ids
+            )
             unit.connection.execute(
                 text("""
                 UPDATE media_files SET record_type='product', record_id=:pid, updated_at=now()

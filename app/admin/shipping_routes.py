@@ -9,6 +9,7 @@ from app.admin import workspace
 from app.admin.routes import WRITE, Auth, Staff
 from app.core.errors import ApiError
 from app.core.reading_crypto import configured_crypto
+from app.core.trace import append_event
 from app.orders import packing
 from app.pieces.numbering import PieceNumber
 from app.pieces.photos import RETAINED_PHOTOS, read_piece_photo
@@ -145,6 +146,13 @@ def view(db, current, grants, user):
         db.execute(
             "INSERT INTO access_log(staff_id,accessed_at,action,object_ref) VALUES (%s,now(),'shipping.contact',%s)",
             (user["id"], current["order_no"]),
+        )
+        append_event(
+            db,
+            "staff",
+            user["id"],
+            "shipping.contact",
+            objects=[("orders", current["id"], None, None)],
         )
     return result
 

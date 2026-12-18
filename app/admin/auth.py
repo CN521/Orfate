@@ -34,6 +34,7 @@ from webauthn.helpers.structs import (
 )
 
 from app.core.errors import ApiError
+from app.core.trace import append_event, authenticate_context
 
 PASSWORDS = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
 SESSION_COOKIE = "__Host-orfate-admin"
@@ -264,14 +265,50 @@ class AdminAuth:
             ).fetchone()
             if user is None:
                 _password_matches(_dummy_password(), password)
+                append_event(
+                    connection,
+                    "unknown",
+                    None,
+                    "auth.login",
+                    result="rejected",
+                    source="unknown",
+                    deduplicate=True,
+                )
                 return None
             if user["locked_until"] and user["locked_until"] > now:
                 _password_matches(user["password_hash"], password)
+                append_event(
+                    connection,
+                    "staff",
+                    user["id"],
+                    "auth.login",
+                    result="blocked",
+                    source="unknown",
+                    deduplicate=True,
+                )
                 return None
             if not _password_matches(user["password_hash"], password):
                 self._failed(connection, user["id"], now)
+                append_event(
+                    connection,
+                    "staff",
+                    user["id"],
+                    "auth.login",
+                    result="rejected",
+                    source="unknown",
+                    deduplicate=True,
+                )
                 return None
-            return self._challenge(connection, user, now, preferred=preferred)
+            result = self._challenge(connection, user, now, preferred=preferred)
+            append_event(
+                connection,
+                "staff",
+                user["id"],
+                "auth.login",
+                result="in_progress",
+                source="admin_user",
+            )
+            return result
 
     def _session(self, connection, raw, now):
         if not raw or len(raw) != 43:
@@ -314,7 +351,16 @@ class AdminAuth:
                 "SELECT totp_enc FROM admin_credentials WHERE staff_id = %s",
                 (user["id"],),
             ).fetchone()["totp_enc"]
-            return self._challenge(connection, user, now, user["token_hash"])
+            result = self._challenge(connection, user, now, user["token_hash"])
+            append_event(
+                connection,
+                "staff",
+                user["id"],
+                "auth.reauth",
+                result="in_progress",
+                source="admin_user",
+            )
+            return result
 
     def _verify_totp(self, connection, row, proof, now):
         code = proof.get("code")
@@ -466,6 +512,15 @@ class AdminAuth:
                 (_hash(token), now),
             ).fetchone()
             if origin is None:
+                append_event(
+                    connection,
+                    "unknown",
+                    None,
+                    "auth.verify",
+                    result="rejected",
+                    source="unknown",
+                    deduplicate=True,
+                )
                 return None
             if origin["session_hash"] is not None:
                 session = self._session(connection, raw_session, now)
@@ -500,6 +555,15 @@ class AdminAuth:
                 verified = hardware_proof is not None
                 hardware = hardware_proof is True
             if not verified:
+                append_event(
+                    connection,
+                    "staff",
+                    row["staff_id"],
+                    "auth.verify",
+                    result="rejected",
+                    source="unknown",
+                    deduplicate=True,
+                )
                 if self._failed(connection, row["staff_id"], now) >= 5:
                     connection.execute(
                         "DELETE FROM admin_challenges WHERE token_hash=%s",
@@ -514,10 +578,30 @@ class AdminAuth:
                 (row["staff_id"],),
             )
             raw = secrets.token_urlsafe(32)
+            credential = (
+                base64url_to_bytes(proof["id"])
+                if row["method"].endswith("webauthn")
+                else None
+            )
             if row["session_hash"] is not None:
                 connection.execute(
                     "UPDATE admin_sessions SET reauth_hash=%s, reauth_until=%s, reauth_hardware=%s WHERE token_hash=%s",
                     (_hash(raw), now + REAUTH_TTL, hardware, row["session_hash"]),
+                )
+                authenticate_context(
+                    row["staff_id"],
+                    self.config.mfa_key,
+                    row["session_hash"],
+                    device,
+                    address,
+                    credential,
+                )
+                append_event(
+                    connection,
+                    "staff",
+                    row["staff_id"],
+                    "auth.reauth",
+                    source="admin_user",
                 )
                 return {"reauthentication": raw}
             remembered = self._remember_device(
@@ -530,6 +614,17 @@ class AdminAuth:
                 """,
                 (_hash(raw), row["staff_id"], row["staff_version"], now, now),
             )
+            authenticate_context(
+                row["staff_id"],
+                self.config.mfa_key,
+                _hash(raw),
+                remembered,
+                address,
+                credential,
+            )
+            append_event(
+                connection, "staff", row["staff_id"], "auth.login", source="admin_user"
+            )
             return {"session": raw, "device": remembered}
 
     def consume_reauth(self, session, raw, *, hardware=False):
@@ -537,7 +632,7 @@ class AdminAuth:
             return False
         now = self.clock()
         with self.connect() as connection:
-            return (
+            accepted = (
                 connection.execute(
                     """
                 UPDATE admin_sessions a SET reauth_hash=NULL, reauth_until=NULL, reauth_hardware=false
@@ -558,13 +653,32 @@ class AdminAuth:
                 ).rowcount
                 == 1
             )
+            append_event(
+                connection,
+                "staff",
+                session["id"],
+                "auth.reauth.consume",
+                result="applied" if accepted else "rejected",
+                source="admin_user",
+                deduplicate=not accepted,
+            )
+            return accepted
 
     def sign_out(self, raw):
         if raw:
             with self.connect() as connection:
+                user = self._session(connection, raw, self.clock())
                 connection.execute(
                     "DELETE FROM admin_sessions WHERE token_hash=%s", (_hash(raw),)
                 )
+                if user:
+                    append_event(
+                        connection,
+                        "staff",
+                        user["id"],
+                        "auth.logout",
+                        source="admin_user",
+                    )
 
 
 @cache

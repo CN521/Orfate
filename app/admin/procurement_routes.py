@@ -16,6 +16,7 @@ from app.admin.runtime import action_service as configured_service
 from app.admin_system.governance import current_grants
 from app.core.errors import ApiError
 from app.core.service import Actor
+from app.core.trace import append_event
 from app.inventory.stock import available_after, queue_delta, shopify_stock
 
 router = APIRouter(prefix="/admin/v1/procurement")
@@ -228,6 +229,13 @@ def supplier_detail(supplier_id: int, request: Request, auth: Auth, user: Staff)
                 VALUES (%s, now(), 'supplier.contact.view', %s)
             """,
                 (user["id"], f"supplier:{supplier_id}"),
+            )
+            append_event(
+                connection,
+                "staff",
+                user["id"],
+                "supplier.contact.view",
+                objects=[("suppliers", supplier_id, None, None)],
             )
     return row | {"orders": orders}
 
