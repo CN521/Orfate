@@ -48,3 +48,5 @@ export function initSupport() {
     }
   });
 }
+
+// WO19 temporary CI validation: storefront path.
