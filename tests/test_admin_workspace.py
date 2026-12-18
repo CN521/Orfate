@@ -694,6 +694,52 @@ def test_governance_two_person_rule_and_freeze_lifecycle(local_admin, monkeypatc
         )
         assert pending.status_code == 200, pending.json()
         withdrawn_id = pending.json()["id"]
+        for non_owner in (reviewer, subject):
+            _, body = signed_in(non_owner)
+            for _ in range(2):
+                _, body = signed_in(non_owner)
+                assert (
+                    client.post(
+                        f"{prefix}/approvals/{withdrawn_id}/cancel", json=body
+                    ).status_code
+                    == 403
+                )
+            with auth.connect() as connection:
+                assert (
+                    connection.execute(
+                        "SELECT status FROM approvals WHERE id=%s", (withdrawn_id,)
+                    ).fetchone()["status"]
+                    == "pending"
+                )
+                assert (
+                    connection.execute(
+                        "SELECT count(*) AS n FROM admin_trace_events WHERE actor_id=%s AND action='admin.attempt.decide' AND result_code='http_403' AND occurred_at>now()-interval '1 minute'",
+                        (non_owner,),
+                    ).fetchone()["n"]
+                    == 1
+                )
+        _, body = signed_in(reviewer)
+        declined = client.post(f"{prefix}/approvals/{withdrawn_id}/reject", json=body)
+        assert declined.json()["status"] == "rejected"
+        with auth.connect() as connection:
+            assert (
+                connection.execute(
+                    "SELECT count(*) AS n FROM admin_trace_events e JOIN trace_event_documents d ON d.event_id=e.id WHERE e.actor_id=%s AND e.action='approval.reject' AND d.document_type='approval' AND d.document_ref=%s",
+                    (reviewer, str(withdrawn_id)),
+                ).fetchone()["n"]
+                == 1
+            )
+        _, body = signed_in(owner)
+        pending = client.post(
+            prefix + "/approvals",
+            json=body
+            | {
+                "action": "approval_rule.update",
+                "rule": {"action": "test.trace.withdraw_again", "mode": "two_person"},
+            },
+        )
+        assert pending.status_code == 200, pending.json()
+        withdrawn_id = pending.json()["id"]
         _, body = signed_in(owner)
         withdrawn = client.post(f"{prefix}/approvals/{withdrawn_id}/cancel", json=body)
         assert withdrawn.json()["status"] == "cancelled", withdrawn.json()
@@ -1295,6 +1341,10 @@ def test_wo11_trace_permissions_pagination_and_authenticated_context(
             (staff_id,),
         ).fetchone()
         assert all(len(value) == 32 for value in captured)
+        legacy = db.execute(
+            "SELECT network_hash FROM admin_devices WHERE staff_id=%s", (staff_id,)
+        ).fetchone()
+        assert legacy and captured[1] != legacy[0]
     assert client.post("/admin/v1/auth/logout").status_code == 200
     with auth.connect() as db:
         assert (
@@ -1304,3 +1354,23 @@ def test_wo11_trace_permissions_pagination_and_authenticated_context(
             ).fetchone()["n"]
             == 1
         )
+
+    other_id, other_credentials = employee(auth)
+    with auth.connect() as connection:
+        connection.execute(
+            "INSERT INTO staff_permissions (staff_id,permission_key,effective_at) VALUES (%s,'module.inventory:read',now())",
+            (other_id,),
+        )
+    enroll_totp(client, other_credentials, times[0])
+    assert (
+        client.get(
+            "/admin/v1/trace",
+            params={
+                "object_type": "material_batches",
+                "object_id": material,
+                "limit": 1,
+                **first["next"],
+            },
+        ).status_code
+        == 422
+    )

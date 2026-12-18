@@ -283,7 +283,9 @@ def reversal(admin_setup, database, monkeypatch):
         root.dispose()
 
 
-def test_written_price_can_be_undone_by_module_editor_under_emergency_stop(reversal):
+def test_written_price_can_be_undone_by_module_editor_under_emergency_stop(
+    reversal, database
+):
     (
         auth,
         client,
@@ -332,6 +334,30 @@ def test_written_price_can_be_undone_by_module_editor_under_emergency_stop(rever
     stop(True)
     done = mutate(route + "/undo", {}, staff=reviewer)
     assert done.json() == {"undone": True, "sync_status": "pending"}, done.json()
+    with auth.connect() as connection:
+        row = connection.execute(
+            "SELECT o.status,o.version,o.external_impacts,e.version AS effective_version,e.external_impacts AS effective_impacts FROM operations o JOIN operation_effective e USING(operation_no) WHERE o.operation_no=%s",
+            (route.rsplit("/", 1)[-1],),
+        ).fetchone()
+        assert (
+            row["status"] == "undone"
+            and row["version"] == row["effective_version"] == 2
+        )
+        assert row["external_impacts"] == row["effective_impacts"]
+        impacts = [
+            item
+            for item in row["effective_impacts"]
+            if item.get("kind") == "shopify_reversal"
+        ]
+        assert len(impacts) == 1
+    import psycopg
+
+    with psycopg.connect(database, user="postgres") as db:
+        reversal_impacts = db.execute(
+            "SELECT external_impacts FROM operation_reversals WHERE original_operation_no=%s",
+            (route.rsplit("/", 1)[-1],),
+        ).fetchone()[0]
+        assert reversal_impacts == impacts
     assert not flush() and shop.price == "15"
     stop(False)
     assert flush() and shop.price == "12"

@@ -150,3 +150,63 @@ def test_effective_operations_support_legacy_and_append_only_reversal(database):
             "SELECT status, version, external_impacts FROM operations WHERE operation_no=%s",
             (original,),
         ).fetchone() == ("active", 1, old_impact)
+
+
+def test_wo11_upgrade_legacy_rows_and_reject_downgrade(database, monkeypatch):
+    from pathlib import Path
+
+    from alembic.config import Config
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+    from alembic import command
+
+    params = conninfo_to_dict(database)
+    name = "wo11_upgrade_" + uuid4().hex
+    root = Path(__file__).resolve().parents[1]
+    with psycopg.connect(
+        make_conninfo(database, dbname="postgres", user="postgres"), autocommit=True
+    ) as server:
+        server.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+        try:
+            dsn = make_conninfo(database, dbname=name)
+            with psycopg.connect(dsn, user="postgres", autocommit=True) as db:
+                db.execute((root / "tools/bootstrap_db_roles.sql").read_text())
+            monkeypatch.setenv(
+                "ORFATE_DATABASE_URL",
+                f"postgresql+psycopg://role_migrate@{params['host']}:{params['port']}/{name}",
+            )
+            config = Config(root / "alembic.ini")
+            command.upgrade(config, "0032")
+            with psycopg.connect(dsn, user="role_admin") as db:
+                for status, version in (("active", 1), ("undone", 2)):
+                    db.execute(
+                        "INSERT INTO operations(operation_no,actor_type,actor_id,type,status,version,external_impacts) VALUES (%s,'staff',1,'fixture',%s,%s,%s)",
+                        (uuid4().hex, status, version, Jsonb([{"kind": "fixture"}])),
+                    )
+                before = db.execute("SELECT * FROM operations ORDER BY id").fetchall()
+            command.upgrade(config, "0033")
+            with psycopg.connect(dsn, user="role_admin") as db:
+                assert (
+                    db.execute("SELECT * FROM operations ORDER BY id").fetchall()
+                    == before
+                )
+                assert (
+                    db.execute(
+                        "SELECT * FROM operation_effective ORDER BY id"
+                    ).fetchall()
+                    == before
+                )
+            with pytest.raises(RuntimeError):
+                command.downgrade(config, "0032")
+            with psycopg.connect(dsn, user="role_migrate") as db:
+                assert db.execute(
+                    "SELECT version_num FROM alembic_version"
+                ).fetchone() == ("0033",)
+                assert (
+                    db.execute("SELECT * FROM operations ORDER BY id").fetchall()
+                    == before
+                )
+        finally:
+            server.execute(
+                sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name))
+            )

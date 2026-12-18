@@ -219,3 +219,49 @@ def test_admin_full_birth_view_decrypts_storefront_ciphertext(
     # Neither the decrypted birth nor the raw ciphertext reaches the logs.
     logged = caplog.text
     assert "1991" not in logged and '"minute"' not in logged
+
+    from app.core.service import Actor
+
+    with service.transaction(
+        Actor("staff", staff), "customer.fixture", reason="Synthetic audit fixture"
+    ) as unit:
+        for field, value in [
+            ("display_name", "Synthetic Name"),
+            ("email", "synthetic@example.test"),
+            ("birth", "1991-03-14"),
+        ]:
+            unit._write_history("customers", owner, field, None, value)
+    grant("module.customers:write", "action.customer.delete")
+    with auth.connect() as connection:
+        before = connection.execute(
+            "SELECT event_no FROM admin_trace_events WHERE actor_id=%s AND action='customer.birth.full_view'",
+            (staff,),
+        ).fetchall()
+    deleted = client.post(
+        f"/admin/v1/customers/{owner}/delete",
+        json={"reason": "Synthetic removal", "reauthentication": fresh_ticket()},
+    )
+    assert deleted.status_code == 200, deleted.json()
+    with auth.connect() as connection:
+        after = connection.execute(
+            "SELECT event_no FROM admin_trace_events WHERE actor_id=%s AND action='customer.birth.full_view'",
+            (staff,),
+        ).fetchall()
+    assert {row["event_no"] for row in before} == {row["event_no"] for row in after}
+    trace = client.get(
+        "/admin/v1/trace", params={"object_type": "customers", "object_id": owner}
+    )
+    assert trace.status_code == 200, trace.json()
+    assert any(
+        item["action"] == "customer.birth.full_view" for item in trace.json()["items"]
+    )
+    assert (
+        "Synthetic" not in trace.text
+        and "1991" not in trace.text
+        and "birth_enc" not in trace.text
+    )
+    assert (
+        "synthetic@example.test" not in trace.text
+        and "Synthetic Name" not in trace.text
+    )
+    assert any(item["action"] == "customer.fixture" for item in trace.json()["items"])

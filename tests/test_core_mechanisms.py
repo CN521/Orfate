@@ -704,9 +704,11 @@ def test_wo11_field_history_and_trace_event_are_atomic(services):
         )
 
 
-def test_wo11_mixed_image_concurrent_undo(services):
+@pytest.mark.parametrize("old_first", [True, False])
+def test_wo11_mixed_image_concurrent_undo(services, old_first):
     from concurrent.futures import ThreadPoolExecutor
-    from threading import Barrier
+    from threading import Event
+    from time import monotonic, sleep
 
     from sqlalchemy import text
 
@@ -718,15 +720,18 @@ def test_wo11_mixed_image_concurrent_undo(services):
             service.tables["categories"], original["id"], 1, {"name": uuid4().hex}
         )
         number = unit.operation_no
-    barrier = Barrier(2)
+    locked = Event()
+    release = Event()
 
     def old_image():
-        barrier.wait(timeout=5)
         with service.engine.begin() as db:
             row = db.execute(
                 text("SELECT status FROM operations WHERE operation_no=:no FOR UPDATE"),
                 {"no": number},
             ).one()
+            if old_first:
+                locked.set()
+                assert release.wait(timeout=10)
             if row.status != "active":
                 return False
             db.execute(
@@ -744,7 +749,6 @@ def test_wo11_mixed_image_concurrent_undo(services):
             return True
 
     def new_image():
-        barrier.wait(timeout=5)
         try:
             service.undo(actor, operation_no=number, reason="mixed image fixture")
         except ValueError:
@@ -752,9 +756,29 @@ def test_wo11_mixed_image_concurrent_undo(services):
         return True
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        old = pool.submit(old_image)
-        new = pool.submit(new_image)
-        assert sorted((old.result(timeout=10), new.result(timeout=10))) == [False, True]
+        if old_first:
+            old = pool.submit(old_image)
+            assert locked.wait(timeout=5)
+            new = pool.submit(new_image)
+            try:
+                with owner.connect() as db:
+                    deadline = monotonic() + 5
+                    while not db.scalar(
+                        text(
+                            "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%FOR UPDATE%' AND datname=current_database())"
+                        )
+                    ):
+                        assert monotonic() < deadline
+                        sleep(0.02)
+                        db.execute(text("SELECT pg_stat_clear_snapshot()"))
+            finally:
+                release.set()
+            assert old.result(timeout=10) and not new.result(timeout=10)
+        else:
+            new = pool.submit(new_image)
+            assert new.result(timeout=10)
+            old = pool.submit(old_image)
+            assert not old.result(timeout=10)
     with owner.connect() as db:
         assert db.execute(
             text(
@@ -823,4 +847,55 @@ def test_wo11_redaction_and_append_failure_roll_back(services, monkeypatch):
                 {"id": category["id"]},
             )
             == 2
+        )
+
+
+@pytest.mark.parametrize("invalid_key", [None, b"short"])
+def test_wo11_invalid_trace_key_rolls_back(services, invalid_key):
+    from sqlalchemy import text
+
+    from app.core.trace import authenticate_context, request_trace
+
+    service, _, owner = services
+    actor = add_staff(service, 1)[0]
+    category = add_category(service, actor)
+    token = request_trace.set({})
+    try:
+        with (
+            pytest.raises(ValueError, match="Trace digest key unavailable"),
+            service.transaction(actor, "category.edit") as unit,
+        ):
+            operation = unit.operation_no
+            unit.change(
+                service.tables["categories"],
+                category["id"],
+                1,
+                {"name": "must rollback"},
+            )
+            authenticate_context(
+                actor.record_id, invalid_key, b"s" * 32, address="192.0.2.1"
+            )
+    finally:
+        request_trace.reset(token)
+    with owner.connect() as db:
+        assert (
+            db.scalar(
+                text("SELECT version FROM categories WHERE id=:id"),
+                {"id": category["id"]},
+            )
+            == 1
+        )
+        assert (
+            db.scalar(
+                text("SELECT count(*) FROM change_history WHERE operation_no=:no"),
+                {"no": operation},
+            )
+            == 0
+        )
+        assert (
+            db.scalar(
+                text("SELECT count(*) FROM trace_events WHERE operation_no=:no"),
+                {"no": operation},
+            )
+            == 0
         )
