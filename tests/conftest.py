@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 import psycopg
@@ -8,7 +9,11 @@ from alembic.config import Config
 from alembic import command
 
 ROOT = Path(__file__).resolve().parents[1]
-DATABASE = "orfate_a3_test"
+DATABASE = os.environ.get("ORFATE_TEST_DATABASE", "orfate_a3_test")
+if not re.fullmatch(r"[A-Za-z0-9_]+", DATABASE):
+    raise ValueError(
+        "ORFATE_TEST_DATABASE must contain only letters, digits, and underscores"
+    )
 
 
 @pytest.fixture(scope="session")

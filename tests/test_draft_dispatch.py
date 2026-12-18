@@ -8,8 +8,9 @@ from uuid import uuid4
 import httpx
 import psycopg
 import pytest
+from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
-from sqlalchemy import create_engine
+from sqlalchemy import URL, create_engine
 from test_shopify_drafts import TOTALS, bag, calculation, creation, results
 
 from app.core.reading_crypto import local_crypto
@@ -86,8 +87,16 @@ def pending(database):
                 db, crypto, order, payload, shop="other-fixture.myshopify.com"
             )
 
-    url = f"postgresql+psycopg://role_worker@127.0.0.1:{os.environ['ORFATE_TEST_POSTGRES_PORT']}/orfate_a3_test"
-    engine = create_engine(url)
+    config = conninfo_to_dict(database)
+    engine = create_engine(
+        URL.create(
+            "postgresql+psycopg",
+            username="role_worker",
+            host=config["host"],
+            port=int(config["port"]),
+            database=config["dbname"],
+        )
+    )
     amounts = {
         "totalLineItemsPriceSet": bag("100"),
         "totalShippingPriceSet": bag("8"),

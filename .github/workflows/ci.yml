@@ -40,13 +40,15 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version-file: .python-version
       - run: python -m pip install -r requirements.txt pytest==9.2.0 httpx==0.28.1 ruff==0.17.6 cfn-lint==1.61.0
       - run: python -m ruff check app tests tools alembic infra
       - run: python -m ruff format --check app tests tools alembic infra
       - run: cfn-lint --regions us-east-1 us-east-2 us-west-1 us-west-2 --template infra/aws/staging-network.json infra/aws/foundation.json infra/aws/services.json infra/aws/operations.json
       - run: python -m pytest -q
         env:
+          ORFATE_TEST_DATABASE: orfate_a3_test
+          TZ: UTC
           ORFATE_TEST_POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
           ORFATE_TEST_REDIS_PORT: ${{ job.services.redis.ports[6379] }}
       - run: python tools/check_vendor.py
@@ -107,3 +109,76 @@ jobs:
           name: orfate-images-${{ github.sha }}
           path: orfate-images.tar
           retention-days: 7
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      storefront: ${{ steps.paths.outputs.storefront }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect storefront changes
+        id: paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # A manual run or missing comparison base checks the storefront in full.
+          if [[ -z "$BASE_SHA" ]] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo 'storefront=true' >> "$GITHUB_OUTPUT"
+          else
+            result=0
+            git diff --quiet "$BASE_SHA" "$GITHUB_SHA" -- \
+              frontend/storefront/ .nvmrc .github/workflows/storefront-ci.yml .github/workflows/ci.yml || result=$?
+            case "$result" in
+              0) echo 'storefront=false' >> "$GITHUB_OUTPUT" ;;
+              1) echo 'storefront=true' >> "$GITHUB_OUTPUT" ;;
+              *) exit "$result" ;;
+            esac
+          fi
+  admin:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/admin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/admin/package-lock.json
+      - run: npm ci
+      - run: npm run build
+  storefront:
+    needs: changes
+    if: needs.changes.outputs.storefront == 'true'
+    uses: ./.github/workflows/storefront-ci.yml
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    if: ${{ always() }}
+    needs: [checks, image, changes, admin, storefront]
+    steps:
+      - name: Verify all required CI jobs
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          IMAGE: ${{ needs.image.result }}
+          CHANGES: ${{ needs.changes.result }}
+          ADMIN: ${{ needs.admin.result }}
+          STOREFRONT_REQUIRED: ${{ needs.changes.outputs.storefront }}
+          STOREFRONT: ${{ needs.storefront.result }}
+        run: |
+          printf 'checks=%s image=%s changes=%s admin=%s storefront_required=%s storefront=%s\n' \
+            "$CHECKS" "$IMAGE" "$CHANGES" "$ADMIN" "$STOREFRONT_REQUIRED" "$STOREFRONT"
+          test "$CHECKS" = success
+          test "$IMAGE" = success
+          test "$CHANGES" = success
+          test "$ADMIN" = success
+          case "$STOREFRONT_REQUIRED" in
+            true) test "$STOREFRONT" = success ;;
+            false) test "$STOREFRONT" = skipped ;;
+            *) exit 1 ;;
+          esac
