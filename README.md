@@ -36,7 +36,7 @@ Worker 和 beat 从环境变量读取 `ORFATE_CELERY_BROKER_URL`。本地地址�
 
 只追加表的触发器拒绝更新、删除与清空。色号测量值冻结，软删除或恢复须带版本更新。店铺账号对 `settings` 整表无读取权限，通过 `promo_rules.public_settings` 读取公开配置。订单收件地址、增值服务填表及可能含个人数据的 Shopify 镜像以密文保存。审计快照等 JSON 字段由后续服务层按手册写入和脱敏。
 
-CI 使用临时 PostgreSQL 16 实例执行迁移和权限测试。要运行同一组本地集成测试，给 `ORFATE_TEST_POSTGRES_PORT` 设置本机一次性 PostgreSQL 实例的端口，并预建空库 `orfate_a3_test`。测试用本地 `postgres` 用户初始化角色，并以独立角色实际连接校验权限。
+CI 使用临时 PostgreSQL 16 实例执行迁移和权限测试。要运行同一组本地集成测试，给 `ORFATE_TEST_POSTGRES_PORT` 设置本机一次性 PostgreSQL 实例的端口，并预建空库。`ORFATE_TEST_DATABASE` 未设置时默认为 `orfate_a3_test`，可指定只含字母、数字及下划线的独立库名，例如 `orfate_a3_test_wo19_codex`（建议 `orfate_a3_test_<wo>_<executor>`）。每次运行使用全新空库及独立 Redis 端口。测试用本地 `postgres` 用户初始化角色，并以独立角色实际连接校验权限。
 
 ## A4 核心机制
 

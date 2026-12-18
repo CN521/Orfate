@@ -1,13 +1,13 @@
 import json
-import os
 from contextlib import contextmanager
 from decimal import Decimal
 from types import SimpleNamespace
 
 import httpx
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
-from sqlalchemy import create_engine
+from sqlalchemy import URL, create_engine
 
 from app.shopify.client import ShopifyClient
 from app.shopify.refund_dispatch import process_one
@@ -200,8 +200,16 @@ def refundable_order(database, order_no):
         shop, token="fixture", transport=httpx.MockTransport(respond)
     )
     adapter = ShopifyRefundTransport(client)
-    db_url = f"postgresql+psycopg://role_worker@127.0.0.1:{os.environ['ORFATE_TEST_POSTGRES_PORT']}/orfate_a3_test"
-    engine = create_engine(db_url)
+    config = conninfo_to_dict(database)
+    engine = create_engine(
+        URL.create(
+            "postgresql+psycopg",
+            username="role_worker",
+            host=config["host"],
+            port=int(config["port"]),
+            database=config["dbname"],
+        )
+    )
 
     def due():
         with psycopg.connect(database, user="postgres") as db:

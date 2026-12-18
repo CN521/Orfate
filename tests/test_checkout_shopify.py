@@ -1,13 +1,13 @@
 import json
-import os
 from datetime import UTC, datetime
 
 import httpx
 import psycopg
 import pytest
 import test_checkout as sample
+from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
-from sqlalchemy import create_engine
+from sqlalchemy import URL, create_engine
 from test_shopify_drafts import bag, calculation, creation, results
 
 from app.core.reading_crypto import configured_crypto
@@ -100,8 +100,16 @@ def async_checkout(checkout, database, monkeypatch):
             raise reply
         return httpx.Response(200, json={"data": reply})
 
-    url = f"postgresql+psycopg://role_worker@127.0.0.1:{os.environ['ORFATE_TEST_POSTGRES_PORT']}/orfate_a3_test"
-    engine = create_engine(url)
+    config = conninfo_to_dict(database)
+    engine = create_engine(
+        URL.create(
+            "postgresql+psycopg",
+            username="role_worker",
+            host=config["host"],
+            port=int(config["port"]),
+            database=config["dbname"],
+        )
+    )
     client = ShopifyClient(
         shop, token="fixture", transport=httpx.MockTransport(respond)
     )
