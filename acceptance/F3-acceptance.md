@@ -363,3 +363,20 @@ npm.cmd --prefix frontend/storefront run acceptance:visual
 [visual-baseline]: <../../Orfate系统建设技术交接包V1.0.2/F.依据与素材/Orfate_店铺预览_v2.6.html>
 [design-before]: ../intake/workspace/f3/design-variables-before.json
 [visual-before]: ../intake/workspace/f3/visual-2026-11-23T16-31-03.762Z/report.json
+
+### WO11 追溯系统底座（2026-12-18，本地）
+
+依据管理工具升级规格 v1.0.3 §2.7、§2.8、§7.6、卷 4 §13 及 Claude 0033 阶段裁决。工单基线 b89dc5f，0033 阶段 dcbf1b3，已同步 main 7f90f6f，实现提交 44823a7。发布 N 候选，0034 独立草稿未合入。
+
+| 验证项 | 本地证据 |
+| --- | --- |
+| 迁移与授权 | 0033 head；阶段已实测空库和含历史 active/undone 的 0032 升级，保留旧 UPDATE；四张新账本只追加。新增事件关联使用 change_history.id 的列级 INSERT RETURNING，未扩大历史值读权限。 |
+| 双写桥接 | 在同事务追加 operation_reversals、写撤销历史及事件、同步旧 operations 行。单笔/整批并发只成功一次；旧 SQL 直接读取新撤销为 undone；旧 SQL 撤销后的视图为 undone；混合新旧并发只成功一次。历史投影 version +1、外部影响及 Shopify 联动使用现有回归。 |
+| 原子性 | 成功变更与字段历史/对象/事件关联；业务回滚以及故障注入审计失败均无残留操作且业务版本未推进。 |
+| 管理端入口 | 密码/MFA/重验消费、登录失败去重、退出、权限与审批、审批驳回和发起人撤回、敏感查看、紧急停止以及 Shopify 差异新增/变化/恢复的集成覆盖；原 access_log 双写保留。 |
+| 查询与脱敏 | 对象、操作者、单据查询，复合加密分页游标；先判断模块及治理权限，字段组无权值为“无权查看”；测试混合对象、分页与筛选不可探测受限对象，成本获授权后可见；凭据、IP 原文不进入事件。 |
+| 隔离回归 | PostgreSQL 16、Redis 隔离端口，TZ=UTC。实际全量 pytest 278 passed、4 warnings（39.13s）；Ruff 检查及格式 250 文件通过，54 参考文件和 25 台账／7 工单校验通过。 |
+
+证据：[设计说明](../docs/design/WO11-trace-foundation.md) · [直接写入盘点](../docs/design/WO11-direct-write-inventory.md) · [核心机制测试](../tests/test_core_mechanisms.py) · [管理端测试](../tests/test_admin_workspace.py) · [Shopify 撤销测试](../tests/test_shopify_reversal.py) · [差异测试](../tests/test_shopify_sync.py) · [敏感出生资料验收](../tests/test_admin_customer_birth.py)。
+
+这是本地工程候选证据，非线上部署或交叉审核结论。字段注册表、UI、客户及系统独立写入入口补齐、完整派生对象影响和 0034 后续发布仍按各自工单实施。生产、AWS、开发店均未操作。
