@@ -38,6 +38,7 @@
 | 2 | 规范 §1 角色表、§1.1 机器账户与高风险复核人、§4.1 收发方、§6.1 `orfate-gh` 用法（含完整路径）、§6.2 作者身份与独立工作树；CHANGELOG | 差异 |
 | 3 | AGENTS.md 角色、`orfate-gh` 完整路径、独立工作树；工单模板执行人加 TRAE | 差异 |
 | 4 | 台账：登记 WO26；WO22 标题去掉依赖漏洞；新增 WO27（依赖漏洞扫描基线）预留行 | 差异；脚本通过 |
+| 5 | 批准记录与 §6.1 登记项目负责人 23:18 对归档 PR 的长期授权（下发后追加） | 差异 |
 
 ## 测试要求
 `python tools/check_work_orders.py --work-orders docs/work-orders --releases docs/releases` 通过；`git diff --check` 无输出。
