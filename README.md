@@ -357,3 +357,5 @@ python -m uvicorn app.storefront:app --host 127.0.0.1 --port 8182
 云平台为 AWS，部署国家为美国。GitHub 私有远端建立后，启用主分支审阅，将 CI 设为必需检查，并指定具有仓库写权限的 `vendor/` CODEOWNERS 审批人。
 
 CI 覆盖代码检查、集成测试、参考代码校验、凭证扫描、CloudFormation 校验和两种镜像构建。AWS 发布流程按卷 6 §2.1 串联测试部署、人工批准、生产前快照、生产部署与冒烟。云账户、网络、密钥、备份和恢复的执行步骤见 [AWS 运维说明](infra/aws/README.md)。
+
+<!-- WO19 temporary CI validation: documentation only -->
