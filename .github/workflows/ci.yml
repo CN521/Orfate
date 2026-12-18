@@ -152,6 +152,8 @@ jobs:
           cache-dependency-path: frontend/admin/package-lock.json
       - run: npm ci
       - run: npm run build
+      - name: Temporary WO19 failure injection
+        run: exit 1
   storefront:
     needs: changes
     if: needs.changes.outputs.storefront == 'true'
