@@ -1,6 +1,6 @@
 # 工单 WO11｜追溯系统底座
 
-> 来源：项目文件 `work-orders/` 中的工单原件，由 WO18 于 2026-12-18 迁入；正文未改动。
+> 来源：项目经理 Claude 于 2026-12-18 14:27（UTC+8）在项目文件 `work-orders/WO11-trace-system-foundation.md` 下发，项目负责人转交 Codex。由 WO18 迁入，正文未改动。
 
 **执行人**：Codex（开发）。**审核**：Claude（项目经理）。**下发**：2026-12-18。**基线**：`origin/main` = `9ddfb59`。**分支**：`codex/wo11-trace-foundation`。
 **范围**：后端与数据库，仅本地隔离环境。不做界面，不操作 AWS、Shopify 开发店或生产环境，不发起 AWS release。
