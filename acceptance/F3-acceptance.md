@@ -286,6 +286,12 @@ Antigravity 于 2026-12-04 在 AWS `us-east-1` 使用 `92ad965` 的修复模板 
      `SELECT id, type, severity, content, status, created_at FROM alerts WHERE type IN ('storefront_catalog_merch_rules','storefront_catalog_composition') AND status='open' ORDER BY id DESC LIMIT 20;`
    - 正式目录（含售罄、无属性商品）上架后，以只读方式在目标店铺 `/proxy/v1/listing` 核对线上分区与排序与上述数据库配置一致。
 
+## 首期推荐规则 staging 核验（2026-12-07）
+
+- **A 数据库配置与现有告警回读通过**。AWS 测试账号 `045878926067`、`us-east-1`、现有 `orfate-test-services-admin:21` 一次性任务 `5a96a842bff84bacb89259f093eda7e7` 已停止且退出码为 0。2026-12-07 20:09:50（UTC+8），`role_admin` 在 `BEGIN READ ONLY` 中确认 `transaction_read_only=on`，`merch_rules` 0 行，两类开放目录告警均为 0。staging 配置符合已在本地验证的空规则排序路径。实际店铺排序待 B 验证。
+- **B 开发店草稿目录排序通过（现有测试样本）**。首次访问被密码页拦截，随后通过访客预览及店铺密码验证进入未发布草稿 `#160807059646`。经 Shopify App Proxy 访问 `/apps/orfate/v1/listing`，默认有属性、无属性、有货筛选及默认重复请求均为 HTTP 200。一次性 `AdminTask:21`（`c561e6c108e5486d8a0a5de56b2a2808`，退出码 0）以只读事务独立查询已发布、Shopify ACTIVE 测试目录的商品编码与库存状态，按“有货优先 → 新品 → 作品编码”排序。数据库预期与草稿返回逐项一致：`ORF-DEMO-EARTH-01 → ORF-DEMO-FIRE-01 → ORF-DEMO-WATER-01 → ORF-DEMO-WOOD-01 → ORFATE-DEV-TEST-PIECE`。有货筛选保留前四款且相对顺序不变；无属性分区为空；默认重复请求的编码序列一致。快照时规则 0 行、两类开放目录告警 0 条。当前开发店没有无属性商品，正式目录和账户个性化推荐仍按各自条件验收。
+- **C 临时启动后恢复休眠**。变更集 `rec-rules-wake-20261207123746` 与 `rec-rules-sleep-20261207123746` 各仅原地修改 5 个 ECS 服务。运行期间五个服务均为 desired／running／pending `1/1/0`、三个 ALB 目标组健康。测试后恢复 `ActivateServices=false`，五个服务全部回到 `0/0/0`，栈参数与标签比对一致。未操作生产环境或改动开发店已发布的 Horizon 主题。
+
 ## 本次运行与重现
 
 本地后端在临时 PostgreSQL、Redis 环境运行，共 114 项通过。需求引擎 311 条无差异，产品构成参考 27 项通过。主题构建通过，Theme Check 为 0 错误和 0 警告。前端单元测试 4 项通过，Chrome 浏览器测试 22 项通过。管理端构建通过，报告有打包体积提示。[后端][backend-log] · [原版算法][reference-log] · [店铺构建][build-log] · [Theme Check][theme-check-log] · [单元测试][unit-log] · [浏览器测试][browser-log] · [管理端构建][admin-log]
