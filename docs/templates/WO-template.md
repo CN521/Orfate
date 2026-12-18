@@ -2,7 +2,7 @@
 
 # 工单 WO<号>｜<标题>
 
-执行人：<Codex / Antigravity>　审核：<Claude / 项目经理代码例外时为复核开发>　复核（如需）：<name>
+执行人：<Codex / Antigravity / TRAE>　审核：<Claude / 项目经理代码例外时为复核开发>　复核（如需）：<name>
 产品验收人：<cheng / 书面代验人>　下发：<YYYY-MM-DD>
 基线：main = <commit>　分支：<executor>/wo<号>-<slug>
 优先级：P0 / P1 / P2　预计规模：小（≤半天）/ 中（1–2 天）/ 大（需拆分）

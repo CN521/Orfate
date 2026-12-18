@@ -29,10 +29,12 @@
 | WO19 | 工具链版本与测试隔离、PR 模板、后台前端 CI、汇总门禁 |  | [WO19](WO19-toolchain-test-isolation-ci-gate.md) | Codex | Claude | P1 | 已合并 | — | WO18 | 5004983 | 8892b9c | [#1](https://github.com/CN521/Orfate/pull/1) | 通过（r0，审核提交 01da29d） | 无需发布；遗留项转 WO20、WO21、WO23 | 2026-12-18 | 2026-12-18 | — | — | 0 |
 | WO20 | 工单校验脚本与 CI |  | [WO20](WO20-work-order-check-script.md) | Antigravity | Claude | P1 | 已合并 | — | WO19 | f821995 | 839acd8 | [#5](https://github.com/CN521/Orfate/pull/5) | 通过（r0，审核提交 23c8c27） | 无需发布；遗留项转 WO21、WO24 | 2026-12-18 | 2026-12-18 | — | — | 0 |
 | WO21 | GitHub 门禁配置（项目负责人执行） | 预留 | — | — | — | — | 草拟 | — | WO19 | — | — | — | — | — | — | — | — | — | — |
-| WO22 | 质量基线：覆盖率、依赖漏洞、类型检查 | 预留 | — | — | — | — | 草拟 | — | 试运行完成 | — | — | — | — | — | — | — | — | — | — |
+| WO22 | 质量基线：覆盖率、类型检查（依赖漏洞扫描拆至 WO27） | 预留 | — | — | — | — | 草拟 | — | 试运行完成 | — | — | — | — | — | — | — | — | — | — |
 | WO23 | 店铺购物袋慢响应焦点用例间歇失败 |  | [WO23](WO23-storefront-bag-focus-flake.md) | Antigravity | Claude | P2 | 已合并 | — | — | b89dc5f | c75624d | [#13](https://github.com/CN521/Orfate/pull/13) | 通过（r1，审核提交 861a021） | 随下一次主题发布上线 | 2026-12-18 | 2026-12-18 | — | — | 1 |
 | WO24 | 规范 v0.4 小修订（附录 B 与下发顺序） |  | [WO24](WO24-spec-v04-minor-fixes.md) | Claude | Codex | P2 | 已合并 | — | WO20 | b89dc5f | 905904a | [#8](https://github.com/CN521/Orfate/pull/8) | 通过（r1，审核提交 b59ce8f） | 无需发布 | 2026-12-18 | 2026-12-18 | — | — | 1 |
 | WO25 | 交接文件命名规则与现行合并流程入规范 |  | [WO25](WO25-naming-and-pr-flow.md) | Claude | Codex | P2 | 已合并 | — | WO21、WO24 | 893bbdd | 90010bc | [#11](https://github.com/CN521/Orfate/pull/11) | 通过（r1，审核提交 60f85ca） | 无需发布 | 2026-12-18 | 2026-12-18 | — | — | 1 |
+| WO26 | TRAE 加入开发：规范、AGENTS.md、ADR-0006 |  | [WO26](WO26-trae-onboarding.md) | Claude | Antigravity | P2 | 待交付审核 | — | — | 01af853 | — | — | — | — | 2026-12-18 | — | — | — | 0 |
+| WO27 | 依赖漏洞扫描基线（只出报告，不拦合并） | 预留 | — | — | — | — | 草拟 | — | WO26 | — | — | — | — | — | — | — | — | — | — |
 
 ## 历史工单执行人证据
 
