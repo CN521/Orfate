@@ -5,7 +5,7 @@
 - Orfate 是天然石手串店铺及其管理、录入和履约系统。先读 [项目状态](docs/PROJECT_STATUS.md) 与 [架构](docs/ARCHITECTURE.md)，再按任务查阅相关源码和验收记录。AWS 接力见 [测试环境交接](acceptance/AWS-staging-handoff.md)。[README](README.md) 包含模块操作说明，遇到云端状态的旧描述以更新的 F2/F3 证据为准。
 - **流程以 [开发流程规范](docs/DEVELOPMENT_PROCESS.md) 为准**：角色分工、工单、分支与提交、交付回报、审核、合并、外部环境授权、发布、事故和台账都按该规范执行；本文件只保留仓库约束，两者冲突时以规范为准。工单与状态见 [工单台账](docs/work-orders/README.md)，已批准的决定见 [裁决记录](docs/decisions/README.md)。
 - **角色**（[ADR-0001](docs/decisions/ADR-0001-team-roles.md)）：Claude 为项目经理与独立审核，Codex 与 Antigravity 为开发，项目负责人负责裁决、授权、产品验收与 GitHub 审批。
-- 仓库 `CN521/Orfate` 为公开仓库（[ADR-0004](docs/decisions/ADR-0004-public-repo-and-private-records.md)），手册、升级规格、授权与事故记录正文在私有仓库 `CN521/Orfate-private`。默认分支 `origin/main`，原接力分支 `origin/feat/antigravity-continue` 与之同步。每张工单一个分支 `<executor>/wo<号>-<短名>`，合并方式为合并提交（[ADR-0005](docs/decisions/ADR-0005-approval-identity-and-merge.md)）。
+- 仓库 `CN521/Orfate` 为公开仓库（[ADR-0004](docs/decisions/ADR-0004-public-repo-and-private-records.md)），手册、升级规格、授权与事故记录正文在私有仓库 `CN521/Orfate-private`。默认分支 `origin/main`，原接力分支 `origin/feat/antigravity-continue` 与之同步。每张工单一个分支 `<executor>/wo<号>-<短名>`，合并方式为合并提交（[ADR-0005](docs/decisions/ADR-0005-approval-identity-and-merge.md)）。`main` 受保护，不能直接推送；PR 由机器账户开：在项目负责人本机用 `orfate-gh pr create`，不要用 `gh`（见规范 §6.1）。互相传递的工单、回报、审核文件按规范 §4.1 命名，如 `WO25-回报-Codex给Claude-r0.md`。
 - 开始先运行 `git status --short --branch`、`git fetch origin`，核对工单写明的基线，再看 `git log -n 5 --stat` 与 [F3](acceptance/F3-acceptance.md) 最新记录。若有本地修改、分叉或远端变更，先核对并保留已有工作；不强制重置、不覆盖他人文件、不强推。
 
 ## 技术栈与目录
