@@ -17,6 +17,12 @@ APPROVALS = {
 }
 ROLES = ("role_storefront", "role_admin", "role_intake", "role_worker", "role_readonly")
 LEDGERS = ("change_history", "stock_movements", "points_ledger", "access_log")
+TRACE_LEDGERS = (
+    "trace_events",
+    "trace_event_objects",
+    "trace_event_documents",
+    "operation_reversals",
+)
 BACKUP_TYPES = ("backup_status", "media_backup_status")
 DB_CHECKS = (
     "configuration.database",
@@ -69,6 +75,9 @@ INTAKE_CONTROL = (
     "operations",
     "change_history",
     "access_log",
+    "trace_events",
+    "trace_event_objects",
+    "trace_event_documents",
     *INTAKE_INSERT,
 )
 APP_RECORDS = """
@@ -155,13 +164,22 @@ def role_check(db):
     ):
         errors.add("role_readonly")
 
+    installed_trace = {
+        row["relname"]
+        for row in db.execute(APP_RECORDS).fetchall()
+        if row["relname"] in TRACE_LEDGERS
+    }
+    ledger_tables = (*LEDGERS, *sorted(installed_trace))
+    missing_trace_tables = (
+        len(set(TRACE_LEDGERS) - installed_trace) if installed_trace else 0
+    )
     ledger_roles = db.execute(
         """
         SELECT DISTINCT r.name FROM unnest(%s::text[]) r(name),unnest(%s::text[]) t(name)
         WHERE has_any_column_privilege(r.name,'public.'||t.name,'UPDATE')
               OR has_table_privilege(r.name,'public.'||t.name,'DELETE,TRUNCATE,TRIGGER')
     """,
-        (list(ROLES), list(LEDGERS)),
+        (list(ROLES), list(ledger_tables)),
     ).fetchall()
     errors.update(row["name"] for row in ledger_roles)
     guards = one(
@@ -174,13 +192,13 @@ def role_check(db):
           AND t.tgname=c.relname||'_append_only' AND t.tgtype & 58=58
           AND t.tgfoid='public.reject_ledger_change()'::regprocedure
     """,
-        (list(LEDGERS),),
+        (list(ledger_tables),),
     )
     return measured(
         "security.database_roles",
-        len(errors) + len(LEDGERS) - guards,
+        len(errors) + len(ledger_tables) - guards + missing_trace_tables,
         references=identifiers(errors),
-        missing_ledger_guards=len(LEDGERS) - guards,
+        missing_ledger_guards=len(ledger_tables) - guards + missing_trace_tables,
     )
 
 
