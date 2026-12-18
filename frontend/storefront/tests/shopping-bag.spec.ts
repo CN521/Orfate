@@ -193,7 +193,11 @@ test("slow bag updates preserve user focus across wait, tab and escape close, pl
   await expect(trigger).toBeFocused();
 
   // 4. Re-open drawer: change recipient and remove item announce status inside drawer
+  const reopenReload = page.waitForResponse(
+    response => response.url().includes("/apps/orfate/v1/cart") && response.request().method() === "GET",
+  );
   await page.keyboard.press("Enter");
+  await reopenReload;
   await expect(drawer.getByText("Change recipient")).toBeVisible();
   await drawer.getByText("Change recipient").click();
   await drawer.getByRole("combobox",{name:"Recipient",exact:true}).selectOption("");
@@ -206,4 +210,34 @@ test("slow bag updates preserve user focus across wait, tab and escape close, pl
   await page.keyboard.press("Enter");
   await expect(status).toHaveText("Your bag is empty.");
   await expect(status).toBeFocused();
+});
+
+test("delayed shopping-bag chunk still intercepts trigger activation without navigating to /cart", async ({page}) => {
+  let releaseChunk: (() => void) | null = null;
+  const chunkGate = new Promise<void>(resolve => { releaseChunk = resolve; });
+
+  await page.route("**/assets/page-shopping-bag*.js", async route => {
+    await chunkGate;
+    await route.continue();
+  });
+  await page.route("**/apps/orfate/v1/listing/people", route => route.fulfill({json:{people:[{...friend, current_available:false}]}}));
+  await page.route("**/apps/orfate/v1/products/DEMO-STONE/context**", route => route.fulfill({json:detail}));
+  await page.route("**/apps/orfate/v1/cart/session", route => route.fulfill({json:{token:null}}));
+  await page.route("**/apps/orfate/v1/cart", route => route.fulfill({
+    json:{authenticated:true, count:1, items:[{...stone, profile_id:null}], recipients:[], totals:[{currency:"USD", amount_minor:8800}]},
+  }));
+
+  await page.goto("/products/stone-study");
+  const trigger = page.locator("[data-open-bag]").first();
+  const drawer = page.getByRole("dialog",{name:"Shopping bag"});
+
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/products\/stone-study$/);
+
+  releaseChunk!();
+  await expect(drawer.getByLabel("Quantity", {exact:true})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(trigger).toBeFocused();
 });

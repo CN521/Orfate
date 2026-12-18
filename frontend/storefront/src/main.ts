@@ -151,7 +151,27 @@ if (document.querySelector("[data-product-detail]")) {
   void import("./pages/product").then(module => module.initProduct());
 }
 if (document.body.hasAttribute("data-orfate-bag")) {
-  void import("./pages/shopping-bag").then(module => module.initShoppingBag());
+  let bagInitialized = false;
+  let pendingTrigger: HTMLElement | null = null;
+  const drawer = document.querySelector<HTMLDialogElement>("[data-bag-drawer]");
+  for (const trigger of document.querySelectorAll<HTMLAnchorElement>("[data-open-bag]")) {
+    trigger.addEventListener("click", event => {
+      if (bagInitialized || !drawer || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      pendingTrigger = trigger;
+    });
+  }
+  void import("./pages/shopping-bag")
+    .then(module => {
+      bagInitialized = true;
+      const trigger = pendingTrigger;
+      pendingTrigger = null;
+      module.initShoppingBag(trigger);
+    })
+    .catch(() => {
+      if (pendingTrigger instanceof HTMLAnchorElement) location.assign(pendingTrigger.href);
+      pendingTrigger = null;
+    });
 }
 if (document.querySelector("[data-checkout-contact],[data-payment-status]")) {
   void import("./pages/checkout").then(module => module.initCheckout());
