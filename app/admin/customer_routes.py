@@ -209,7 +209,7 @@ def view_full_birth(
         row = (
             unit.connection.execute(
                 text("""
-                SELECT c.orfate_customer_id, p.profile_no, b.birth_enc
+                SELECT c.orfate_customer_id, b.profile_id, p.profile_no, b.birth_enc
                 FROM customers c
                 JOIN profiles p ON p.owner_customer_id = c.id
                 JOIN births b ON b.profile_id = p.id
@@ -223,8 +223,10 @@ def view_full_birth(
         )
         if row is None:
             raise ApiError("not_found")
+        # Storefront writes bind the ciphertext to the internal profiles.id
+        # (store_birth), not the public profile_no.
         decrypted = crypto.decrypt(
-            "birth", "births", "birth_enc", row["profile_no"], row["birth_enc"]
+            "birth", "births", "birth_enc", row["profile_id"], row["birth_enc"]
         )
         unit.connection.execute(
             text("""
