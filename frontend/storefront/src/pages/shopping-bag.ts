@@ -258,7 +258,7 @@ function initFavorites(root: HTMLElement) {
   load();
 }
 
-export function initShoppingBag() {
+export function initShoppingBag(pendingTrigger: HTMLElement | null = null) {
   const drawer = document.querySelector<HTMLDialogElement>("[data-bag-drawer]");
   const page = document.querySelector<HTMLElement>("[data-bag-page]");
   const triggers = [...document.querySelectorAll<HTMLAnchorElement>("[data-open-bag]")];
@@ -321,7 +321,9 @@ export function initShoppingBag() {
   window.addEventListener("storage",event => {
     if (event.key === "orfate.guest-bag.v1") void load();
   });
-  if (page || bagToken() || document.body.hasAttribute("data-signed-shopify-customer")) void load();
+  if (drawer) drawer.dataset.bagReady = "true";
+  if (pendingTrigger) open(pendingTrigger,true);
+  else if (page || bagToken() || document.body.hasAttribute("data-signed-shopify-customer")) void load();
   const favorites = document.querySelector<HTMLElement>("[data-wishlist-page]");
   if (favorites) initFavorites(favorites);
 }
