@@ -3,12 +3,10 @@
 ## 开始工作
 
 - Orfate 是天然石手串店铺及其管理、录入和履约系统。先读 [项目状态](docs/PROJECT_STATUS.md) 与 [架构](docs/ARCHITECTURE.md)，再按任务查阅相关源码和验收记录。AWS 接力见 [测试环境交接](acceptance/AWS-staging-handoff.md)。[README](README.md) 包含模块操作说明，遇到云端状态的旧描述以更新的 F2/F3 证据为准。
-- **分工与轮班约定**（2026-12-18 起由项目负责人确定）：
-  - **Claude** 担任**项目经理与独立审核**：对照技术手册、已批准裁决和视觉源稿拆解需求并起草工单；审阅开发提交的代码与验收证据，输出分级审核结论（P0/P1/通过）及下一步；维护 F3、首期验收矩阵与项目状态的验收回写。默认不编写业务代码，也不操作外部环境。
-  - **Codex** 与 **Antigravity** 担任**开发**：按工单实现代码、补测试与回归，在获授权范围内操作 AWS 测试环境与 Shopify 开发店，并随交付同步相关文档和证据。同一工单由一名开发负责，另一名开发或 Claude 复核。
-  - **项目负责人**负责产品裁决、范围授权和上线决策。生产环境、开发店已发布主题及其他外部系统的变更须经项目负责人明确批准。
-- 仓库 `CN521/Orfate` 为公开仓库，默认分支 `origin/main`，原接力分支 `origin/feat/antigravity-continue` 与之同步。每张工单使用独立分支（如 `codex/<工单>`、`antigravity/<工单>`、`claude/<工单>`），提交使用能区分执行者的 Git 身份，经审核后再合并到 `main`。开始先运行 `git status --short --branch`、`git fetch origin` 和 `git pull --ff-only`，再看 `git log -n 5 --stat` 以及 [F2](acceptance/F2-verification.md)、[F3](acceptance/F3-acceptance.md) 的最新记录。若有本地修改、分叉或远端变更，先核对并保留已有工作。避免强制重置、覆盖文件或强推。
-- 交班前运行本轮相关检查，在 F2/F3 记录测试证据和外部环境变化，按用户授权提交并推送本工单分支。交班摘要写明最新提交、本轮完成项、外部变更和下一步。需要并行开发时使用独立分支，避免同时改同一批文件。
+- **流程以 [开发流程规范](docs/DEVELOPMENT_PROCESS.md) 为准**：角色分工、工单、分支与提交、交付回报、审核、合并、外部环境授权、发布、事故和台账都按该规范执行；本文件只保留仓库约束，两者冲突时以规范为准。工单与状态见 [工单台账](docs/work-orders/README.md)，已批准的决定见 [裁决记录](docs/decisions/README.md)。
+- **角色**（[ADR-0001](docs/decisions/ADR-0001-team-roles.md)）：Claude 为项目经理与独立审核，Codex 与 Antigravity 为开发，项目负责人负责裁决、授权、产品验收与 GitHub 审批。
+- 仓库 `CN521/Orfate` 为公开仓库（[ADR-0004](docs/decisions/ADR-0004-public-repo-and-private-records.md)），手册、升级规格、授权与事故记录正文在私有仓库 `CN521/Orfate-private`。默认分支 `origin/main`，原接力分支 `origin/feat/antigravity-continue` 与之同步。每张工单一个分支 `<executor>/wo<号>-<短名>`，合并方式为合并提交（[ADR-0005](docs/decisions/ADR-0005-approval-identity-and-merge.md)）。
+- 开始先运行 `git status --short --branch`、`git fetch origin`，核对工单写明的基线，再看 `git log -n 5 --stat` 与 [F3](acceptance/F3-acceptance.md) 最新记录。若有本地修改、分叉或远端变更，先核对并保留已有工作；不强制重置、不覆盖他人文件、不强推。
 
 ## 技术栈与目录
 

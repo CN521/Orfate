@@ -25,6 +25,10 @@
 
 - Claude `a34fd3d` 经 Codex 独立复核后合并候选 `09a6d47`。修复前复现 `InvalidTag`，修复后 UTC 隔离 PostgreSQL 16 / Redis 全量 220 项通过。卷 5 §4.11 保持部分覆盖，待浏览器和目标环境验证。见 [F3 WO09](../acceptance/F3-acceptance.md#后台完整出生资料读取修复2026-12-18)。本轮无外部系统变更。
 
+### WO18 开发流程规范入仓（2026-12-18）
+
+- 项目负责人批准的 [开发流程规范 v0.4](DEVELOPMENT_PROCESS.md) 进入试运行，配套 [模板](templates/)、[工单台账](work-orders/README.md)（补登 WO01–WO22）和首批 [裁决记录](decisions/README.md) ADR-0001～0005。GitHub 分支保护、机器账户与合并方式设置在 WO21 由项目负责人执行，此前合并按现行约定。本轮无外部系统变更。
+
 ## 正在推进与已知问题
 
 - **产品经理自助体验**已完成独立只读账号预演。用户在已接入 Tailscale 的设备上完成首次登录和两步验证，用普通员工账号读取了测试商品、库存和订单，账号管理接口拒绝访问。产品经理本人在其设备和独立账号上的体验、真实素材录入仍待验收。[测试后台](https://admin-test.zhonghaohao.win/) · [F3 预演记录](../acceptance/F3-acceptance.md#aws-测试环境启动核验)
