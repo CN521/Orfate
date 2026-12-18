@@ -92,7 +92,54 @@ AGENTS.md 命令段、README 本地验证段、`docs/PROJECT_STATUS.md`；回报
 （空）
 
 ## 审核记录
-（按 §6.1 过渡期规则，审核记录写在分支外，合并后由项目经理归档）
+
+### r0
+
+> 按 §6.1 过渡期规则第 6 条，由项目经理于 2026-12-18 合并后归档；原件为项目文件 `work-orders/WO19-review-r0.md`。
+
+日期时间：2026-12-18 16:35（UTC+8）
+审核人：Claude（项目经理）　执行人：Codex（审核人不是执行人）
+审核提交（Head SHA）：01da29d　基线：5004983　PR：#1（https://github.com/CN521/Orfate/pull/1）
+CI：Run 50252342827（PR #1）；提交 01da29d 的检查 checks、image、changes、admin、storefront / storefront、gate 均为 success（GitHub checks API 核对）
+复核方式：逐行阅读累积 diff 5004983..01da29d（14 个文件）；在隔离 PostgreSQL 16.15 与 Redis（端口 55432/56379，TZ=UTC）上用两个全新空库各跑一次全量；核对 4 个 PR 的状态与远端分支
+风险等级：标准
+
+#### 结论
+通过
+
+#### 审核清单
+| 项 | 结果 | 说明 |
+| --- | --- | --- |
+| 1 范围 | 符合 | 任务 1–7 全部完成；补改 3 处测试连接构造已在回报“偏离”中说明，属测试基础设施；`app/`、`alembic/`、`release.yml` 无改动 |
+| 2 依据 | 符合 | 规范 §6.1、§6.3、§6.6，落地审核第二、四节 |
+| 3 正确性 | 符合 | `conftest.py` 默认值不变，非法库名在收集阶段失败；`changes` 任务在比较基准缺失或手动运行时保守执行店铺检查；`gate` 以 `always()` 汇总，依赖失败、取消或 `changes` 失败均不能通过，店铺只在确认不需要时允许 skipped |
+| 4 测试 | 符合 | 默认库 `orfate_a3_test`：223 passed；自定义库 `orfate_a3_test_wo19_claude`：223 passed（该库确有 117 张表，确认未落到默认库）；非法库名 `bad-name` 收集即报 ValueError；ruff check 通过，format 244 文件通过 |
+| 5 安全 | 符合 | 工作流权限仍为 `contents: read`，checkout 保持 `persist-credentials: false`；无密钥与外部写操作 |
+| 6 证据 | 符合 | 回报列出 5 次 CI 运行与预期/实际；本人复跑结果见上 |
+| 7 外部环境 | 符合 | 仅推送候选与临时分支、开关 PR、运行 CI；未触发发布 |
+| 8 迁移与数据 | 不涉及 | |
+| 9 发布与回滚 | 符合 | 发布工作流按 `ci.yml` 的 main push 成功运行查找候选，合并后 `ci.yml` 含 gate，仍可被查到；回滚为 revert 合并提交 |
+| 10 文档 | 符合 | AGENTS.md、README、项目状态已更新；`gate` 名称已写入回报供 WO21 使用 |
+
+#### 问题清单
+| # | 严重度 | 位置 | 问题 | 处理 |
+| --- | --- | --- | --- | --- |
+| 1 | 建议 | `.github/workflows/storefront-ci.yml:9-11` | 被调用后，顶层 `concurrency` 的 `github.workflow` 取调用方名称“Orfate CI”；如 GitHub 对被调用工作流应用该设置，main 上连续两次推送会取消前一次的店铺任务，使前一提交的 gate 失败，发布工作流无法选用该提交 | 转入 WO20：核实行为，必要时限定为仅手动触发时生效 |
+| 2 | 建议 | 店铺 Playwright 购物袋慢响应焦点用例 | PR #4 一次间歇失败（31/32），候选与 PR #3 均 32/32 | 另开 WO23 专项复测与稳定性修复，不阻塞本单 |
+| 3 | 建议 | 远端分支 `codex/wo19-verify-docs`、`-storefront`、`-failure` | PR 已关闭但分支保留；临时 PR 标题未用约定的“【WO19 验证·勿合并】” | 删除远端分支属仓库操作，并入 WO21 的旧分支清理，由项目负责人批准执行 |
+| 4 | 建议 | 台账 | WO19 行仍为“预留/草拟” | 合并后项目经理归档提交时更新 |
+
+#### 遗留项与后续工单
+问题 1 并入 WO20，问题 2 登记 WO23，问题 3 并入 WO21，问题 4 在归档提交处理。以上均不影响正确性与安全，需项目负责人同意按此转出。
+
+#### GitHub 审批
+WO21 前按 §6.1 过渡期规则：项目负责人在项目对话中同意后，由 Codex 以 `git merge --no-ff codex/wo19-toolchain-ci-gate` 合并（PR #1 随之显示为已合并）；合并前核对 main 仍为 5004983，否则同步后只核对同步差异。
+
+#### 项目负责人决定
+2026-12-18 16:16（UTC+8），项目负责人在决策卡中选择“同意合并并转出”：同意合并 WO19，问题 1 并入 WO20，问题 2 登记 WO23，问题 3 并入 WO21，问题 4 在归档提交处理。
+
+#### 合并
+Codex 以 `git merge --no-ff` 生成合并提交 `8892b9c`（父提交 5004983、01da29d，合并树与 01da29d 一致），PR #1 显示已合并；main CI Run `50255447228` 六项检查（checks、image、changes、admin、storefront / storefront、gate）全部通过。
 
 ## 修订记录
 | 修订号 | 日期 | 修订人 | 变更内容 | 原因 |
