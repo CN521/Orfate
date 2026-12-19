@@ -30,6 +30,8 @@ Python 侧 `pip-audit` 输出 `No known vulnerabilities found`；两个前端在
 
 ## 明细
 
+下表是 2026-12-18 的升级前快照，数字保留不删；`vite` 两条告警已由 WO28 修复，见文末[更新记录（WO28）](#更新记录wo28)。
+
 ### Python `requirements.txt`
 
 无已知漏洞，无明细行。
@@ -56,10 +58,30 @@ Python 侧 `pip-audit` 输出 `No known vulnerabilities found`；两个前端在
 
 | 项 | 建议 | 理由 |
 | --- | --- | --- |
-| `vite` 7.3.6 → 7.3.8（admin、storefront） | 升级 | 修复版本已发布且在现有 `^7` 范围内；涉及构建与本地开发服务器，需另开依赖升级工单，改 `package.json` 与锁文件并跑 build/check/test。当前 `vite` 仅用于构建与本地预览，不进入生产运行时。 |
+| `vite` 7.3.6 → 7.3.8（admin、storefront） | 升级 | 修复版本已发布；两处精确锁定 7.3.6，需改 `package.json` 与锁文件（WO28 已执行）。涉及构建与本地开发服务器，升级后跑 build/check/test。当前 `vite` 仅用于构建与本地预览，不进入生产运行时。 |
 | `glob` / `minimatch`（storefront） | 暂缓 | 上游暂无修复版本；仅用于 `@shopify/theme-check-node` 的主题静态检查（开发/CI 工具），不随主题包上线。跟踪上游发布后再评估。 |
 | `@shopify/theme-check-node` / `@shopify/theme-check-common` | 暂缓 | 随 `glob`、`minimatch` 的上游修复一起解决，无独立升级路径。 |
 | Python 依赖 | 不受影响 | 当前锁定版本无已知漏洞；后续新增或升级依赖时重跑本基线。 |
+
+## 更新记录（WO28）
+
+- 升级日期：2026-12-19（UTC+8）
+- 工单：[WO28 vite 升级到 7.3.8](../work-orders/WO28-vite-upgrade.md)；分支 `trae/wo28-vite-upgrade`，基线 `d72d60e`
+- 升级提交：`8f9d906`（`chore(deps): 升级 vite 到 7.3.8（admin、storefront）`）
+- 变更内容：`frontend/admin`、`frontend/storefront` 的 `vite` 由精确锁定 `7.3.6` 改为精确锁定 `7.3.8`；两个锁文件只变 `vite` 的 `version`、`resolved`、`integrity`，无其他包变动
+- 工具：npm 11.21.3（Node v24.24.0，与 `.nvmrc`、CI 一致）
+
+升级后各清单数量（`npm audit`，2026-12-19）：
+
+| 清单 | 范围 | critical | high | moderate | low | info | 合计 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Python `requirements.txt` | 全部 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `frontend/admin` | 运行时（`--omit=dev`） | 0 | 0 | 0 | 0 | 0 | 0 |
+| `frontend/admin` | 完整依赖树 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `frontend/storefront` | 运行时（`--omit=dev`） | 0 | 0 | 0 | 0 | 0 | 0 |
+| `frontend/storefront` | 完整依赖树 | 0 | 0 | 4 | 0 | 0 | 4 |
+
+admin 的 `vite` 告警清零（升级前完整树 1 条条目，汇总 6 条公告）；storefront 只剩 `glob`、`minimatch`、`@shopify/theme-check-node`、`@shopify/theme-check-common` 共 4 条 moderate，属上游无修复的预期项，按 WO28 不在范围继续暂缓。上文 2026-12-18 的基线数字作为升级前快照保留。
 
 ## 复现命令
 
