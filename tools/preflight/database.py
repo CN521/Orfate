@@ -16,7 +16,13 @@ APPROVALS = {
     "emergency_release",
 }
 ROLES = ("role_storefront", "role_admin", "role_intake", "role_worker", "role_readonly")
-LEDGERS = ("change_history", "stock_movements", "points_ledger", "access_log")
+LEDGERS = (
+    "change_history",
+    "stock_movements",
+    "points_ledger",
+    "access_log",
+    "operations",
+)
 TRACE_LEDGERS = (
     "trace_events",
     "trace_event_objects",

@@ -215,3 +215,35 @@ def test_f1_database_is_readonly_and_catalog_gate_surfaces_public_codes(database
             db.execute(
                 "REVOKE SELECT(production_cost_minor) ON product_batches FROM role_storefront"
             )
+
+
+def test_wo29_preflight_detects_operations_guard_and_write_grant(database):
+    from psycopg.rows import dict_row
+
+    from tools.preflight.database import role_check
+
+    def check():
+        with psycopg.connect(
+            database, user="role_readonly", row_factory=dict_row
+        ) as db:
+            return role_check(db)
+
+    assert check()["status"] == "pass"
+    with psycopg.connect(database, user="role_migrate", autocommit=True) as owner:
+        owner.execute("ALTER TABLE operations DISABLE TRIGGER operations_append_only")
+        try:
+            result = check()
+            assert result["status"] == "fail"
+            assert result["missing_ledger_guards"] == 1
+        finally:
+            owner.execute(
+                "ALTER TABLE operations ENABLE TRIGGER operations_append_only"
+            )
+        owner.execute("GRANT UPDATE ON operations TO role_admin")
+        try:
+            result = check()
+            assert result["status"] == "fail"
+            assert "role_admin" in result["references"]
+        finally:
+            owner.execute("REVOKE UPDATE ON operations FROM role_admin")
+    assert check()["status"] == "pass"

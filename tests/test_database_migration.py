@@ -7,7 +7,7 @@ def test_initial_schema(database):
     with psycopg.connect(database, user="postgres") as connection:
         assert connection.execute(
             "SELECT version_num FROM alembic_version"
-        ).fetchone() == ("0033",)
+        ).fetchone() == ("0034",)
         rows = connection.execute(
             """
             SELECT t.table_name, count(*) FILTER (
@@ -108,7 +108,7 @@ def test_roles_are_least_privilege(database):
 
 @pytest.mark.parametrize(
     "table",
-    ["change_history", "stock_movements", "points_ledger", "access_log"],
+    ["change_history", "stock_movements", "points_ledger", "access_log", "operations"],
 )
 def test_append_only_for_app_accounts_and_owner(database, table):
     with psycopg.connect(database, user="role_admin", autocommit=True) as admin:
