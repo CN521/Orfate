@@ -17,11 +17,11 @@ TRACE_TABLES = tuple(TRACE_COLUMNS)
 def test_trace_migration_is_additive_and_append_only(database):
     with psycopg.connect(database, user="role_migrate", autocommit=True) as owner:
         assert owner.execute("SELECT version_num FROM alembic_version").fetchone() == (
-            "0033",
+            "0034",
         )
         assert owner.execute(
             "SELECT count(*) FROM pg_trigger WHERE tgrelid = 'operations'::regclass AND tgname = 'operations_append_only'"
-        ).fetchone() == (0,)
+        ).fetchone() == (1,)
         for table, field in TRACE_COLUMNS.items():
             for statement in (
                 sql.SQL("UPDATE {} SET {} = {}").format(
@@ -54,7 +54,7 @@ def test_trace_migration_is_additive_and_append_only(database):
             ).fetchone() == (role == "role_admin",)
             assert connection.execute(
                 "SELECT has_table_privilege(current_user, 'operations', 'UPDATE')"
-            ).fetchone() == (role in {"role_admin", "role_worker"},)
+            ).fetchone() == (False,)
 
 
 def test_trace_event_device_boundaries_and_associations(database):
@@ -213,7 +213,56 @@ def test_wo11_upgrade_legacy_rows_and_reject_downgrade(database, monkeypatch):
                     db.execute("SELECT * FROM operations ORDER BY id").fetchall()
                     == before
                 )
+            command.upgrade(config, "0034")
+            with psycopg.connect(dsn, user="role_admin") as db:
+                assert (
+                    db.execute("SELECT * FROM operations ORDER BY id").fetchall()
+                    == before
+                )
+                assert (
+                    db.execute(
+                        "SELECT * FROM operation_effective ORDER BY id"
+                    ).fetchall()
+                    == before
+                )
+            with pytest.raises(RuntimeError):
+                command.downgrade(config, "0033")
+            with psycopg.connect(dsn, user="role_migrate") as db:
+                assert db.execute(
+                    "SELECT version_num FROM alembic_version"
+                ).fetchone() == ("0034",)
+                assert (
+                    db.execute("SELECT * FROM operations ORDER BY id").fetchall()
+                    == before
+                )
         finally:
             server.execute(
                 sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name))
             )
+
+
+@pytest.mark.parametrize(
+    "role",
+    ["role_admin", "role_worker", "role_storefront", "role_intake", "role_readonly"],
+)
+def test_wo29_operations_mutation_and_row_lock_denied(database, role):
+    with psycopg.connect(database, user=role, autocommit=True) as db:
+        for statement in (
+            "UPDATE operations SET status='undone'",
+            "DELETE FROM operations",
+            "TRUNCATE operations",
+            "SELECT id FROM operations FOR UPDATE",
+        ):
+            with pytest.raises(errors.InsufficientPrivilege):
+                db.execute(statement)
+
+
+def test_wo29_migration_owner_guard(database):
+    with psycopg.connect(database, user="role_migrate", autocommit=True) as db:
+        for statement in (
+            "UPDATE operations SET status='undone'",
+            "DELETE FROM operations",
+            "TRUNCATE operations CASCADE",
+        ):
+            with pytest.raises(errors.ObjectNotInPrerequisiteState):
+                db.execute(statement)

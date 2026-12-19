@@ -673,6 +673,50 @@ def test_wo11_field_history_and_trace_event_are_atomic(services):
         )
 
 
+def test_wo29_old_writer_denied_new_writer_succeeds(services):
+    from sqlalchemy import text
+    from sqlalchemy.exc import ProgrammingError
+
+    service, _, owner = services
+    actor = add_staff(service, 1)[0]
+    original = add_category(service, actor)
+    with service.transaction(actor, "category.edit") as unit:
+        unit.change(
+            service.tables["categories"], original["id"], 1, {"name": uuid4().hex}
+        )
+        number = unit.operation_no
+    with pytest.raises(ProgrammingError), service.engine.begin() as db:
+        db.execute(
+            text("SELECT id FROM operations WHERE operation_no=:no FOR UPDATE"),
+            {"no": number},
+        )
+    service.undo(actor, operation_no=number, reason="immutable undo")
+    with owner.connect() as db:
+        assert db.execute(
+            text("SELECT name,version FROM categories WHERE id=:id"),
+            {"id": original["id"]},
+        ).one() == (original["name"], 3)
+        assert db.execute(
+            text("SELECT status,version FROM operations WHERE operation_no=:no"),
+            {"no": number},
+        ).one() == ("active", 1)
+        assert db.execute(
+            text(
+                "SELECT status,version FROM operation_effective WHERE operation_no=:no"
+            ),
+            {"no": number},
+        ).one() == ("undone", 2)
+        assert (
+            db.scalar(
+                text(
+                    "SELECT count(*) FROM change_history WHERE table_name='operations' AND record_id=(SELECT id FROM operations WHERE operation_no=:no)"
+                ),
+                {"no": number},
+            )
+            == 0
+        )
+
+
 def test_wo11_redaction_and_append_failure_roll_back(services, monkeypatch):
     from sqlalchemy import text
 
