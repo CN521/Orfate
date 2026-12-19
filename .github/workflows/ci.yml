@@ -157,6 +157,65 @@ jobs:
     needs: changes
     if: needs.changes.outputs.storefront == 'true'
     uses: ./.github/workflows/storefront-ci.yml
+  dependency-audit:
+    name: dependency-audit
+    # Report-only job: it is deliberately absent from gate.needs, so findings
+    # never block a merge. Audit commands use `|| true` because pip-audit and
+    # npm audit exit non-zero when they find vulnerabilities; genuine tool
+    # failures stay visible through the log and the final JSON check.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Install pip-audit
+        run: python -m pip install --disable-pip-version-check pip-audit==2.10.1
+      - name: Audit Python dependencies
+        run: |
+          mkdir -p audit-results
+          pip-audit --requirement requirements.txt --format json --output audit-results/python-audit.json || true
+          pip-audit --requirement requirements.txt > audit-results/python-audit.txt 2>&1 || true
+          cat audit-results/python-audit.txt
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - name: Audit admin dependencies
+        working-directory: frontend/admin
+        run: |
+          npm ci
+          npm audit --omit=dev --json > ../../audit-results/admin-audit-runtime.json || true
+          npm audit --omit=dev > ../../audit-results/admin-audit-runtime.txt || true
+          npm audit --json > ../../audit-results/admin-audit-all.json || true
+          npm audit > ../../audit-results/admin-audit-all.txt || true
+          cat ../../audit-results/admin-audit-all.txt
+      - name: Audit storefront dependencies
+        working-directory: frontend/storefront
+        run: |
+          npm ci
+          npm audit --omit=dev --json > ../../audit-results/storefront-audit-runtime.json || true
+          npm audit --omit=dev > ../../audit-results/storefront-audit-runtime.txt || true
+          npm audit --json > ../../audit-results/storefront-audit-all.json || true
+          npm audit > ../../audit-results/storefront-audit-all.txt || true
+          cat ../../audit-results/storefront-audit-all.txt
+      - name: Fail loudly when audit output is missing or invalid
+        run: |
+          status=0
+          for file in audit-results/*.json; do
+            if [ ! -s "$file" ] || ! python -m json.tool "$file" > /dev/null; then
+              echo "::error file=$file::Missing or invalid audit JSON; the scanner itself may have failed (see log above)."
+              status=1
+            fi
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-audit
+          path: audit-results/
+          retention-days: 14
   gate:
     name: gate
     runs-on: ubuntu-latest

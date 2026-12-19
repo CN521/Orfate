@@ -34,7 +34,7 @@
 | WO24 | 规范 v0.4 小修订（附录 B 与下发顺序） |  | [WO24](WO24-spec-v04-minor-fixes.md) | Claude | Codex | P2 | 已合并 | — | WO20 | b89dc5f | 905904a | [#8](https://github.com/CN521/Orfate/pull/8) | 通过（r1，审核提交 b59ce8f） | 无需发布 | 2026-12-18 | 2026-12-18 | — | — | 1 |
 | WO25 | 交接文件命名规则与现行合并流程入规范 |  | [WO25](WO25-naming-and-pr-flow.md) | Claude | Codex | P2 | 已合并 | — | WO21、WO24 | 893bbdd | 90010bc | [#11](https://github.com/CN521/Orfate/pull/11) | 通过（r1，审核提交 60f85ca） | 无需发布 | 2026-12-18 | 2026-12-18 | — | — | 1 |
 | WO26 | TRAE 加入开发：规范、AGENTS.md、ADR-0006 |  | [WO26](WO26-trae-onboarding.md) | Claude | Antigravity | P2 | 已合并 | — | — | 01af853 | c9aebde | [#16](https://github.com/CN521/Orfate/pull/16) | 通过（r1，审核提交 129a3e0） | 无需发布 | 2026-12-18 | 2026-12-18 | — | — | 1 |
-| WO27 | 依赖漏洞扫描基线（只出报告，不拦合并） | 预留 | — | — | — | — | 草拟 | — | WO26 | — | — | — | — | — | — | — | — | — | — |
+| WO27 | 依赖漏洞扫描基线（只出报告，不拦合并） |  | [WO27](WO27-dependency-audit-baseline.md) | TRAE | Claude | P2 | 已下发 | — | WO26 | c9aebde | — | — | — | — | 2026-12-18 | — | — | — | 0 |
 
 ## 历史工单执行人证据
 
