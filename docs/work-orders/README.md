@@ -35,7 +35,7 @@
 | WO25 | 交接文件命名规则与现行合并流程入规范 |  | [WO25](WO25-naming-and-pr-flow.md) | Claude | Codex | P2 | 已合并 | — | WO21、WO24 | 893bbdd | 90010bc | [#11](https://github.com/CN521/Orfate/pull/11) | 通过（r1，审核提交 60f85ca） | 无需发布 | 2026-12-18 | 2026-12-18 | — | — | 1 |
 | WO26 | TRAE 加入开发：规范、AGENTS.md、ADR-0006 |  | [WO26](WO26-trae-onboarding.md) | Claude | Antigravity | P2 | 已合并 | — | — | 01af853 | c9aebde | [#16](https://github.com/CN521/Orfate/pull/16) | 通过（r1，审核提交 129a3e0） | 无需发布 | 2026-12-18 | 2026-12-18 | — | — | 1 |
 | WO27 | 依赖漏洞扫描基线（只出报告，不拦合并） |  | [WO27](WO27-dependency-audit-baseline.md) | TRAE | Claude | P2 | 已合并 | — | WO26 | c9aebde | 07e95ab | [#19](https://github.com/CN521/Orfate/pull/19) | 通过（r0，审核提交 a2f25cb） | 无需发布 | 2026-12-18 | 2026-12-19 | — | — | 0 |
-| WO28 | vite 升级到 7.3.8（修复 WO27 基线中的 critical 告警） |  | [WO28](WO28-vite-upgrade.md) | TRAE | Claude | P2 | 进行中 | — | WO27 | d72d60e | — | — | — | — | 2026-12-19 | — | — | — | 0 |
+| WO28 | vite 升级到 7.3.8（修复 WO27 基线中的 critical 告警） |  | [WO28](WO28-vite-upgrade.md) | TRAE | Claude | P2 | 待交付审核 | — | WO27 | d72d60e | — | — | — | — | 2026-12-19 | — | — | — | 0 |
 
 ## 历史工单执行人证据
 
