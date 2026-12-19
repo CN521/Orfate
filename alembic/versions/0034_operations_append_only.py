@@ -1,4 +1,4 @@
-"""Deferred operations guard; requires a deployed immutable-operation writer."""
+"""Enforce immutable operations for the N+1 writer."""
 
 from alembic import op
 
@@ -9,7 +9,7 @@ depends_on = None
 
 
 def upgrade():
-    # Do not deploy with 0033 or while any old image can update operations.
+    # Quiesce legacy undo traffic before migration and keep it stopped until N+1 is serving.
     op.execute("""
         CREATE TRIGGER operations_append_only
         BEFORE UPDATE OR DELETE OR TRUNCATE ON public.operations

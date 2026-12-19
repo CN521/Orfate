@@ -331,19 +331,39 @@ def test_written_price_can_be_undone_by_module_editor_under_emergency_stop(
     preview = client.get("/admin/v1" + route).json()
     assert preview["reversible"] and preview["shopify_reversal"][0]["value"] == "12"
     assert all(change["table_name"] != "approvals" for change in preview["changes"])
+    with auth.connect() as connection:
+        original_row = connection.execute(
+            "SELECT * FROM operations WHERE operation_no=%s",
+            (route.rsplit("/", 1)[-1],),
+        ).fetchone()
     stop(True)
     done = mutate(route + "/undo", {}, staff=reviewer)
     assert done.json() == {"undone": True, "sync_status": "pending"}, done.json()
     with auth.connect() as connection:
+        assert (
+            connection.execute(
+                "SELECT * FROM operations WHERE operation_no=%s",
+                (route.rsplit("/", 1)[-1],),
+            ).fetchone()
+            == original_row
+        )
         row = connection.execute(
-            "SELECT o.status,o.version,o.external_impacts,e.version AS effective_version,e.external_impacts AS effective_impacts FROM operations o JOIN operation_effective e USING(operation_no) WHERE o.operation_no=%s",
+            "SELECT o.status,o.version,o.external_impacts,e.status AS effective_status,e.version AS effective_version,e.external_impacts AS effective_impacts FROM operations o JOIN operation_effective e USING(operation_no) WHERE o.operation_no=%s",
             (route.rsplit("/", 1)[-1],),
         ).fetchone()
         assert (
-            row["status"] == "undone"
-            and row["version"] == row["effective_version"] == 2
+            row["status"] == "active"
+            and row["effective_status"] == "undone"
+            and row["version"] == 1
+            and row["effective_version"] == 2
         )
-        assert row["external_impacts"] == row["effective_impacts"]
+        assert (
+            row["effective_impacts"][: len(row["external_impacts"])]
+            == row["external_impacts"]
+        )
+        assert not any(
+            item.get("kind") == "shopify_reversal" for item in row["external_impacts"]
+        )
         impacts = [
             item
             for item in row["effective_impacts"]

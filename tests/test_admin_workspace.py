@@ -328,6 +328,17 @@ def test_undo_and_emergency_stop_require_fresh_factor(local_admin, monkeypatch):
         request = {"reason": "Test undo", "reauthentication": receipt()}
         assert client.post(f"{path}/undo", json=request).json() == {"undone": True}
         assert not client.get(path).json()["reversible"]
+        operation_no = path.rsplit("/", 1)[-1]
+        recent = [
+            row
+            for row in client.get("/admin/v1/workspace").json()["operations"]
+            if row["operation_no"] == operation_no
+        ]
+        assert (
+            len(recent) == 1
+            and recent[0]["status"] == "undone"
+            and not recent[0]["reversible"]
+        )
         with auth.connect() as connection:
             assert connection.execute(
                 "SELECT deleted_at FROM alerts WHERE id=%s", (alert["id"],)

@@ -17,11 +17,11 @@ TRACE_TABLES = tuple(TRACE_COLUMNS)
 def test_trace_migration_is_additive_and_append_only(database):
     with psycopg.connect(database, user="role_migrate", autocommit=True) as owner:
         assert owner.execute("SELECT version_num FROM alembic_version").fetchone() == (
-            "0033",
+            "0034",
         )
         assert owner.execute(
             "SELECT count(*) FROM pg_trigger WHERE tgrelid = 'operations'::regclass AND tgname = 'operations_append_only'"
-        ).fetchone() == (0,)
+        ).fetchone() == (1,)
         for table, field in TRACE_COLUMNS.items():
             for statement in (
                 sql.SQL("UPDATE {} SET {} = {}").format(
@@ -54,7 +54,7 @@ def test_trace_migration_is_additive_and_append_only(database):
             ).fetchone() == (role == "role_admin",)
             assert connection.execute(
                 "SELECT has_table_privilege(current_user, 'operations', 'UPDATE')"
-            ).fetchone() == (role in {"role_admin", "role_worker"},)
+            ).fetchone() == (False,)
 
 
 def test_trace_event_device_boundaries_and_associations(database):
@@ -119,14 +119,16 @@ def test_effective_operations_support_legacy_and_append_only_reversal(database):
     with psycopg.connect(database, user="role_admin", autocommit=True) as admin:
         for reference in (original, legacy):
             admin.execute(
-                "INSERT INTO operations(operation_no,actor_type,actor_id,type,status,external_impacts) VALUES (%s,'staff',1,'fixture','active',%s)",
-                (reference, Jsonb(old_impact)),
+                "INSERT INTO operations(operation_no,actor_type,actor_id,type,status,version,external_impacts) VALUES (%s,'staff',1,'fixture',%s,%s,%s)",
+                (
+                    reference,
+                    "undone" if reference == legacy else "active",
+                    2 if reference == legacy else 1,
+                    Jsonb(
+                        old_impact + new_impact if reference == legacy else old_impact
+                    ),
+                ),
             )
-        # The 0032 application still uses this path. 0033 must allow it.
-        admin.execute(
-            "UPDATE operations SET status='undone', version=version+1, external_impacts=external_impacts || %s WHERE operation_no=%s",
-            (Jsonb(new_impact), legacy),
-        )
         with admin.transaction():
             admin.execute(
                 "INSERT INTO operation_reversals(original_operation_no,undo_operation_no,external_impacts) VALUES (%s,%s,%s)",
@@ -141,6 +143,11 @@ def test_effective_operations_support_legacy_and_append_only_reversal(database):
                 "INSERT INTO operation_reversals(original_operation_no,undo_operation_no) VALUES (%s,%s)",
                 (original, undo),
             )
+        # A historic N dual-write may already have a reversal row plus an undone original.
+        admin.execute(
+            "INSERT INTO operation_reversals(original_operation_no,undo_operation_no,external_impacts) VALUES (%s,%s,%s)",
+            (legacy, undo, Jsonb(new_impact)),
+        )
         for reference in (original, legacy):
             assert admin.execute(
                 "SELECT status, version, external_impacts FROM operation_effective WHERE operation_no=%s",
@@ -206,7 +213,56 @@ def test_wo11_upgrade_legacy_rows_and_reject_downgrade(database, monkeypatch):
                     db.execute("SELECT * FROM operations ORDER BY id").fetchall()
                     == before
                 )
+            command.upgrade(config, "0034")
+            with psycopg.connect(dsn, user="role_admin") as db:
+                assert (
+                    db.execute("SELECT * FROM operations ORDER BY id").fetchall()
+                    == before
+                )
+                assert (
+                    db.execute(
+                        "SELECT * FROM operation_effective ORDER BY id"
+                    ).fetchall()
+                    == before
+                )
+            with pytest.raises(RuntimeError):
+                command.downgrade(config, "0033")
+            with psycopg.connect(dsn, user="role_migrate") as db:
+                assert db.execute(
+                    "SELECT version_num FROM alembic_version"
+                ).fetchone() == ("0034",)
+                assert (
+                    db.execute("SELECT * FROM operations ORDER BY id").fetchall()
+                    == before
+                )
         finally:
             server.execute(
                 sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name))
             )
+
+
+@pytest.mark.parametrize(
+    "role",
+    ["role_admin", "role_worker", "role_storefront", "role_intake", "role_readonly"],
+)
+def test_wo29_operations_mutation_and_row_lock_denied(database, role):
+    with psycopg.connect(database, user=role, autocommit=True) as db:
+        for statement in (
+            "UPDATE operations SET status='undone'",
+            "DELETE FROM operations",
+            "TRUNCATE operations",
+            "SELECT id FROM operations FOR UPDATE",
+        ):
+            with pytest.raises(errors.InsufficientPrivilege):
+                db.execute(statement)
+
+
+def test_wo29_migration_owner_guard(database):
+    with psycopg.connect(database, user="role_migrate", autocommit=True) as db:
+        for statement in (
+            "UPDATE operations SET status='undone'",
+            "DELETE FROM operations",
+            "TRUNCATE operations CASCADE",
+        ):
+            with pytest.raises(errors.ObjectNotInPrerequisiteState):
+                db.execute(statement)

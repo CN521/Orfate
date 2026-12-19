@@ -23,7 +23,9 @@
 - 卷 4 ◇13.6：建设中迁移 0034 的只追加触发器按此报批。
 - 项目负责人 2026-12-18 17:28 裁决：操作快照 30 天后**不删除**，30 天只是撤销期限。所以本单不需要为“清理快照”留更新权限。
 
-## 现状（main `d72d60e`）
+## 现状
+
+基于 main `d72d60e`：
 - 撤销时 `app/core/service.py` 先追加 `operation_reversals`，再执行 `update(operations).values(status="undone", version+1, updated_at, external_impacts=…)`（约 676–689 行），并写一条 `change_history`（`operations.status active→undone`）。这是给旧镜像读状态用的过渡写法。
 - 同一路径还对 `operations` 行加了 `SELECT … FOR UPDATE`（约 541–549 行，注释写明是过渡期保留）。**注意：PostgreSQL 的 `SELECT … FOR UPDATE` 需要表的 UPDATE 权限**，0034 收回权限以后这句会直接报权限错误，所以必须一起去掉，只保留现有的 advisory lock。
 - 状态以 `operation_effective` 视图为准（0033 建）；`governance_routes.py` 已经读这个视图。
