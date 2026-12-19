@@ -36,7 +36,7 @@
 | WO26 | TRAE 加入开发：规范、AGENTS.md、ADR-0006 |  | [WO26](WO26-trae-onboarding.md) | Claude | Antigravity | P2 | 已合并 | — | — | 01af853 | c9aebde | [#16](https://github.com/CN521/Orfate/pull/16) | 通过（r1，审核提交 129a3e0） | 无需发布 | 2026-12-18 | 2026-12-18 | — | — | 1 |
 | WO27 | 依赖漏洞扫描基线（只出报告，不拦合并） |  | [WO27](WO27-dependency-audit-baseline.md) | TRAE | Claude | P2 | 已合并 | — | WO26 | c9aebde | 07e95ab | [#19](https://github.com/CN521/Orfate/pull/19) | 通过（r0，审核提交 a2f25cb） | 无需发布 | 2026-12-18 | 2026-12-19 | — | — | 0 |
 | WO28 | vite 升级到 7.3.8（修复 WO27 基线中的 critical 告警） |  | [WO28](WO28-vite-upgrade.md) | TRAE | Claude | P2 | 已合并 | — | WO27 | d72d60e | b59e606 | [#21](https://github.com/CN521/Orfate/pull/21) | 通过（r0，审核提交 8b679b0） | 无需发布 | 2026-12-19 | 2026-12-19 | — | — | 0 |
-| WO29 | WP0 发布 N+1：撤销不再更新 operations，启用 0034 只追加 |  | [WO29](WO29-operations-append-only.md) | Codex | Claude + Antigravity | P1 | 待交付审核 | — | WO11 | b59e606 | — | — | — | — | 2026-12-19 | — | — | — | 0 |
+| WO29 | WP0 发布 N+1：撤销不再更新 operations，启用 0034 只追加 |  | [WO29](WO29-operations-append-only.md) | Codex | Claude + Antigravity | P1 | 待交付审核 | — | WO11 | b59e606 | — | [#23](https://github.com/CN521/Orfate/pull/23)、[#24](https://github.com/CN521/Orfate/pull/24) | — | — | 2026-12-19 | — | — | — | 1 |
 
 ## 历史工单执行人证据
 
