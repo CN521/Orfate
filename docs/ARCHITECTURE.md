@@ -44,6 +44,6 @@
 - [`infra/aws`](../infra/aws/) 中的 CloudFormation 管理 VPC、Tailscale 路由器、RDS、ElastiCache、ALB、ECS、ECR、S3、KMS、CloudWatch、SNS 及调度。Worker 保留基于 Celery ping 的健康检查，总超时 20 秒。应用镜像和备份镜像分别构建，部署指向可验证的镜像摘要。
 - [后端 CI](../.github/workflows/ci.yml) 用临时 PostgreSQL 与 Redis 跑检查、集成测试、参考验证和镜像构建，并在成功的 `main` 推送产出供发布使用的镜像归档。[主题 CI](../.github/workflows/storefront-ci.yml) 运行 TypeScript/Vite、Theme Check、Node 测试与 Playwright。[发布工作流](../.github/workflows/release.yml) 通过 GitHub Actions OIDC 使用对应 AWS 环境的发布角色，执行迁移、服务变更和冒烟，生产阶段另有审批与快照。当前自动发布的就绪状态见 [项目状态](PROJECT_STATUS.md#正在推进与已知问题)。
 
-### WP0 发布 N+1（0034）
+### WP0 发布 N+1（分两次发布）
 
-撤销在事务内保留紧急停机、批次与按操作 ID 排序的 advisory lock。原 operations 记录不加行锁、不更新；追加 operation_reversals 以及业务字段历史、追溯事件，所有当前状态和外部影响从 operation_effective 读取。0034 通过触发器和权限回收强制原账本只追加。发布须先停撤销写入并排空在途事务，迁移后仅兼容新镜像，不能回滚至仍更新原账本的 N 镜像。
+N+1a 先发布不再更新原账本的新代码（兼容 0033 与旧镜像）：撤销在事务内保留紧急停机、批次与按操作 ID 排序的 advisory lock。原 operations 记录不加行锁、不更新；追加 operation_reversals 以及业务字段历史、追溯事件，所有当前状态和外部影响从 operation_effective 读取。确认 N+1a 已在测试环境发布并验证撤销后，再单独合并及发布 N+1b 的 0034，通过触发器和权限回收强制原账本只追加。0034 发布后不得回滚到仍更新原账本的镜像。

@@ -339,6 +339,27 @@ def test_undo_and_emergency_stop_require_fresh_factor(local_admin, monkeypatch):
             and recent[0]["status"] == "undone"
             and not recent[0]["reversible"]
         )
+        original_cookie = client.cookies.get(SESSION_COOKIE)
+        auditor, _ = employee(auth, "super_admin")
+        audit_token = secrets.token_urlsafe(32)
+        with auth.connect() as connection:
+            connection.execute(
+                """INSERT INTO admin_sessions(token_hash,staff_id,staff_version,authenticated_at,last_seen_at)
+                SELECT %s,id,version,%s,%s FROM staff WHERE id=%s""",
+                (
+                    hashlib.sha256(audit_token.encode()).digest(),
+                    times[0],
+                    times[0],
+                    auditor,
+                ),
+            )
+        client.cookies.set(SESSION_COOKIE, audit_token)
+        audit = client.get("/admin/v1/governance/audit", params={"kind": "operations"})
+        assert audit.status_code == 200, audit.json()
+        assert [
+            row["status"] for row in audit.json() if row["operation_no"] == operation_no
+        ] == ["undone"]
+        client.cookies.set(SESSION_COOKIE, original_cookie)
         with auth.connect() as connection:
             assert connection.execute(
                 "SELECT deleted_at FROM alerts WHERE id=%s", (alert["id"],)

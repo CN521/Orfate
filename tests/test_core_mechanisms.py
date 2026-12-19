@@ -579,7 +579,8 @@ def test_expedite_executes_once_and_target_version_blocks_stale_approval(
     assert pay == [job["id"]]
 
 
-def test_wo11_undo_bridge_and_concurrent_batch_compatibility(services):
+@pytest.mark.parametrize("second_is_batch", [True, False])
+def test_wo11_undo_bridge_and_concurrent_batch_compatibility(services, second_is_batch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
@@ -606,7 +607,10 @@ def test_wo11_undo_bridge_and_concurrent_batch_compatibility(services):
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         one = pool.submit(undo_once, operation_no=number)
-        two = pool.submit(undo_once, batch_no=batch)
+        two = pool.submit(
+            undo_once,
+            **({"batch_no": batch} if second_is_batch else {"operation_no": number}),
+        )
         assert sorted([one.result(timeout=10), two.result(timeout=10)]) == [False, True]
 
     with owner.connect() as db:
@@ -664,46 +668,6 @@ def test_wo11_field_history_and_trace_event_are_atomic(services):
             db.scalar(
                 text("SELECT count(*) FROM change_history WHERE operation_no=:no"),
                 {"no": aborted},
-            )
-            == 0
-        )
-
-
-def test_wo29_old_writer_denied_new_writer_succeeds(services):
-    from sqlalchemy import text
-    from sqlalchemy.exc import ProgrammingError
-
-    service, _, owner = services
-    actor = add_staff(service, 1)[0]
-    original = add_category(service, actor)
-    with service.transaction(actor, "category.edit") as unit:
-        unit.change(
-            service.tables["categories"], original["id"], 1, {"name": uuid4().hex}
-        )
-        number = unit.operation_no
-    with pytest.raises(ProgrammingError), service.engine.begin() as db:
-        db.execute(
-            text("SELECT id FROM operations WHERE operation_no=:no FOR UPDATE"),
-            {"no": number},
-        )
-    service.undo(actor, operation_no=number, reason="immutable undo")
-    with owner.connect() as db:
-        assert db.execute(
-            text("SELECT status,version FROM operations WHERE operation_no=:no"),
-            {"no": number},
-        ).one() == ("active", 1)
-        assert db.execute(
-            text(
-                "SELECT status,version FROM operation_effective WHERE operation_no=:no"
-            ),
-            {"no": number},
-        ).one() == ("undone", 2)
-        assert (
-            db.scalar(
-                text(
-                    "SELECT count(*) FROM change_history WHERE table_name='operations' AND record_id=(SELECT id FROM operations WHERE operation_no=:no)"
-                ),
-                {"no": number},
             )
             == 0
         )
