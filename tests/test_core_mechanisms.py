@@ -347,6 +347,15 @@ def test_atomic_audit_recycle_and_batch_undo(services):
         {"type": "shopify_change"}
     ]
     with owner.connect() as connection:
+        from sqlalchemy import text
+
+        rows = connection.execute(
+            text(
+                "SELECT o.status,o.version,e.status AS effective_status,e.version AS effective_version FROM operations o JOIN operation_effective e USING(operation_no) WHERE o.batch_no=:batch ORDER BY o.id"
+            ),
+            {"batch": batch},
+        ).all()
+        assert rows == [("active", 1, "undone", 2), ("active", 1, "undone", 2)]
         assert (
             connection.execute(
                 select(categories.c.name).where(categories.c.id == first["id"])
@@ -570,7 +579,8 @@ def test_expedite_executes_once_and_target_version_blocks_stale_approval(
     assert pay == [job["id"]]
 
 
-def test_wo11_undo_bridge_and_concurrent_batch_compatibility(services):
+@pytest.mark.parametrize("second_is_batch", [True, False])
+def test_wo11_undo_bridge_and_concurrent_batch_compatibility(services, second_is_batch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
@@ -597,7 +607,10 @@ def test_wo11_undo_bridge_and_concurrent_batch_compatibility(services):
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         one = pool.submit(undo_once, operation_no=number)
-        two = pool.submit(undo_once, batch_no=batch)
+        two = pool.submit(
+            undo_once,
+            **({"batch_no": batch} if second_is_batch else {"operation_no": number}),
+        )
         assert sorted([one.result(timeout=10), two.result(timeout=10)]) == [False, True]
 
     with owner.connect() as db:
@@ -605,7 +618,7 @@ def test_wo11_undo_bridge_and_concurrent_batch_compatibility(services):
             assert db.execute(
                 text(f"SELECT status,version FROM {table} WHERE operation_no=:no"),
                 {"no": number},
-            ).one() == ("undone", 2)
+            ).one() == (("active", 1) if table == "operations" else ("undone", 2))
         assert (
             db.scalar(
                 text(
@@ -615,50 +628,6 @@ def test_wo11_undo_bridge_and_concurrent_batch_compatibility(services):
             )
             == 1
         )
-
-    second = add_category(service, actor)
-    with service.transaction(actor, "category.edit") as unit:
-        unit.change(categories, second["id"], 1, {"name": uuid4().hex})
-        legacy_number = unit.operation_no
-    # Simulate the previous image's transaction using its row lock and UPDATE.
-    with service.engine.begin() as db:
-        assert (
-            db.scalar(
-                text("SELECT status FROM operations WHERE operation_no=:no FOR UPDATE"),
-                {"no": legacy_number},
-            )
-            == "active"
-        )
-        db.execute(
-            text(
-                "UPDATE categories SET name=:name,version=version+1,updated_at=now() WHERE id=:id"
-            ),
-            {"name": second["name"], "id": second["id"]},
-        )
-        db.execute(
-            text(
-                "UPDATE operations SET status='undone',version=version+1,updated_at=now() WHERE operation_no=:no"
-            ),
-            {"no": legacy_number},
-        )
-    with owner.connect() as db:
-        assert db.execute(
-            text(
-                "SELECT status,version FROM operation_effective WHERE operation_no=:no"
-            ),
-            {"no": legacy_number},
-        ).one() == ("undone", 2)
-        assert (
-            db.scalar(
-                text(
-                    "SELECT count(*) FROM operation_reversals WHERE original_operation_no=:no"
-                ),
-                {"no": legacy_number},
-            )
-            == 0
-        )
-    with pytest.raises(ValueError, match="cannot be undone"):
-        service.undo(actor, operation_no=legacy_number, reason="already undone")
 
 
 def test_wo11_field_history_and_trace_event_are_atomic(services):
@@ -701,97 +670,6 @@ def test_wo11_field_history_and_trace_event_are_atomic(services):
                 {"no": aborted},
             )
             == 0
-        )
-
-
-@pytest.mark.parametrize("old_first", [True, False])
-def test_wo11_mixed_image_concurrent_undo(services, old_first):
-    from concurrent.futures import ThreadPoolExecutor
-    from threading import Event
-    from time import monotonic, sleep
-
-    from sqlalchemy import text
-
-    service, _, owner = services
-    actor = add_staff(service, 1)[0]
-    original = add_category(service, actor)
-    with service.transaction(actor, "category.edit") as unit:
-        unit.change(
-            service.tables["categories"], original["id"], 1, {"name": uuid4().hex}
-        )
-        number = unit.operation_no
-    locked = Event()
-    release = Event()
-
-    def old_image():
-        with service.engine.begin() as db:
-            row = db.execute(
-                text("SELECT status FROM operations WHERE operation_no=:no FOR UPDATE"),
-                {"no": number},
-            ).one()
-            if old_first:
-                locked.set()
-                assert release.wait(timeout=10)
-            if row.status != "active":
-                return False
-            db.execute(
-                text(
-                    "UPDATE categories SET name=:name,version=version+1,updated_at=now() WHERE id=:id"
-                ),
-                {"name": original["name"], "id": original["id"]},
-            )
-            db.execute(
-                text(
-                    "UPDATE operations SET status='undone',version=version+1,updated_at=now() WHERE operation_no=:no"
-                ),
-                {"no": number},
-            )
-            return True
-
-    def new_image():
-        try:
-            service.undo(actor, operation_no=number, reason="mixed image fixture")
-        except ValueError:
-            return False
-        return True
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        if old_first:
-            old = pool.submit(old_image)
-            assert locked.wait(timeout=5)
-            new = pool.submit(new_image)
-            try:
-                with owner.connect() as db:
-                    deadline = monotonic() + 5
-                    while not db.scalar(
-                        text(
-                            "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%FOR UPDATE%' AND datname=current_database())"
-                        )
-                    ):
-                        assert monotonic() < deadline
-                        sleep(0.02)
-                        db.execute(text("SELECT pg_stat_clear_snapshot()"))
-            finally:
-                release.set()
-            assert old.result(timeout=10) and not new.result(timeout=10)
-        else:
-            new = pool.submit(new_image)
-            assert new.result(timeout=10)
-            old = pool.submit(old_image)
-            assert not old.result(timeout=10)
-    with owner.connect() as db:
-        assert db.execute(
-            text(
-                "SELECT status,version FROM operation_effective WHERE operation_no=:no"
-            ),
-            {"no": number},
-        ).one() == ("undone", 2)
-        assert (
-            db.scalar(
-                text("SELECT version FROM categories WHERE id=:id"),
-                {"id": original["id"]},
-            )
-            == 3
         )
 
 

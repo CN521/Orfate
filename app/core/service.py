@@ -540,13 +540,6 @@ class ServiceLayer:
                         )
                     )
                 )
-            # Keep the legacy row lock through the mixed-image compatibility period.
-            connection.execute(
-                select(operations.c.id)
-                .where(operations.c.id.in_(ids))
-                .order_by(operations.c.id)
-                .with_for_update()
-            ).all()
             effective = self.tables["operation_effective"]
             rows = (
                 connection.execute(
@@ -671,20 +664,4 @@ class ServiceLayer:
                     },
                 )
                 unit.trace_documents.append(("undo", row["operation_no"]))
-                external = row["external_impacts"] or []
-                if reversal and linked_scope(row):
-                    external = [*external, reversal]
-                connection.execute(
-                    update(operations)
-                    .where(operations.c.id == row["id"])
-                    .values(
-                        status="undone",
-                        version=operations.c.version + 1,
-                        updated_at=unit.now,
-                        external_impacts=external,
-                    )
-                )
-                unit._write_history(
-                    "operations", row["id"], "status", "active", "undone"
-                )
             return unit.external_impacts

@@ -119,14 +119,16 @@ def test_effective_operations_support_legacy_and_append_only_reversal(database):
     with psycopg.connect(database, user="role_admin", autocommit=True) as admin:
         for reference in (original, legacy):
             admin.execute(
-                "INSERT INTO operations(operation_no,actor_type,actor_id,type,status,external_impacts) VALUES (%s,'staff',1,'fixture','active',%s)",
-                (reference, Jsonb(old_impact)),
+                "INSERT INTO operations(operation_no,actor_type,actor_id,type,status,version,external_impacts) VALUES (%s,'staff',1,'fixture',%s,%s,%s)",
+                (
+                    reference,
+                    "undone" if reference == legacy else "active",
+                    2 if reference == legacy else 1,
+                    Jsonb(
+                        old_impact + new_impact if reference == legacy else old_impact
+                    ),
+                ),
             )
-        # The 0032 application still uses this path. 0033 must allow it.
-        admin.execute(
-            "UPDATE operations SET status='undone', version=version+1, external_impacts=external_impacts || %s WHERE operation_no=%s",
-            (Jsonb(new_impact), legacy),
-        )
         with admin.transaction():
             admin.execute(
                 "INSERT INTO operation_reversals(original_operation_no,undo_operation_no,external_impacts) VALUES (%s,%s,%s)",
@@ -141,6 +143,11 @@ def test_effective_operations_support_legacy_and_append_only_reversal(database):
                 "INSERT INTO operation_reversals(original_operation_no,undo_operation_no) VALUES (%s,%s)",
                 (original, undo),
             )
+        # A historic N dual-write may already have a reversal row plus an undone original.
+        admin.execute(
+            "INSERT INTO operation_reversals(original_operation_no,undo_operation_no,external_impacts) VALUES (%s,%s,%s)",
+            (legacy, undo, Jsonb(new_impact)),
+        )
         for reference in (original, legacy):
             assert admin.execute(
                 "SELECT status, version, external_impacts FROM operation_effective WHERE operation_no=%s",

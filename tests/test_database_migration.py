@@ -107,7 +107,8 @@ def test_roles_are_least_privilege(database):
 
 
 @pytest.mark.parametrize(
-    "table", ["change_history", "stock_movements", "points_ledger", "access_log"]
+    "table",
+    ["change_history", "stock_movements", "points_ledger", "access_log"],
 )
 def test_append_only_for_app_accounts_and_owner(database, table):
     with psycopg.connect(database, user="role_admin", autocommit=True) as admin:
